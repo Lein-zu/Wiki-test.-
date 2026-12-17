@@ -30,6 +30,7 @@ pub struct GitTarget {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct WorkspaceInfo {
+    pub generation: u32,
     pub path: String,
     pub is_default: bool,
     pub is_git: bool,

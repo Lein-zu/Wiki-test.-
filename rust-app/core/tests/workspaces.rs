@@ -105,3 +105,131 @@ fn rejects_symlinked_articles_and_article_directories() {
         "outside"
     );
 }
+
+#[test]
+fn conflict_invalidates_stale_index_and_never_resurrects_a_deletion() {
+    let data = tempfile::tempdir().unwrap();
+    let (mut world, _) = Workspaces::open(data.path()).unwrap();
+    let file = data.path().join("world/articles/a.md");
+    world.save(article("a", "first [[old]]"), None).unwrap();
+    fs::write(&file, "second [[new]]").unwrap();
+    assert!(world
+        .save(article("a", "late"), Some("first [[old]]".into()))
+        .is_err());
+    assert_eq!(world.search("second").unwrap(), ["a"]);
+    assert!(world.backlinks("old").unwrap().is_empty());
+    assert_eq!(world.backlinks("new").unwrap(), ["a"]);
+    fs::remove_file(&file).unwrap();
+    assert!(world
+        .save(article("a", "late"), Some("second [[new]]".into()))
+        .is_err());
+    assert!(!file.exists());
+    assert!(world.search("").unwrap().is_empty());
+}
+
+#[test]
+fn failed_index_rebuild_preserves_markdown_and_recovers_without_duplicates() {
+    let data = tempfile::tempdir().unwrap();
+    let (mut world, _) = Workspaces::open(data.path()).unwrap();
+    world.save(article("a", "first [[old]]"), None).unwrap();
+    let dir = data.path().join("world/articles");
+    fs::write(dir.join("bad.md"), [0xff]).unwrap();
+    assert!(world.refresh().is_err());
+    assert!(world.search("first").is_err());
+    let result = world
+        .save(article("a", "second [[new]]"), Some("first [[old]]".into()))
+        .unwrap();
+    assert!(result.index_warning.is_some());
+    assert_eq!(world.article("a").unwrap().body, "second [[new]]");
+    assert_eq!(fs::read(dir.join("bad.md")).unwrap(), [0xff]);
+    fs::remove_file(dir.join("bad.md")).unwrap();
+    for i in 0..5 {
+        let current = world.article("a").unwrap();
+        world
+            .save(
+                article("a", &format!("version {i} [[new]]")),
+                Some(current.body),
+            )
+            .unwrap();
+        assert_eq!(world.search("").unwrap(), ["a"]);
+        assert_eq!(world.backlinks("new").unwrap(), ["a"]);
+        assert!(world.backlinks("old").unwrap().is_empty());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_swapped_roots_and_linked_saved_selections() {
+    use std::os::unix::fs::symlink;
+    let sandbox = tempfile::tempdir().unwrap();
+    let root = sandbox.path().join("selected");
+    let moved = sandbox.path().join("original");
+    let data = sandbox.path().join("data");
+    fs::create_dir(&root).unwrap();
+    let (mut world, _) = Workspaces::open(&data).unwrap();
+    world.select(Some(&root)).unwrap();
+    fs::rename(&root, &moved).unwrap();
+    fs::create_dir(&root).unwrap();
+    assert!(world.save(article("a", "wrong folder"), None).is_err());
+    assert!(!root.join("articles").exists());
+    assert!(world.search("").is_err());
+    drop(world);
+    fs::remove_dir(&root).unwrap();
+    symlink(moved, root).unwrap();
+    let (world, warning) = Workspaces::open(&data).unwrap();
+    assert!(world.info().is_default);
+    assert!(warning.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn concurrent_writers_and_hardlinks_fail_closed() {
+    let data = tempfile::tempdir().unwrap();
+    let (mut world, _) = Workspaces::open(data.path()).unwrap();
+    let root = data.path().join("world");
+    let lock = fs::File::open(&root).unwrap();
+    lock.try_lock().unwrap();
+    assert!(world.save(article("a", "locked"), None).is_err());
+    drop(lock);
+    world.save(article("a", "original"), None).unwrap();
+    let outside = data.path().join("private");
+    fs::hard_link(root.join("articles/a.md"), &outside).unwrap();
+    assert!(world.article("a").is_err());
+    assert!(world
+        .save(article("a", "overwrite"), Some("original".into()))
+        .is_err());
+    assert_eq!(fs::read_to_string(outside).unwrap(), "original");
+}
+
+#[test]
+fn malformed_default_article_cannot_prevent_switching_workspaces() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = data.path().join("world/articles");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("broken.md"), [0xff]).unwrap();
+    fs::write(dir.join("valid.md"), "still readable").unwrap();
+    let (mut world, _) = Workspaces::open(data.path()).unwrap();
+    assert!(world.search("").is_err());
+    assert_eq!(world.article("valid").unwrap().body, "still readable");
+    let other = tempfile::tempdir().unwrap();
+    world.select(Some(other.path())).unwrap();
+    assert!(world.search("").unwrap().is_empty());
+    assert_eq!(fs::read(dir.join("broken.md")).unwrap(), [0xff]);
+}
+
+#[test]
+fn a_read_only_article_cannot_be_replaced_through_its_parent() {
+    let data = tempfile::tempdir().unwrap();
+    let (mut world, _) = Workspaces::open(data.path()).unwrap();
+    world.save(article("protected", "original"), None).unwrap();
+    let path = data.path().join("world/articles/protected.md");
+    let original = fs::metadata(&path).unwrap().permissions();
+    let mut locked = original.clone();
+    locked.set_readonly(true);
+    fs::set_permissions(&path, locked).unwrap();
+    assert!(world
+        .save(article("protected", "changed"), Some("original".into()))
+        .is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "original");
+    fs::set_permissions(&path, original).unwrap();
+}

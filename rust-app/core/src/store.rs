@@ -1,49 +1,79 @@
 use std::{
     fs::{self, Metadata},
-    io::{ErrorKind, Write},
+    io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
 };
 
 use rusqlite::{params, Connection, Transaction};
+use same_file::Handle;
 
 use crate::{markdown, valid_id, Article, Outcome};
 
 pub(crate) struct Store {
     root: PathBuf,
+    identity: Handle,
     index: Connection,
     index_dirty: bool,
 }
 
 impl Store {
     pub(crate) fn open(root: PathBuf) -> Result<Self, String> {
+        let identity = directory_handle(&root)?;
         let index = Connection::open_in_memory().map_err(error)?;
         index
             .execute_batch(
                 "CREATE VIRTUAL TABLE articles USING fts5(id, body);
+                 CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL);
                  CREATE TABLE links (
                      source TEXT NOT NULL, target TEXT NOT NULL,
                      PRIMARY KEY (target, source)
-                 ) WITHOUT ROWID;",
+                 ) WITHOUT ROWID;
+                 CREATE INDEX outgoing ON links(source);",
             )
             .map_err(error)?;
-        let mut store = Self {
+        Ok(Self {
             root,
+            identity,
             index,
             index_dirty: true,
-        };
-        store.refresh()?;
-        Ok(store)
+        })
     }
 
     pub(crate) fn root(&self) -> &Path {
         &self.root
     }
 
+    pub(crate) fn verify_root(&self) -> Result<(), String> {
+        if directory_handle(&self.root)? != self.identity {
+            return Err("The workspace was replaced. Select the folder again.".into());
+        }
+        Ok(())
+    }
+
+    // Hold an independent directory descriptor for the mutation, without writing
+    // lock files into the Git tree. The app-data lock also covers Windows.
+    pub(crate) fn begin_write(&self) -> Result<Handle, String> {
+        let handle = directory_handle(&self.root)?;
+        if handle != self.identity {
+            return Err("The workspace was replaced. Select the folder again.".into());
+        }
+        #[cfg(unix)]
+        handle
+            .as_file()
+            .try_lock()
+            .map_err(|e| format!("Cannot lock the workspace for writing: {e}"))?;
+        Ok(handle)
+    }
+
+    pub(crate) fn invalidate(&mut self) {
+        self.index_dirty = true;
+    }
+
     pub(crate) fn refresh(&mut self) -> Result<(), String> {
         self.index_dirty = true;
         let directory = self.article_dir(false)?;
         let tx = self.index.transaction().map_err(error)?;
-        tx.execute_batch("DELETE FROM articles; DELETE FROM links;")
+        tx.execute_batch("DELETE FROM articles; DELETE FROM documents; DELETE FROM links;")
             .map_err(error)?;
         if let Some(dir) = directory {
             for entry in fs::read_dir(dir).map_err(error)? {
@@ -68,7 +98,7 @@ impl Store {
         let mut stmt = self
             .index
             .prepare(if query.is_empty() {
-                "SELECT id FROM articles ORDER BY id"
+                "SELECT id FROM documents ORDER BY id"
             } else {
                 "SELECT id FROM articles WHERE articles MATCH ?1 ORDER BY rank, id"
             })
@@ -111,15 +141,33 @@ impl Store {
         article: Article,
         expected: Option<String>,
     ) -> Result<Outcome, String> {
+        let _writer = self.begin_write()?;
+        let result = self.save_locked(article, expected);
+        if result.is_err() {
+            self.invalidate();
+        }
+        result
+    }
+
+    fn save_locked(
+        &mut self,
+        article: Article,
+        expected: Option<String>,
+    ) -> Result<Outcome, String> {
         check_id(&article.id)?;
         let dir = self
             .article_dir(true)?
             .expect("article directory was created");
+        let directory = directory_handle(&dir)?;
         let path = dir.join(format!("{}.md", article.id));
         let previous = read_article(&path)?;
         check_expected(&previous, &expected)?;
         if previous.as_ref() != Some(&article.body) {
             write_atomic(&path, article.body.as_bytes(), previous.is_none(), || {
+                self.verify_root()?;
+                if directory_handle(&dir)? != directory {
+                    return Err("The articles directory changed while saving.".into());
+                }
                 check_expected(&read_article(&path)?, &expected)
             })?;
         }
@@ -139,7 +187,10 @@ impl Store {
         if let Some(dir) = self.article_dir(false)? {
             for entry in fs::read_dir(dir).map_err(error)? {
                 let path = entry.map_err(error)?.path();
-                if path.extension().and_then(|value| value.to_str()) == Some("md") {
+                if path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+                {
                     if markdown_id(&path).is_none() {
                         return Err(format!(
                             "Use a portable article filename: {}",
@@ -154,9 +205,18 @@ impl Store {
     }
 
     fn update_index(&mut self, article: &Article) -> Result<(), String> {
-        self.ensure_index()?;
+        self.verify_root()?;
+        if self.index_dirty {
+            // The atomic write has already committed, so the rebuild includes this article.
+            return self.refresh();
+        }
         let tx = self.index.transaction().map_err(error)?;
-        tx.execute("DELETE FROM articles WHERE id=?1", [&article.id])
+        tx.execute(
+            "DELETE FROM articles WHERE rowid=(SELECT rowid FROM documents WHERE id=?1)",
+            [&article.id],
+        )
+        .map_err(error)?;
+        tx.execute("DELETE FROM documents WHERE id=?1", [&article.id])
             .map_err(error)?;
         tx.execute("DELETE FROM links WHERE source=?1", [&article.id])
             .map_err(error)?;
@@ -165,6 +225,7 @@ impl Store {
     }
 
     fn ensure_index(&mut self) -> Result<(), String> {
+        self.verify_root()?;
         if self.index_dirty {
             self.refresh()?;
         }
@@ -172,13 +233,13 @@ impl Store {
     }
 
     fn article_dir(&self, create: bool) -> Result<Option<PathBuf>, String> {
-        let root = self.root();
-        if absent_or_metadata(root)?.is_none_or(|metadata| !metadata.is_dir()) {
-            return Err("The workspace folder is missing or has been replaced.".into());
-        }
-        let dir = root.join("articles");
+        self.verify_root()?;
+        let dir = self.root.join("articles");
         match absent_or_metadata(&dir)? {
-            Some(metadata) if metadata.is_dir() => Ok(Some(dir)),
+            Some(metadata) if metadata.is_dir() => {
+                directory_handle(&dir)?;
+                Ok(Some(dir))
+            }
             Some(_) => Err("The workspace articles path must be a real directory.".into()),
             None if create => {
                 fs::create_dir(&dir).map_err(error)?;
@@ -200,15 +261,18 @@ fn collect_ids(
 }
 
 fn index_article(tx: &Transaction<'_>, id: &str, body: &str) -> Result<(), String> {
-    tx.execute(
-        "INSERT INTO articles(id, body) VALUES (?1, ?2)",
-        params![id, body],
-    )
-    .map_err(error)?;
-    let mut statement = tx
-        .prepare("INSERT INTO links(source, target) VALUES (?1, ?2)")
+    tx.prepare_cached("INSERT INTO documents(id) VALUES (?1)")
+        .map_err(error)?
+        .execute([id])
         .map_err(error)?;
-    for target in markdown::render(body).targets {
+    tx.prepare_cached("INSERT INTO articles(rowid, id, body) VALUES (last_insert_rowid(), ?1, ?2)")
+        .map_err(error)?
+        .execute(params![id, body])
+        .map_err(error)?;
+    let mut statement = tx
+        .prepare_cached("INSERT INTO links(source, target) VALUES (?1, ?2)")
+        .map_err(error)?;
+    for target in markdown::targets(body) {
         statement.execute(params![id, target]).map_err(error)?;
     }
     Ok(())
@@ -227,9 +291,31 @@ pub(crate) fn check_id(id: &str) -> Result<(), String> {
 
 fn read_article(path: &Path) -> Result<Option<String>, String> {
     match absent_or_metadata(path)? {
-        Some(meta) if meta.is_file() => fs::read_to_string(path)
-            .map(Some)
-            .map_err(|e| format!("Cannot read {}: {e}", path.display())),
+        Some(meta) if meta.is_file() => {
+            let mut options = fs::OpenOptions::new();
+            options.read(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+            }
+            let mut file = options.open(path).map_err(error)?;
+            let metadata = file.metadata().map_err(error)?;
+            if !metadata.is_file() {
+                return Err("Expected a regular article file.".into());
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if metadata.nlink() != 1 {
+                    return Err("Hard-linked articles require manual review.".into());
+                }
+            }
+            let mut body = String::new();
+            file.read_to_string(&mut body)
+                .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+            Ok(Some(body))
+        }
         Some(_) => Err(format!(
             "Article must be a regular file: {}",
             path.display()
@@ -238,9 +324,27 @@ fn read_article(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-fn absent_or_metadata(path: &Path) -> Result<Option<Metadata>, String> {
+fn directory_handle(path: &Path) -> Result<Handle, String> {
+    if !absent_or_metadata(path)?.is_some_and(|m| m.is_dir())
+        || fs::canonicalize(path).map_err(error)? != path
+    {
+        return Err("Workspace directories must exist at their original, non-linked paths.".into());
+    }
+    Handle::from_path(path).map_err(error)
+}
+
+pub(crate) fn absent_or_metadata(path: &Path) -> Result<Option<Metadata>, String> {
     match fs::symlink_metadata(path) {
-        Ok(meta) => Ok(Some(meta)),
+        Ok(meta) => {
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if meta.file_attributes() & 0x400 != 0 {
+                    return Err("Workspace reparse points are unsupported.".into());
+                }
+            }
+            Ok(Some(meta))
+        }
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(error(e)),
     }
@@ -250,7 +354,7 @@ fn check_expected(previous: &Option<String>, expected: &Option<String>) -> Resul
     if previous == expected {
         Ok(())
     } else {
-        Err("Conflict: the Markdown changed on disk. Copy your draft before discarding it, then reopen the article.".into())
+        Err("Conflict: the Markdown changed on disk. Keep the draft under a new slug or copy it before reopening the article.".into())
     }
 }
 
@@ -266,6 +370,9 @@ pub(crate) fn write_atomic(
         if let Some(meta) = absent_or_metadata(path)? {
             if !meta.is_file() {
                 return Err("Save destination must be a regular file.".into());
+            }
+            if meta.permissions().readonly() {
+                return Err("Save destination is read-only.".into());
             }
             temp.as_file()
                 .set_permissions(meta.permissions())

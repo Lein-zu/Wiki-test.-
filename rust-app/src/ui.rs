@@ -2,7 +2,7 @@ use std::future::Future;
 
 use leptos::prelude::*;
 use loreforge_core::{markdown, Article, GitTarget, Outcome, Revision, WorkspaceInfo};
-use serde::Serialize;
+use serde::{de::DeserializeOwned, Serialize};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::Element;
@@ -71,10 +71,30 @@ impl Editor {
         });
     }
 
+    async fn call<T: DeserializeOwned>(
+        self,
+        command: &str,
+        args: impl Serialize,
+    ) -> Result<T, String> {
+        #[derive(Serialize)]
+        struct Scoped<T> {
+            generation: u32,
+            #[serde(flatten)]
+            args: T,
+        }
+        let generation = self.workspace.with_untracked(|info| info.generation);
+        api::call(command, Scoped { generation, args }).await
+    }
+
+    async fn empty<T: DeserializeOwned>(self, command: &str) -> Result<T, String> {
+        self.call(command, std::collections::BTreeMap::<String, String>::new())
+            .await
+    }
+
     async fn list(self) -> Result<(), String> {
         let query = self.search.get_untracked();
         self.articles
-            .set(api::call("list_articles", Query { query }).await?);
+            .set(self.call("list_articles", Query { query }).await?);
         Ok(())
     }
 
@@ -98,7 +118,7 @@ impl Editor {
             return;
         }
         self.run(async move {
-            let article: Article = api::call("open_article", Id { id: &id }).await?;
+            let article: Article = self.call("open_article", Id { id: &id }).await?;
             self.draft.set(Draft {
                 id,
                 expected: Some(article.body.clone()),
@@ -114,24 +134,25 @@ impl Editor {
     async fn load_backlinks(self) -> Result<(), String> {
         let id = self.draft.with_untracked(|draft| draft.id.clone());
         self.backlinks
-            .set(api::call("backlinks", Id { id: &id }).await?);
+            .set(self.call("backlinks", Id { id: &id }).await?);
         Ok(())
     }
 
     fn save(self) {
         let draft = self.draft.get_untracked();
         self.run(async move {
-            let outcome: Outcome = api::call(
-                "save_article",
-                Save {
-                    article: Article {
-                        id: draft.id,
-                        body: draft.body.clone(),
+            let outcome: Outcome = self
+                .call(
+                    "save_article",
+                    Save {
+                        article: Article {
+                            id: draft.id,
+                            body: draft.body.clone(),
+                        },
+                        expected: draft.expected,
                     },
-                    expected: draft.expected,
-                },
-            )
-            .await?;
+                )
+                .await?;
             self.draft
                 .update(|current| current.expected = Some(draft.body));
             self.history.set(None);
@@ -152,16 +173,19 @@ impl Editor {
         let Some(target) = self.workspace.with_untracked(|info| info.git.clone()) else {
             return;
         };
+        let private_confirmed = self.private_confirmed.get_untracked();
+        self.private_confirmed.set(false);
         self.run(async move {
-            let outcome: Outcome = api::call(
-                "sync",
-                Sync {
-                    direction,
-                    target,
-                    private_confirmed: self.private_confirmed.get_untracked(),
-                },
-            )
-            .await?;
+            let outcome: Outcome = self
+                .call(
+                    "sync",
+                    Sync {
+                        direction,
+                        target,
+                        private_confirmed,
+                    },
+                )
+                .await?;
             if direction == "pull" {
                 self.articles.set(Vec::new());
                 self.reset_draft();
@@ -215,11 +239,32 @@ struct CommitMessage {
 #[component]
 pub fn App() -> impl IntoView {
     let editor = Editor::new();
+    let pending = Memo::new(move |_| editor.locked());
+    Effect::new(move |_| {
+        let pending = pending.get();
+        spawn_local(async move {
+            if let Err(error) = api::call::<()>(
+                "editor_pending",
+                std::collections::BTreeMap::from([("pending", pending)]),
+            )
+            .await
+            {
+                editor.message.set(format!(
+                    "Could not update the window close warning: {error}"
+                ));
+            }
+        });
+    });
     editor.run(async move {
         let (workspace, warning) =
             api::empty::<(WorkspaceInfo, Option<String>)>("workspace").await?;
         editor.set_workspace(workspace);
-        editor.list().await?;
+        if let Err(e) = editor.list().await {
+            return Err(format!(
+                "{} Cannot build the article list. Check the workspace and refresh disk. {e}",
+                warning.unwrap_or_default()
+            ));
+        }
         Ok(warning.unwrap_or_default())
     });
     view! {
@@ -273,7 +318,7 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
             <p class="path">{move || editor.workspace.with(|info| info.path.clone())}</p>
             <div class="controls">
                 <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
-                    let selected = api::empty::<Option<WorkspaceInfo>>("choose_workspace").await?;
+                    let selected = editor.empty::<Option<WorkspaceInfo>>("choose_workspace").await?;
                     if let Some(info) = selected {
                         editor.set_workspace(info);
                         commit_message.set(String::new());
@@ -283,13 +328,13 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                 })>"Choose workspace"</button>
                 <button disabled=move || editor.locked() || editor.workspace.with(|info| info.is_default)
                     on:click=move |_| editor.run(async move {
-                        editor.set_workspace(api::empty("default_workspace").await?);
+                        editor.set_workspace(editor.empty("default_workspace").await?);
                         commit_message.set(String::new());
                         editor.list().await?;
                         Ok("Opened the default workspace.".into())
                     })>"Default workspace"</button>
                 <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
-                    editor.set_workspace(api::empty("refresh").await?);
+                    editor.set_workspace(editor.empty("refresh").await?);
                     editor.list().await?;
                     Ok("Refreshed from disk.".into())
                 })>"Refresh disk"</button>
@@ -298,10 +343,11 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                 <form class="controls" on:submit=move |event| {
                     event.prevent_default();
                     editor.run(async move {
-                        let outcome: Outcome = api::call("commit_articles", CommitMessage {
+                        let outcome: Outcome = editor.call("commit_articles", CommitMessage {
                             message: commit_message.get_untracked(),
                         }).await?;
                         commit_message.set(String::new());
+                        editor.private_confirmed.set(false);
                         editor.history.set(None);
                         Ok(outcome.index_warning.unwrap_or(outcome.message))
                     });
@@ -375,6 +421,16 @@ fn ArticleEditor(editor: Editor) -> impl IntoView {
             <div class="controls">
                 <button disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty())
                     on:click=move |_| editor.save()>"Save"</button>
+                <button disabled=move || editor.busy.get() || !editor.draft.with(|d| d.dirty() && d.expected.is_some())
+                    on:click=move |_| {
+                        editor.draft.update(|draft| {
+                            draft.id.clear();
+                            draft.expected = None;
+                        });
+                        editor.history.set(None);
+                        editor.backlinks.set(Vec::new());
+                        editor.message.set("Enter a new slug and save. The original article stays on disk.".into());
+                    }>"Keep as new draft"</button>
                 <button disabled=move || editor.busy.get() || !editor.draft.with(Draft::dirty) on:click=move |_| {
                     editor.draft.update(|draft| {
                         if let Some(expected) = &draft.expected {
@@ -405,7 +461,7 @@ fn History(editor: Editor) -> impl IntoView {
         <Show when=move || editor.workspace.with(|info| info.is_git) && editor.draft.with(|draft| draft.expected.is_some())>
             <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
                 let id = editor.draft.with_untracked(|draft| draft.id.clone());
-                editor.history.set(Some(api::call("history", Id { id: &id }).await?));
+                editor.history.set(Some(editor.call("history", Id { id: &id }).await?));
                 Ok(String::new())
             })>"Show revisions"</button>
             <p>{move || editor.history.with(|history| history.as_ref().filter(|items| items.is_empty())
@@ -422,7 +478,7 @@ fn History(editor: Editor) -> impl IntoView {
                                         let commit = commit.clone();
                                         editor.run(async move {
                                             let id = editor.draft.with_untracked(|draft| draft.id.clone());
-                                            let article: Article = api::call("revision", RevisionRequest { id: &id, commit: &commit }).await?;
+                                            let article: Article = editor.call("revision", RevisionRequest { id: &id, commit: &commit }).await?;
                                             editor.draft.update(|draft| draft.body = article.body);
                                             Ok("Loaded revision into the editor. Save to write it to disk.".into())
                                         });

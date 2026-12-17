@@ -5,11 +5,51 @@ mod commands;
 use std::sync::{Arc, Mutex};
 
 use loreforge_core::workspace::Workspaces;
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{Manager, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+
+struct CloseGuard {
+    pending: AtomicBool,
+    prompting: AtomicBool,
+}
+
+// Independent of the workspace mutex: the window must stay responsive during Git I/O.
+#[tauri::command]
+fn editor_pending(guard: tauri::State<'_, CloseGuard>, pending: bool) {
+    guard.pending.store(pending, Ordering::Release);
+}
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(CloseGuard {
+            pending: AtomicBool::new(true),
+            prompting: AtomicBool::new(false),
+        })
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else { return };
+            let guard = window.state::<CloseGuard>();
+            if !guard.pending.load(Ordering::Acquire) {
+                return;
+            }
+            api.prevent_close();
+            if guard.prompting.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let target = window.clone();
+            window.dialog()
+                .message("There are unsaved edits or an operation in progress. Closing now may lose work.")
+                .title("Close Loreforge?")
+                .parent(window)
+                .buttons(MessageDialogButtons::OkCancelCustom("Close anyway".into(), "Keep working".into()))
+                .show(move |close| {
+                    target.state::<CloseGuard>().prompting.store(false, Ordering::Release);
+                    if close {
+                        let _ = target.destroy();
+                    }
+                });
+        })
         .setup(|app| {
             let root = app.path().app_data_dir()?;
             let (workspaces, warning) = Workspaces::open(&root).map_err(std::io::Error::other)?;
@@ -20,6 +60,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            editor_pending,
             commands::workspace,
             commands::choose_workspace,
             commands::default_workspace,

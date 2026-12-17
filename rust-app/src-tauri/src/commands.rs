@@ -15,6 +15,7 @@ type Shared = Arc<Mutex<Desktop>>;
 
 async fn work<T: Send + 'static>(
     state: State<'_, Shared>,
+    generation: Option<u32>,
     operation: impl FnOnce(&mut Desktop) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let shared = Arc::clone(state.inner());
@@ -22,6 +23,9 @@ async fn work<T: Send + 'static>(
         let mut desktop = shared
             .lock()
             .map_err(|_| "Loreforge state is unavailable.")?;
+        if let Some(generation) = generation {
+            desktop.workspaces.check_generation(generation)?;
+        }
         operation(&mut desktop)
     })
     .await
@@ -32,7 +36,7 @@ async fn work<T: Send + 'static>(
 pub async fn workspace(
     state: State<'_, Shared>,
 ) -> Result<(WorkspaceInfo, Option<String>), String> {
-    work(state, |desktop| {
+    work(state, None, |desktop| {
         Ok((desktop.workspaces.info(), desktop.warning.take()))
     })
     .await
@@ -41,6 +45,7 @@ pub async fn workspace(
 #[tauri::command]
 pub async fn choose_workspace(
     app: tauri::AppHandle,
+    generation: u32,
     state: State<'_, Shared>,
 ) -> Result<Option<WorkspaceInfo>, String> {
     let selected =
@@ -51,69 +56,112 @@ pub async fn choose_workspace(
         return Ok(None);
     };
     let path = path.into_path().map_err(|e| e.to_string())?;
-    work(state, move |desktop| {
+    work(state, Some(generation), move |desktop| {
         desktop.workspaces.select(Some(&path)).map(Some)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn default_workspace(state: State<'_, Shared>) -> Result<WorkspaceInfo, String> {
-    work(state, |desktop| desktop.workspaces.select(None)).await
+pub async fn default_workspace(
+    generation: u32,
+    state: State<'_, Shared>,
+) -> Result<WorkspaceInfo, String> {
+    work(state, Some(generation), |desktop| {
+        desktop.workspaces.select(None)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn refresh(state: State<'_, Shared>) -> Result<WorkspaceInfo, String> {
-    work(state, |desktop| desktop.workspaces.refresh()).await
+pub async fn refresh(generation: u32, state: State<'_, Shared>) -> Result<WorkspaceInfo, String> {
+    work(state, Some(generation), |desktop| {
+        desktop.workspaces.refresh()
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn list_articles(state: State<'_, Shared>, query: String) -> Result<Vec<String>, String> {
-    work(state, move |desktop| desktop.workspaces.search(&query)).await
+pub async fn list_articles(
+    generation: u32,
+    state: State<'_, Shared>,
+    query: String,
+) -> Result<Vec<String>, String> {
+    work(state, Some(generation), move |desktop| {
+        desktop.workspaces.search(&query)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn open_article(state: State<'_, Shared>, id: String) -> Result<Article, String> {
-    work(state, move |desktop| desktop.workspaces.article(&id)).await
+pub async fn open_article(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+) -> Result<Article, String> {
+    work(state, Some(generation), move |desktop| {
+        desktop.workspaces.article(&id)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn backlinks(state: State<'_, Shared>, id: String) -> Result<Vec<String>, String> {
-    work(state, move |desktop| desktop.workspaces.backlinks(&id)).await
+pub async fn backlinks(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+) -> Result<Vec<String>, String> {
+    work(state, Some(generation), move |desktop| {
+        desktop.workspaces.backlinks(&id)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn save_article(
+    generation: u32,
     state: State<'_, Shared>,
     article: Article,
     expected: Option<String>,
 ) -> Result<Outcome, String> {
-    work(state, move |desktop| {
+    work(state, Some(generation), move |desktop| {
         desktop.workspaces.save(article, expected)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn history(state: State<'_, Shared>, id: String) -> Result<Vec<Revision>, String> {
-    work(state, move |desktop| desktop.workspaces.history(&id)).await
+pub async fn history(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+) -> Result<Vec<Revision>, String> {
+    work(state, Some(generation), move |desktop| {
+        desktop.workspaces.history(&id)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn revision(
+    generation: u32,
     state: State<'_, Shared>,
     id: String,
     commit: String,
 ) -> Result<Article, String> {
-    work(state, move |desktop| {
+    work(state, Some(generation), move |desktop| {
         desktop.workspaces.revision(&id, &commit)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn commit_articles(state: State<'_, Shared>, message: String) -> Result<Outcome, String> {
-    work(state, move |desktop| {
+pub async fn commit_articles(
+    generation: u32,
+    state: State<'_, Shared>,
+    message: String,
+) -> Result<Outcome, String> {
+    work(state, Some(generation), move |desktop| {
         desktop.workspaces.commit_articles(&message)
     })
     .await
@@ -121,6 +169,7 @@ pub async fn commit_articles(state: State<'_, Shared>, message: String) -> Resul
 
 #[tauri::command]
 pub async fn sync(
+    generation: u32,
     state: State<'_, Shared>,
     direction: Direction,
     target: GitTarget,
@@ -131,7 +180,7 @@ pub async fn sync(
             "Confirm that the displayed GitHub repository is private before pushing.".into(),
         );
     }
-    work(state, move |desktop| {
+    work(state, Some(generation), move |desktop| {
         desktop.workspaces.sync(direction, &target)
     })
     .await
@@ -188,10 +237,12 @@ mod tests {
             })))
             .invoke_handler(tauri::generate_handler![
                 workspace,
+                default_workspace,
                 list_articles,
                 open_article,
                 backlinks,
                 save_article,
+                commit_articles,
                 sync,
             ])
             .build(mock_context(noop_assets()))
@@ -201,7 +252,9 @@ mod tests {
             .unwrap();
         let workspace = invoke(&window, "workspace", json!({})).unwrap();
         assert_eq!(workspace[0]["is_default"], true);
+        let generation = &workspace[0]["generation"];
         let payload = json!({
+            "generation": generation,
             "article": {"id": "vafige", "body": "# Vafige\n[[uon]]"},
             "expected": null,
         });
@@ -212,21 +265,37 @@ mod tests {
             .unwrap()
             .contains("Conflict"));
         assert_eq!(
-            invoke(&window, "list_articles", json!({"query": "vafige"})).unwrap(),
+            invoke(
+                &window,
+                "list_articles",
+                json!({"generation": generation, "query": "vafige"})
+            )
+            .unwrap(),
             json!(["vafige"])
         );
         assert_eq!(
-            invoke(&window, "open_article", json!({"id": "vafige"})).unwrap()["body"],
+            invoke(
+                &window,
+                "open_article",
+                json!({"generation": generation, "id": "vafige"})
+            )
+            .unwrap()["body"],
             "# Vafige\n[[uon]]"
         );
         assert_eq!(
-            invoke(&window, "backlinks", json!({"id": "uon"})).unwrap(),
+            invoke(
+                &window,
+                "backlinks",
+                json!({"generation": generation, "id": "uon"})
+            )
+            .unwrap(),
             json!(["vafige"])
         );
         assert!(invoke(
             &window,
             "sync",
             json!({
+                "generation": generation,
                 "direction": "push",
                 "target": {"repository": "Writer/Canon", "branch": "main"},
                 "privateConfirmed": false
@@ -236,5 +305,35 @@ mod tests {
         .as_str()
         .unwrap()
         .contains("private"));
+
+        let selected = invoke(
+            &window,
+            "default_workspace",
+            json!({"generation":generation}),
+        )
+        .unwrap();
+        assert_ne!(&selected["generation"], generation);
+        for (command, args) in [
+            (
+                "save_article",
+                json!({"generation":generation, "article":{"id":"late","body":"draft"}, "expected":null}),
+            ),
+            (
+                "open_article",
+                json!({"generation":generation, "id":"vafige"}),
+            ),
+            (
+                "commit_articles",
+                json!({"generation":generation, "message":"late"}),
+            ),
+            ("default_workspace", json!({"generation":generation})),
+        ] {
+            assert!(invoke(&window, command, args)
+                .unwrap_err()
+                .as_str()
+                .unwrap()
+                .contains("workspace changed"));
+        }
+        assert!(!data.path().join("world/articles/late.md").exists());
     }
 }

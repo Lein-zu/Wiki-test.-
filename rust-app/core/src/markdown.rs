@@ -18,6 +18,18 @@ pub fn article_link(href: &str) -> Option<&str> {
 }
 
 pub fn render(source: &str) -> Markdown {
+    let (events, targets) = parse(source);
+    let mut html = String::new();
+    html::push_html(&mut html, events.into_iter());
+    Markdown { html, targets }
+}
+
+#[cfg(feature = "storage")]
+pub(crate) fn targets(source: &str) -> BTreeSet<String> {
+    parse(source).1
+}
+
+fn parse(source: &str) -> (Vec<Event<'_>>, BTreeSet<String>) {
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
@@ -77,9 +89,7 @@ pub fn render(source: &str) -> Markdown {
         }
     }
     wiki_text(&text, &mut rendered, &mut targets);
-    let mut html = String::new();
-    html::push_html(&mut html, rendered.into_iter());
-    Markdown { html, targets }
+    (rendered, targets)
 }
 
 fn link<'a>(id: &str, targets: &mut BTreeSet<String>) -> Event<'a> {
