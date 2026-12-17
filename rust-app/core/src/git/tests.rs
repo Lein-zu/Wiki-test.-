@@ -186,3 +186,146 @@ fn refuses_mismatched_push_and_fetch_destinations() {
         .unwrap_err()
         .contains("same GitHub repository"));
 }
+
+fn repository() -> (tempfile::TempDir, Git) {
+    let sandbox = tempfile::tempdir().unwrap();
+    let root = sandbox.path().canonicalize().unwrap();
+    git(&root, &["init", "--initial-branch=main"]);
+    git(&root, &["config", "user.name", "Loreforge Test"]);
+    git(&root, &["config", "user.email", "test@example.invalid"]);
+    git(&root, &["config", "commit.gpgsign", "false"]);
+    git(&root, &["config", "core.autocrlf", "false"]);
+    edit(&root, "original");
+    commit(&root, "base");
+    (sandbox, Git::open(&root).unwrap())
+}
+
+#[test]
+fn preserves_staged_content_even_when_disk_matches_head() {
+    let (_dir, app) = repository();
+    let root = &app.root;
+    let head = app.head().unwrap();
+    edit(root, "only in index");
+    git(root, &["add", "articles"]);
+    for text in ["original", "third version"] {
+        edit(root, text);
+        assert!(app
+            .commit_articles("unsafe")
+            .unwrap_err()
+            .contains("staged"));
+        assert_eq!(app.head().unwrap(), head);
+        assert_eq!(git(root, &["show", ":articles/vafige.md"]), "only in index");
+        assert_eq!(
+            fs::read_to_string(root.join("articles/vafige.md")).unwrap(),
+            text
+        );
+    }
+}
+
+#[test]
+fn handles_new_and_deleted_articles_without_committing_unrelated_files() {
+    let (_dir, app) = repository();
+    let root = &app.root;
+    fs::write(root.join("world.toml"), "private").unwrap();
+    fs::write(root.join("articles/second.md"), "second").unwrap();
+    app.commit_articles("addition").unwrap();
+    assert_eq!(git(root, &["show", "HEAD:articles/second.md"]), "second");
+    fs::remove_file(root.join("articles/second.md")).unwrap();
+    app.commit_articles("deletion").unwrap();
+    assert_eq!(
+        git(root, &["ls-tree", "-r", "--name-only", "HEAD"]),
+        "articles/vafige.md"
+    );
+    assert_eq!(git(root, &["status", "--porcelain"]), "?? world.toml");
+}
+
+#[test]
+fn hidden_edits_ignored_articles_and_in_progress_operations_block_sync() {
+    let (_dir, app) = repository();
+    let root = &app.root;
+    for flag in ["assume-unchanged", "skip-worktree"] {
+        git(
+            root,
+            &["update-index", &format!("--{flag}"), "articles/vafige.md"],
+        );
+        assert!(app.ensure_clean().unwrap_err().contains("hidden"));
+        assert!(app.commit_articles("test").is_err());
+        git(
+            root,
+            &[
+                "update-index",
+                &format!("--no-{flag}"),
+                "articles/vafige.md",
+            ],
+        );
+    }
+    fs::write(root.join(".git/info/exclude"), "articles/secret.md\n").unwrap();
+    fs::write(root.join("articles/secret.md"), "ignored").unwrap();
+    assert!(app.ensure_clean().unwrap_err().contains("ignores"));
+    fs::remove_file(root.join("articles/secret.md")).unwrap();
+    fs::write(root.join(".git/MERGE_HEAD"), app.head().unwrap()).unwrap();
+    assert!(app.ensure_clean().unwrap_err().contains("in-progress"));
+}
+
+#[test]
+fn rejects_bad_remote_articles_before_checkout_and_preserves_fetch_head() {
+    let (dir, _author) = repository();
+    let root = dir.path();
+    let clone = tempfile::tempdir().unwrap();
+    git(root, &["clone", ".", clone.path().to_str().unwrap()]);
+    let mut app = Git::open(&clone.path().canonicalize().unwrap()).unwrap();
+    app.local_remote = true;
+    let target = app.target().unwrap();
+    let head = app.head().unwrap();
+    let fetch_head = app.root.join(".git/FETCH_HEAD");
+    fs::write(&fetch_head, "owned by another client").unwrap();
+
+    for (name, body) in [("vafige.md", &[0xff][..]), ("UPPER.md", b"text")] {
+        fs::write(root.join("articles").join(name), body).unwrap();
+        commit(root, "bad article");
+        assert!(app
+            .sync(Direction::Pull, &target)
+            .unwrap_err()
+            .contains("article"));
+        assert_eq!(app.head().unwrap(), head);
+        assert_eq!(
+            fs::read_to_string(&fetch_head).unwrap(),
+            "owned by another client"
+        );
+        assert_eq!(
+            fs::read_to_string(app.root.join("articles/vafige.md")).unwrap(),
+            "original"
+        );
+    }
+}
+
+#[test]
+fn git_diagnostics_do_not_echo_config_or_helper_output() {
+    let (_dir, app) = repository();
+    let output = app.output(["invalid-secret-value"]).unwrap();
+    assert!(!output.status.success());
+    assert!(!git_error("command", &output).contains("secret"));
+    assert!(github_repository("git@github.com:Lein-zu/Wiki-test.-.GIT").is_err());
+}
+
+#[test]
+fn a_missing_directory_does_not_become_a_mass_deletion_commit() {
+    let (_dir, app) = repository();
+    let before = app.head().unwrap();
+    fs::rename(app.root.join("articles"), app.root.join("moved")).unwrap();
+    assert!(app.commit_articles("test").unwrap_err().contains("missing"));
+    assert_eq!(app.head().unwrap(), before);
+    assert_eq!(git(&app.root, &["show", ":articles/vafige.md"]), "original");
+}
+
+#[cfg(unix)]
+#[test]
+fn incoming_symlink_is_rejected_before_merge() {
+    let (_dir, app) = repository();
+    let first = app.head().unwrap();
+    let path = app.root.join("articles/vafige.md");
+    fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink("../outside", path).unwrap();
+    commit(&app.root, "symlink");
+    assert!(app.validate_incoming(&first, &app.head().unwrap()).is_err());
+}

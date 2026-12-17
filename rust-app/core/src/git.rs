@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{store::check_id, Article, GitTarget, Revision};
 
+mod sync;
+
 const ARTICLE_PATHSPEC: &str = ":(glob)articles/*.md";
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -32,8 +34,14 @@ impl Git {
     }
 
     pub(crate) fn open_optional(root: &Path) -> Result<Option<Self>, String> {
-        if !root.join(".git").exists() {
-            return Ok(None);
+        match crate::store::absent_or_metadata(&root.join(".git"))? {
+            None => return Ok(None),
+            Some(meta) if meta.is_file() || meta.is_dir() => {}
+            Some(_) => {
+                return Err(
+                    "Select a checkout with a regular Git directory or worktree file.".into(),
+                )
+            }
         }
         let executable = which::which("git")
             .map_err(|_| "Git was not found on the application's PATH.")?
@@ -82,6 +90,7 @@ impl Git {
         }
         self.branch()?;
         self.ensure_idle()?;
+        self.ensure_visible_index()?;
         let outside_articles = [
             "diff",
             "--cached",
@@ -93,21 +102,28 @@ impl Git {
         if !self.output(outside_articles)?.status.success() {
             return Err("The Git index has staged changes outside articles/*.md. Finish that commit in Git first.".into());
         }
+        // A staged version may exist only in the index. Never replace it with the worktree.
         if !self
-            .run([
-                "ls-files",
-                "--others",
-                "--ignored",
-                "--exclude-standard",
-                "-z",
-                "--",
-                ARTICLE_PATHSPEC,
-            ])?
-            .is_empty()
+            .output(["diff", "--cached", "--quiet", "--"])?
+            .status
+            .success()
         {
             return Err(
-                "Git ignores one or more Markdown articles. Review .gitignore before committing."
-                    .into(),
+                "Finish staged article changes in Git before committing from Loreforge.".into(),
+            );
+        }
+        self.ensure_no_ignored_articles()?;
+        if !self
+            .root
+            .join("articles")
+            .try_exists()
+            .map_err(crate::store::error)?
+            && !self
+                .run(["ls-files", "-z", "--", ARTICLE_PATHSPEC])?
+                .is_empty()
+        {
+            return Err(
+                "The entire articles directory is missing. Review deletions in Git.".into(),
             );
         }
         if self
@@ -122,7 +138,20 @@ impl Git {
         {
             return Ok("No article changes to commit.".into());
         }
-        self.run(["add", "-A", "--", ARTICLE_PATHSPEC])?;
+        // Make new paths known to commit --only without staging their contents.
+        if !self
+            .run([
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                ARTICLE_PATHSPEC,
+            ])?
+            .is_empty()
+        {
+            self.run(["add", "--intent-to-add", "--", ARTICLE_PATHSPEC])?;
+        }
         self.run([
             "commit",
             "--only",
@@ -132,61 +161,11 @@ impl Git {
             ARTICLE_PATHSPEC,
         ])
         .map_err(|e| {
-            format!("{e} Article changes may be staged. Retry after fixing the Git error.")
+            format!(
+                "{e} Review git status before retrying. New paths may have intent-to-add entries."
+            )
         })?;
         Ok("Committed article changes locally.".into())
-    }
-
-    pub(crate) fn sync(
-        &self,
-        direction: Direction,
-        expected: &GitTarget,
-    ) -> Result<String, String> {
-        self.verify_target(expected)?;
-        self.ensure_clean()?;
-        let local = self.head()?;
-        let remote_ref = format!("refs/heads/{}", expected.branch);
-        self.network(
-            "fetch",
-            [
-                "fetch",
-                "--no-tags",
-                "--no-recurse-submodules",
-                "--no-auto-maintenance",
-                "--refmap=",
-                "origin",
-                &remote_ref,
-            ],
-        )?;
-        let remote = self.text(["rev-parse", "--verify", "FETCH_HEAD^{commit}"])?;
-        let remote = remote.trim();
-        self.verify_target(expected)?;
-        self.ensure_clean()?;
-        if self.head()? != local {
-            return Err("The local branch moved during fetch. Review it and retry.".into());
-        }
-        if remote == local {
-            return Ok("Local and remote branches are already in sync.".into());
-        }
-        let local_behind = self.is_ancestor(&local, remote)?;
-        let local_ahead = !local_behind && self.is_ancestor(remote, &local)?;
-        match (direction, local_behind, local_ahead) {
-            (Direction::Pull, true, _) => {
-                self.run(["merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", remote])?;
-                Ok("Pulled remote commits by fast-forward.".into())
-            }
-            (Direction::Pull, false, true) => Ok("Local branch is ahead. Push to publish its commits.".into()),
-            (Direction::Push, true, _) => Err("The remote branch is ahead. Pull before pushing.".into()),
-            (Direction::Push, false, true) => {
-                let refspec = format!("{local}:{remote_ref}");
-                self.network(
-                    "push",
-                    ["push", "--no-follow-tags", "--recurse-submodules=no", "origin", &refspec],
-                )?;
-                Ok("Pushed local commits.".into())
-            }
-            _ => Err("The branches diverged. Resolve and commit the merge in Git, then retry. Loreforge did not merge, reset or push.".into()),
-        }
     }
 
     pub(crate) fn history(&self, id: &str) -> Result<Vec<Revision>, String> {
@@ -201,6 +180,8 @@ impl Git {
         let path = format!("articles/{id}.md");
         let log = self.run([
             "log",
+            "--no-show-signature",
+            "--no-notes",
             "-n",
             "100",
             "-z",
@@ -225,6 +206,9 @@ impl Git {
             .iter()
             .map(|parts| {
                 let commit = String::from_utf8_lossy(parts[0]).into_owned();
+                if !valid_oid(&commit) {
+                    return Err("Git returned an invalid history identifier.".into());
+                }
                 Ok(Revision {
                     contains_article: self.regular_blob(&commit, &path)?,
                     commit,
@@ -237,7 +221,7 @@ impl Git {
 
     pub(crate) fn revision(&self, id: &str, commit: &str) -> Result<Article, String> {
         check_id(id)?;
-        if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if !valid_oid(commit) {
             return Err("Invalid Git revision.".into());
         }
         let path = format!("articles/{id}.md");
@@ -257,15 +241,6 @@ impl Git {
         Ok(entry.starts_with(b"100644 blob ") || entry.starts_with(b"100755 blob "))
     }
 
-    fn verify_target(&self, expected: &GitTarget) -> Result<(), String> {
-        if self.target()? != *expected {
-            return Err(
-                "Origin or branch changed. Refresh and confirm the new sync target.".into(),
-            );
-        }
-        Ok(())
-    }
-
     fn branch(&self) -> Result<String, String> {
         let output = self.output(["symbolic-ref", "--quiet", "HEAD"])?;
         if !output.status.success() {
@@ -282,7 +257,8 @@ impl Git {
     }
 
     fn ensure_idle(&self) -> Result<(), String> {
-        for state in [
+        let states = [
+            "index.lock",
             "MERGE_HEAD",
             "CHERRY_PICK_HEAD",
             "REVERT_HEAD",
@@ -290,9 +266,16 @@ impl Git {
             "rebase-apply",
             "sequencer",
             "BISECT_START",
-        ] {
-            let path = self.text(["rev-parse", "--path-format=absolute", "--git-path", state])?;
-            if Path::new(path.trim_end_matches(['\n', '\r'])).exists() {
+        ];
+        let args = ["rev-parse", "--path-format=absolute"]
+            .into_iter()
+            .chain(states.into_iter().flat_map(|name| ["--git-path", name]));
+        let paths = self.text(args)?;
+        if paths.lines().count() != states.len() {
+            return Err("Cannot identify Git operation state paths.".into());
+        }
+        for path in paths.lines() {
+            if Path::new(path).try_exists().map_err(crate::store::error)? {
                 return Err(
                     "Finish the in-progress Git operation in a terminal before continuing.".into(),
                 );
@@ -301,19 +284,33 @@ impl Git {
         Ok(())
     }
 
-    fn ensure_clean(&self) -> Result<(), String> {
-        self.ensure_idle()?;
-        let status = self.run([
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--untracked-files=all",
-            "--ignore-submodules=none",
-        ])?;
-        if !status.is_empty() {
+    fn ensure_visible_index(&self) -> Result<(), String> {
+        // Status omits changes to assume-unchanged and skip-worktree entries.
+        let entries = self.run(["ls-files", "-v", "-z"])?;
+        if entries
+            .split(|b| *b == 0)
+            .any(|entry| !entry.is_empty() && !entry.starts_with(b"H "))
+        {
+            return Err("Git has hidden or unmerged index entries. Resolve conflicts and disable sparse or assume-unchanged paths first.".into());
+        }
+        Ok(())
+    }
+
+    fn ensure_no_ignored_articles(&self) -> Result<(), String> {
+        if !self
+            .run([
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "-z",
+                "--",
+                ARTICLE_PATHSPEC,
+            ])?
+            .is_empty()
+        {
             return Err(
-                "Git sync requires a clean working tree. Commit or move local changes first."
-                    .into(),
+                "Git ignores Markdown articles. Review ignore rules before continuing.".into(),
             );
         }
         Ok(())
@@ -340,10 +337,10 @@ impl Git {
         &self,
         operation: &str,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<u8>, String> {
         let output = self.output(args)?;
         if output.status.success() {
-            return Ok(());
+            return Ok(output.stdout);
         }
         // Credential helpers and transport errors may echo secrets. Leave those details to Git.
         Err(format!("Git {operation} failed ({}). Check the same-named remote branch, access and credentials in Git, then retry.", output.status))
@@ -362,6 +359,14 @@ impl Git {
         }
     }
 
+    fn protocols(&self) -> &'static str {
+        #[cfg(test)]
+        if self.local_remote {
+            return "file";
+        }
+        "https:ssh"
+    }
+
     fn output(&self, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<Output, String> {
         let mut command = Command::new(&self.executable);
         command.current_dir(&self.root).stdin(Stdio::null());
@@ -377,12 +382,21 @@ impl Git {
         }
         command
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_NO_REPLACE_OBJECTS", "1")
+            .env("GIT_ALLOW_PROTOCOL", self.protocols())
             .env("GCM_INTERACTIVE", "Never")
+            .env_remove("SSH_ASKPASS")
             .args([
                 "-c",
                 "core.hooksPath=/dev/null",
                 "-c",
                 "core.fsmonitor=false",
+                "-c",
+                "core.askPass=",
+                "-c",
+                "credential.interactive=false",
+                "-c",
+                "fetch.writeCommitGraph=false",
                 "-c",
                 "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=20",
                 "-c",
@@ -396,12 +410,6 @@ impl Git {
                 "-c",
                 "submodule.recurse=false",
             ]);
-        #[cfg(not(test))]
-        command.args(["-c", "protocol.file.allow=never"]);
-        #[cfg(test)]
-        if !self.local_remote {
-            command.args(["-c", "protocol.file.allow=never"]);
-        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -415,12 +423,15 @@ impl Git {
 }
 
 fn git_error(operation: &str, output: &Output) -> String {
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    // Local filters, config errors and helpers can also include secrets in stderr.
     format!(
-        "Git {operation} failed ({}): {}",
-        output.status,
-        stderr.trim()
+        "Git {operation} failed ({}). Check git status and configuration in a terminal.",
+        output.status
     )
+}
+
+fn valid_oid(oid: &str) -> bool {
+    matches!(oid.len(), 40 | 64) && oid.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn trimmed(bytes: Vec<u8>) -> Result<String, String> {
@@ -438,7 +449,11 @@ fn github_repository(url: &str) -> Result<String, String> {
     .iter()
     .find_map(|prefix| url.strip_prefix(prefix))
     .ok_or("Use a credential-free GitHub HTTPS or GitHub SSH URL for origin.")?;
-    let path = path.strip_suffix(".git").unwrap_or(path);
+    let path = if path.to_ascii_lowercase().ends_with(".git") {
+        &path[..path.len() - 4]
+    } else {
+        path
+    };
     let valid = |part: &str| {
         !part.is_empty()
             && !matches!(part, "." | "..")
