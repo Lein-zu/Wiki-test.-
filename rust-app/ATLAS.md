@@ -48,13 +48,13 @@ Imports currently accept static, non-interlaced PNG only. Historical states shar
 
 Local verification used Debian 13 and Rust 1.100.1. The core suite passed 27 tests, including a synthetic bare Git remote. The storage-disabled core passed both parser tests. Both mocked desktop IPC tests passed, including the raw binary tile response and stale-workspace rejection. Formatting and warnings-as-errors Clippy passed. The release WASM build passed and its dependency graph excluded native atlas storage and SQLite. Cargo reported the existing future-compatibility notice for `proc-macro-error2`.
 
-A separate unoptimized benchmark imported a synthetic 8,192 × 6,144 PNG into 1,025 tiles in 46.7 seconds. Peak resident memory for the test process was 22.4 MiB. These figures cover one importer workload. Desktop WebView memory and frame times on an 8 GB machine remain unmeasured.
+A synthetic 8,192 × 6,144 PNG produced 1,025 tiles. The release importer took 1.49 seconds and peak resident memory for the test process was 21.1 MiB. The unoptimized importer took 46.7 seconds with a 22.4 MiB peak. These figures cover one importer workload. Desktop WebView memory and frame times on an 8 GB machine remain unmeasured.
 
 ```sh
-cargo test --locked -p loreforge-core --test atlas -- --ignored --nocapture
+cargo test --release --locked -p loreforge-core --test atlas -- --ignored --nocapture
 trunk build --release --locked
 # With Python Playwright and Chromium installed
 python tests/atlas_browser_smoke.py
 ```
 
-The Chromium 156 browser harness passed with synthetic local IPC. It exercised binary SVG tiles, keyboard pan and zoom controls, reload recovery, marker border opacity and selection, undo and redo, search, both wiki navigation directions and distance measurement. The Linux release build produced and verified the contents of the 5.42 MiB amd64 Debian package, including the executable, launcher and icons. Installation and native WebView behavior on end-user machines remain outside these checks. The desktop workflow runs the core, IPC and WASM checks and builds unsigned Linux and Windows installers. [Desktop Actions](https://github.com/Lein-zu/Wiki-test.-/actions/workflows/desktop.yml)
+The Chromium 156 browser harness passed with synthetic local IPC. It exercised binary SVG tiles, keyboard pan and zoom controls, reload recovery, marker border opacity and selection, undo and redo, search, both wiki navigation directions and distance measurement. The Linux release build produced and verified the contents of the 5.42 MiB amd64 Debian package, including the executable, launcher and icons. Installation and native WebView behavior on end-user machines remain outside these checks. The desktop workflow runs the core, IPC and WASM checks and builds unsigned Linux and Windows installers. The hosted Ubuntu and Windows jobs passed formatting, core tests and native and WASM lint for the implementation commit. The run records IPC and installer results for both platforms. [Implementation build](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50131924074)
