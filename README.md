@@ -1,4 +1,8 @@
-# Loreforge v0.1
+# Loreforge
+
+The [Rust desktop app](rust-app/README.md) is the active implementation. It stores portable Markdown, builds a disposable SQLite index and can sync with a separate private GitHub lore repository. See the [engineering audit](rust-app/AUDIT.md) for verification and release status.
+
+## Browser prototype v0.1
 
 A dependency-free, local-first worldbuilding wiki and image atlas. Open index.html in a modern browser, or run `python -m http.server 8000 --bind 127.0.0.1` from this folder and visit http://localhost:8000.
 
