@@ -1,0 +1,288 @@
+use std::{
+    fs::{self, Metadata},
+    io::{ErrorKind, Write},
+    path::{Path, PathBuf},
+};
+
+use rusqlite::{params, Connection, Transaction};
+
+use crate::{markdown, valid_id, Article, Outcome};
+
+pub(crate) struct Store {
+    root: PathBuf,
+    index: Connection,
+    index_dirty: bool,
+}
+
+impl Store {
+    pub(crate) fn open(root: PathBuf) -> Result<Self, String> {
+        let index = Connection::open_in_memory().map_err(error)?;
+        index
+            .execute_batch(
+                "CREATE VIRTUAL TABLE articles USING fts5(id, body);
+                 CREATE TABLE links (
+                     source TEXT NOT NULL, target TEXT NOT NULL,
+                     PRIMARY KEY (target, source)
+                 ) WITHOUT ROWID;",
+            )
+            .map_err(error)?;
+        let mut store = Self {
+            root,
+            index,
+            index_dirty: true,
+        };
+        store.refresh()?;
+        Ok(store)
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn refresh(&mut self) -> Result<(), String> {
+        self.index_dirty = true;
+        let directory = self.article_dir(false)?;
+        let tx = self.index.transaction().map_err(error)?;
+        tx.execute_batch("DELETE FROM articles; DELETE FROM links;")
+            .map_err(error)?;
+        if let Some(dir) = directory {
+            for entry in fs::read_dir(dir).map_err(error)? {
+                let path = entry.map_err(error)?.path();
+                let Some(id) = markdown_id(&path) else {
+                    continue;
+                };
+                let Some(body) = read_article(&path)? else {
+                    continue;
+                };
+                index_article(&tx, id, &body)?;
+            }
+        }
+        tx.commit().map_err(error)?;
+        self.index_dirty = false;
+        Ok(())
+    }
+
+    pub(crate) fn search(&mut self, query: &str) -> Result<Vec<String>, String> {
+        self.ensure_index()?;
+        let query = query.trim();
+        let mut stmt = self
+            .index
+            .prepare(if query.is_empty() {
+                "SELECT id FROM articles ORDER BY id"
+            } else {
+                "SELECT id FROM articles WHERE articles MATCH ?1 ORDER BY rank, id"
+            })
+            .map_err(error)?;
+        if query.is_empty() {
+            collect_ids(&mut stmt, [])
+        } else {
+            // Treat the search box as a literal FTS phrase, including quotes and operators.
+            let phrase = format!("\"{}\"", query.replace('"', "\"\""));
+            collect_ids(&mut stmt, [phrase])
+        }
+    }
+
+    pub(crate) fn backlinks(&mut self, id: &str) -> Result<Vec<String>, String> {
+        check_id(id)?;
+        self.ensure_index()?;
+        let mut stmt = self
+            .index
+            .prepare("SELECT source FROM links WHERE target=?1 AND source<>?1 ORDER BY source")
+            .map_err(error)?;
+        collect_ids(&mut stmt, [id])
+    }
+
+    pub(crate) fn article(&self, id: &str) -> Result<Article, String> {
+        check_id(id)?;
+        let directory = self.article_dir(false)?;
+        let body = match directory {
+            Some(dir) => read_article(&dir.join(format!("{id}.md")))?,
+            None => None,
+        }
+        .ok_or_else(|| format!("Article {id} is missing on disk."))?;
+        Ok(Article {
+            id: id.into(),
+            body,
+        })
+    }
+
+    pub(crate) fn save(
+        &mut self,
+        article: Article,
+        expected: Option<String>,
+    ) -> Result<Outcome, String> {
+        check_id(&article.id)?;
+        let dir = self
+            .article_dir(true)?
+            .expect("article directory was created");
+        let path = dir.join(format!("{}.md", article.id));
+        let previous = read_article(&path)?;
+        check_expected(&previous, &expected)?;
+        if previous.as_ref() != Some(&article.body) {
+            write_atomic(&path, article.body.as_bytes(), previous.is_none(), || {
+                check_expected(&read_article(&path)?, &expected)
+            })?;
+        }
+
+        let index_warning = self
+            .update_index(&article)
+            .err()
+            .map(|e| format!("Markdown saved. Index needs refresh: {e}"));
+        self.index_dirty |= index_warning.is_some();
+        Ok(Outcome {
+            message: "Saved to Markdown.".into(),
+            index_warning,
+        })
+    }
+
+    pub(crate) fn validate_articles(&self) -> Result<(), String> {
+        if let Some(dir) = self.article_dir(false)? {
+            for entry in fs::read_dir(dir).map_err(error)? {
+                let path = entry.map_err(error)?.path();
+                if path.extension().and_then(|value| value.to_str()) == Some("md") {
+                    if markdown_id(&path).is_none() {
+                        return Err(format!(
+                            "Use a portable article filename: {}",
+                            path.display()
+                        ));
+                    }
+                    read_article(&path)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn update_index(&mut self, article: &Article) -> Result<(), String> {
+        self.ensure_index()?;
+        let tx = self.index.transaction().map_err(error)?;
+        tx.execute("DELETE FROM articles WHERE id=?1", [&article.id])
+            .map_err(error)?;
+        tx.execute("DELETE FROM links WHERE source=?1", [&article.id])
+            .map_err(error)?;
+        index_article(&tx, &article.id, &article.body)?;
+        tx.commit().map_err(error)
+    }
+
+    fn ensure_index(&mut self) -> Result<(), String> {
+        if self.index_dirty {
+            self.refresh()?;
+        }
+        Ok(())
+    }
+
+    fn article_dir(&self, create: bool) -> Result<Option<PathBuf>, String> {
+        let root = self.root();
+        if absent_or_metadata(root)?.is_none_or(|metadata| !metadata.is_dir()) {
+            return Err("The workspace folder is missing or has been replaced.".into());
+        }
+        let dir = root.join("articles");
+        match absent_or_metadata(&dir)? {
+            Some(metadata) if metadata.is_dir() => Ok(Some(dir)),
+            Some(_) => Err("The workspace articles path must be a real directory.".into()),
+            None if create => {
+                fs::create_dir(&dir).map_err(error)?;
+                Ok(Some(dir))
+            }
+            None => Ok(None),
+        }
+    }
+}
+
+fn collect_ids(
+    stmt: &mut rusqlite::Statement<'_>,
+    params: impl rusqlite::Params,
+) -> Result<Vec<String>, String> {
+    stmt.query_map(params, |row| row.get(0))
+        .map_err(error)?
+        .collect::<Result<_, _>>()
+        .map_err(error)
+}
+
+fn index_article(tx: &Transaction<'_>, id: &str, body: &str) -> Result<(), String> {
+    tx.execute(
+        "INSERT INTO articles(id, body) VALUES (?1, ?2)",
+        params![id, body],
+    )
+    .map_err(error)?;
+    let mut statement = tx
+        .prepare("INSERT INTO links(source, target) VALUES (?1, ?2)")
+        .map_err(error)?;
+    for target in markdown::render(body).targets {
+        statement.execute(params![id, target]).map_err(error)?;
+    }
+    Ok(())
+}
+
+fn markdown_id(path: &Path) -> Option<&str> {
+    let id = path.file_stem()?.to_str()?;
+    (path.extension()?.to_str()? == "md" && valid_id(id)).then_some(id)
+}
+
+pub(crate) fn check_id(id: &str) -> Result<(), String> {
+    valid_id(id)
+        .then_some(())
+        .ok_or_else(|| "Use a portable lowercase slug with letters, numbers, hyphens or underscores (up to 100 characters).".into())
+}
+
+fn read_article(path: &Path) -> Result<Option<String>, String> {
+    match absent_or_metadata(path)? {
+        Some(meta) if meta.is_file() => fs::read_to_string(path)
+            .map(Some)
+            .map_err(|e| format!("Cannot read {}: {e}", path.display())),
+        Some(_) => Err(format!(
+            "Article must be a regular file: {}",
+            path.display()
+        )),
+        None => Ok(None),
+    }
+}
+
+fn absent_or_metadata(path: &Path) -> Result<Option<Metadata>, String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(error(e)),
+    }
+}
+
+fn check_expected(previous: &Option<String>, expected: &Option<String>) -> Result<(), String> {
+    if previous == expected {
+        Ok(())
+    } else {
+        Err("Conflict: the Markdown changed on disk. Copy your draft before discarding it, then reopen the article.".into())
+    }
+}
+
+pub(crate) fn write_atomic(
+    path: &Path,
+    contents: &[u8],
+    new: bool,
+    verify: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let directory = path.parent().ok_or("Invalid save path.")?;
+    let mut temp = tempfile::NamedTempFile::new_in(directory).map_err(error)?;
+    if !new {
+        if let Some(meta) = absent_or_metadata(path)? {
+            if !meta.is_file() {
+                return Err("Save destination must be a regular file.".into());
+            }
+            temp.as_file()
+                .set_permissions(meta.permissions())
+                .map_err(error)?;
+        }
+    }
+    temp.write_all(contents).map_err(error)?;
+    temp.as_file().sync_all().map_err(error)?;
+    verify()?;
+    if new {
+        temp.persist_noclobber(path).map_err(error)?;
+    } else {
+        temp.persist(path).map_err(error)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn error(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}

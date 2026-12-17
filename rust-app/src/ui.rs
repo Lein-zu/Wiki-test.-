@@ -1,0 +1,439 @@
+use std::future::Future;
+
+use leptos::prelude::*;
+use loreforge_core::{markdown, Article, GitTarget, Outcome, Revision, WorkspaceInfo};
+use serde::Serialize;
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::spawn_local;
+use web_sys::Element;
+
+use crate::api;
+
+#[derive(Clone, Default)]
+struct Draft {
+    id: String,
+    body: String,
+    expected: Option<String>,
+}
+
+impl Draft {
+    fn dirty(&self) -> bool {
+        self.expected.as_ref().map_or_else(
+            || !self.id.is_empty() || !self.body.is_empty(),
+            |original| original != &self.body,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Editor {
+    draft: RwSignal<Draft>,
+    workspace: RwSignal<WorkspaceInfo>,
+    search: RwSignal<String>,
+    articles: RwSignal<Vec<String>>,
+    backlinks: RwSignal<Vec<String>>,
+    history: RwSignal<Option<Vec<Revision>>>,
+    message: RwSignal<String>,
+    busy: RwSignal<bool>,
+    private_confirmed: RwSignal<bool>,
+}
+
+impl Editor {
+    fn new() -> Self {
+        Self {
+            draft: RwSignal::new(Draft::default()),
+            workspace: RwSignal::new(WorkspaceInfo::default()),
+            search: RwSignal::new(String::new()),
+            articles: RwSignal::new(Vec::new()),
+            backlinks: RwSignal::new(Vec::new()),
+            history: RwSignal::new(None),
+            message: RwSignal::new(String::new()),
+            busy: RwSignal::new(false),
+            private_confirmed: RwSignal::new(false),
+        }
+    }
+
+    fn locked(self) -> bool {
+        self.busy.get() || self.draft.with(Draft::dirty)
+    }
+
+    fn run(self, work: impl Future<Output = Result<String, String>> + 'static) {
+        if self.busy.get_untracked() {
+            return;
+        }
+        self.busy.set(true);
+        self.message.set(String::new());
+        spawn_local(async move {
+            self.message.set(match work.await {
+                Ok(message) | Err(message) => message,
+            });
+            self.busy.set(false);
+        });
+    }
+
+    async fn list(self) -> Result<(), String> {
+        let query = self.search.get_untracked();
+        self.articles
+            .set(api::call("list_articles", Query { query }).await?);
+        Ok(())
+    }
+
+    fn reset_draft(self) {
+        self.draft.set(Draft::default());
+        self.backlinks.set(Vec::new());
+        self.history.set(None);
+    }
+
+    fn set_workspace(self, workspace: WorkspaceInfo) {
+        self.workspace.set(workspace);
+        self.private_confirmed.set(false);
+        self.articles.set(Vec::new());
+        self.reset_draft();
+    }
+
+    fn open(self, id: String) {
+        if self.draft.with_untracked(Draft::dirty) {
+            self.message
+                .set("Save or discard the current draft before following a link.".into());
+            return;
+        }
+        self.run(async move {
+            let article: Article = api::call("open_article", Id { id: &id }).await?;
+            self.draft.set(Draft {
+                id,
+                expected: Some(article.body.clone()),
+                body: article.body,
+            });
+            self.history.set(None);
+            self.backlinks.set(Vec::new());
+            self.load_backlinks().await?;
+            Ok(String::new())
+        });
+    }
+
+    async fn load_backlinks(self) -> Result<(), String> {
+        let id = self.draft.with_untracked(|draft| draft.id.clone());
+        self.backlinks
+            .set(api::call("backlinks", Id { id: &id }).await?);
+        Ok(())
+    }
+
+    fn save(self) {
+        let draft = self.draft.get_untracked();
+        self.run(async move {
+            let outcome: Outcome = api::call(
+                "save_article",
+                Save {
+                    article: Article {
+                        id: draft.id,
+                        body: draft.body.clone(),
+                    },
+                    expected: draft.expected,
+                },
+            )
+            .await?;
+            self.draft
+                .update(|current| current.expected = Some(draft.body));
+            self.history.set(None);
+            if let Some(warning) = outcome.index_warning {
+                return Ok(warning);
+            }
+            self.list()
+                .await
+                .map_err(|e| format!("Markdown saved. Could not list articles: {e}"))?;
+            self.load_backlinks()
+                .await
+                .map_err(|e| format!("Markdown saved. Could not load backlinks: {e}"))?;
+            Ok(outcome.message)
+        });
+    }
+
+    fn sync(self, direction: &'static str) {
+        let Some(target) = self.workspace.with_untracked(|info| info.git.clone()) else {
+            return;
+        };
+        self.run(async move {
+            let outcome: Outcome = api::call(
+                "sync",
+                Sync {
+                    direction,
+                    target,
+                    private_confirmed: self.private_confirmed.get_untracked(),
+                },
+            )
+            .await?;
+            if direction == "pull" {
+                self.articles.set(Vec::new());
+                self.reset_draft();
+            }
+            if let Some(warning) = outcome.index_warning {
+                return Ok(warning);
+            }
+            self.list()
+                .await
+                .map_err(|e| format!("{} Could not list articles: {e}", outcome.message))?;
+            Ok(outcome.message)
+        });
+    }
+}
+
+#[derive(Serialize)]
+struct Id<'a> {
+    id: &'a str,
+}
+
+#[derive(Serialize)]
+struct RevisionRequest<'a> {
+    id: &'a str,
+    commit: &'a str,
+}
+
+#[derive(Serialize)]
+struct Save {
+    article: Article,
+    expected: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Sync {
+    direction: &'static str,
+    target: GitTarget,
+    private_confirmed: bool,
+}
+
+#[derive(Serialize)]
+struct Query {
+    query: String,
+}
+
+#[derive(Serialize)]
+struct CommitMessage {
+    message: String,
+}
+
+#[component]
+pub fn App() -> impl IntoView {
+    let editor = Editor::new();
+    editor.run(async move {
+        let (workspace, warning) =
+            api::empty::<(WorkspaceInfo, Option<String>)>("workspace").await?;
+        editor.set_workspace(workspace);
+        editor.list().await?;
+        Ok(warning.unwrap_or_default())
+    });
+    view! {
+        <header>
+            <h1>"Loreforge"</h1>
+            <WorkspaceControls editor/>
+        </header>
+        <p class="status" role="status" aria-live="polite">
+            {move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}
+        </p>
+        <main>
+            <aside>
+                <form on:submit=move |event| {
+                    event.prevent_default();
+                    editor.run(async move {
+                        editor.list().await?;
+                        Ok(String::new())
+                    });
+                }>
+                    <label for="article-search">"Search articles"</label>
+                    <input id="article-search" prop:value=move || editor.search.get()
+                        disabled=move || editor.busy.get()
+                        on:input=move |event| editor.search.set(event_target_value(&event))/>
+                    <button disabled=move || editor.busy.get()>"Search"</button>
+                </form>
+                <button class="new" disabled=move || editor.locked()
+                    on:click=move |_| editor.reset_draft()>"New article"</button>
+                <nav aria-label="Articles">
+                    <For each=move || editor.articles.get() key=|id| id.clone() children=move |id| {
+                        let key = id.clone();
+                        let selected = id.clone();
+                        view! {
+                            <button class:active=move || editor.draft.with(|draft| draft.id == selected)
+                                disabled=move || editor.locked()
+                                on:click=move |_| editor.open(key.clone())>{id}</button>
+                        }
+                    }/>
+                </nav>
+            </aside>
+            <ArticleEditor editor/>
+        </main>
+    }
+}
+
+#[component]
+fn WorkspaceControls(editor: Editor) -> impl IntoView {
+    let commit_message = RwSignal::new(String::new());
+    let has_target = move || editor.workspace.with(|info| info.git.is_some());
+    view! {
+        <div class="workspace">
+            <p class="path">{move || editor.workspace.with(|info| info.path.clone())}</p>
+            <div class="controls">
+                <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
+                    let selected = api::empty::<Option<WorkspaceInfo>>("choose_workspace").await?;
+                    if let Some(info) = selected {
+                        editor.set_workspace(info);
+                        commit_message.set(String::new());
+                        editor.list().await?;
+                    }
+                    Ok(String::new())
+                })>"Choose workspace"</button>
+                <button disabled=move || editor.locked() || editor.workspace.with(|info| info.is_default)
+                    on:click=move |_| editor.run(async move {
+                        editor.set_workspace(api::empty("default_workspace").await?);
+                        commit_message.set(String::new());
+                        editor.list().await?;
+                        Ok("Opened the default workspace.".into())
+                    })>"Default workspace"</button>
+                <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
+                    editor.set_workspace(api::empty("refresh").await?);
+                    editor.list().await?;
+                    Ok("Refreshed from disk.".into())
+                })>"Refresh disk"</button>
+            </div>
+            <Show when=move || editor.workspace.with(|info| info.is_git)>
+                <form class="controls" on:submit=move |event| {
+                    event.prevent_default();
+                    editor.run(async move {
+                        let outcome: Outcome = api::call("commit_articles", CommitMessage {
+                            message: commit_message.get_untracked(),
+                        }).await?;
+                        commit_message.set(String::new());
+                        editor.history.set(None);
+                        Ok(outcome.index_warning.unwrap_or(outcome.message))
+                    });
+                }>
+                    <input aria-label="Commit message" placeholder="Commit message"
+                        prop:value=move || commit_message.get()
+                        disabled=move || editor.locked()
+                        on:input=move |event| commit_message.set(event_target_value(&event))/>
+                    <button disabled=move || editor.locked() || commit_message.with(|msg| msg.trim().is_empty())>
+                        "Commit article changes"
+                    </button>
+                </form>
+            </Show>
+            <Show when=has_target fallback=move || view! {
+                <small>{move || editor.workspace.with(|info| info.git_note.clone())}</small>
+            }>
+                <div class="controls sync">
+                    <span>{move || editor.workspace.with(|info| info.git.as_ref()
+                        .map(|target| format!("{} · {}", target.repository, target.branch)))}</span>
+                    <button disabled=move || editor.locked() on:click=move |_| editor.sync("pull")>"Pull"</button>
+                    <label>
+                        <input type="checkbox" prop:checked=move || editor.private_confirmed.get()
+                            disabled=move || editor.busy.get()
+                            on:change=move |event| editor.private_confirmed.set(event_target_checked(&event))/>
+                        "I verified this repository is private"
+                    </label>
+                    <button disabled=move || editor.locked() || !editor.private_confirmed.get()
+                        on:click=move |_| editor.sync("push")>"Push"</button>
+                </div>
+            </Show>
+        </div>
+    }
+}
+
+#[component]
+fn ArticleEditor(editor: Editor) -> impl IntoView {
+    let preview = Memo::new(move |_| {
+        editor
+            .draft
+            .with(|draft| markdown::render(&draft.body).html)
+    });
+    view! {
+        <section class="editor" aria-label="Article editor">
+            <label for="article-slug">"Article slug"</label>
+            <input id="article-slug" placeholder="article-slug"
+                prop:value=move || editor.draft.with(|draft| draft.id.clone())
+                disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
+                on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
+            <div class="panes">
+                <div>
+                    <label for="article-body">"Markdown"</label>
+                    <textarea id="article-body" placeholder="# Article title"
+                        prop:value=move || editor.draft.with(|draft| draft.body.clone())
+                        disabled=move || editor.busy.get()
+                        on:input=move |event| editor.draft.update(|draft| draft.body = event_target_value(&event))/>
+                </div>
+                <div>
+                    <h2>"Preview"</h2>
+                    <div class="preview" inner_html=move || preview.get() on:click=move |event: web_sys::MouseEvent| {
+                        let href = event.target()
+                            .and_then(|target| target.dyn_into::<Element>().ok())
+                            .and_then(|element| element.closest("a").ok().flatten())
+                            .and_then(|anchor| anchor.get_attribute("href"));
+                        if let Some(id) = href.as_deref().and_then(markdown::article_link) {
+                            event.prevent_default();
+                            editor.open(id.to_owned());
+                        }
+                    }/>
+                </div>
+            </div>
+            <div class="controls">
+                <button disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty())
+                    on:click=move |_| editor.save()>"Save"</button>
+                <button disabled=move || editor.busy.get() || !editor.draft.with(Draft::dirty) on:click=move |_| {
+                    editor.draft.update(|draft| {
+                        if let Some(expected) = &draft.expected {
+                            draft.body.clone_from(expected);
+                        } else {
+                            *draft = Draft::default();
+                        }
+                    });
+                }>"Discard edits"</button>
+            </div>
+            <Show when=move || !editor.backlinks.with(Vec::is_empty)>
+                <h2>"Backlinks"</h2>
+                <div class="controls">
+                    <For each=move || editor.backlinks.get() key=|id| id.clone() children=move |id| {
+                        let key = id.clone();
+                        view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(key.clone())>{id}</button> }
+                    }/>
+                </div>
+            </Show>
+            <History editor/>
+        </section>
+    }
+}
+
+#[component]
+fn History(editor: Editor) -> impl IntoView {
+    view! {
+        <Show when=move || editor.workspace.with(|info| info.is_git) && editor.draft.with(|draft| draft.expected.is_some())>
+            <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
+                let id = editor.draft.with_untracked(|draft| draft.id.clone());
+                editor.history.set(Some(api::call("history", Id { id: &id }).await?));
+                Ok(String::new())
+            })>"Show revisions"</button>
+            <p>{move || editor.history.with(|history| history.as_ref().filter(|items| items.is_empty())
+                .map(|_| "No committed revisions for this article yet."))}</p>
+            <ul class="revisions">
+                <For each=move || editor.history.get().unwrap_or_default() key=|entry| entry.commit.clone()
+                    children=move |entry| {
+                        let commit = entry.commit;
+                        view! {
+                            <li>
+                                <span>{format!("{} · {} · {}", &commit[..7], entry.date, entry.subject)}</span>
+                                {if entry.contains_article {
+                                    view! { <button disabled=move || editor.locked() on:click=move |_| {
+                                        let commit = commit.clone();
+                                        editor.run(async move {
+                                            let id = editor.draft.with_untracked(|draft| draft.id.clone());
+                                            let article: Article = api::call("revision", RevisionRequest { id: &id, commit: &commit }).await?;
+                                            editor.draft.update(|draft| draft.body = article.body);
+                                            Ok("Loaded revision into the editor. Save to write it to disk.".into())
+                                        });
+                                    }>"Load as draft"</button> }.into_any()
+                                } else {
+                                    view! { <span>"Deleted in this revision"</span> }.into_any()
+                                }}
+                            </li>
+                        }
+                    }/>
+            </ul>
+        </Show>
+    }
+}

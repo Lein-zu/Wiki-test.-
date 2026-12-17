@@ -1,0 +1,17 @@
+[package]
+name = "loreforge-core"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.89"
+
+[features]
+default = ["storage"]
+storage = ["dep:rusqlite", "dep:tempfile", "dep:serde_json", "dep:which"]
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+serde = { version = "1", features = ["derive"] }
+rusqlite = { version = "0.32", features = ["bundled"], optional = true }
+tempfile = { version = "3", optional = true }
+serde_json = { version = "1", optional = true }
+which = { version = "8", optional = true }

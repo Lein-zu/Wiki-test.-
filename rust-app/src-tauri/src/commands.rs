@@ -1,0 +1,240 @@
+use std::sync::{Arc, Mutex};
+
+use loreforge_core::{
+    git::Direction, workspace::Workspaces, Article, GitTarget, Outcome, Revision, WorkspaceInfo,
+};
+use tauri::State;
+use tauri_plugin_dialog::DialogExt;
+
+pub struct Desktop {
+    pub workspaces: Workspaces,
+    pub warning: Option<String>,
+}
+
+type Shared = Arc<Mutex<Desktop>>;
+
+async fn work<T: Send + 'static>(
+    state: State<'_, Shared>,
+    operation: impl FnOnce(&mut Desktop) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut desktop = shared
+            .lock()
+            .map_err(|_| "Loreforge state is unavailable.")?;
+        operation(&mut desktop)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn workspace(
+    state: State<'_, Shared>,
+) -> Result<(WorkspaceInfo, Option<String>), String> {
+    work(state, |desktop| {
+        Ok((desktop.workspaces.info(), desktop.warning.take()))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn choose_workspace(
+    app: tauri::AppHandle,
+    state: State<'_, Shared>,
+) -> Result<Option<WorkspaceInfo>, String> {
+    let selected =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| e.to_string())?;
+    let Some(path) = selected else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    work(state, move |desktop| {
+        desktop.workspaces.select(Some(&path)).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn default_workspace(state: State<'_, Shared>) -> Result<WorkspaceInfo, String> {
+    work(state, |desktop| desktop.workspaces.select(None)).await
+}
+
+#[tauri::command]
+pub async fn refresh(state: State<'_, Shared>) -> Result<WorkspaceInfo, String> {
+    work(state, |desktop| desktop.workspaces.refresh()).await
+}
+
+#[tauri::command]
+pub async fn list_articles(state: State<'_, Shared>, query: String) -> Result<Vec<String>, String> {
+    work(state, move |desktop| desktop.workspaces.search(&query)).await
+}
+
+#[tauri::command]
+pub async fn open_article(state: State<'_, Shared>, id: String) -> Result<Article, String> {
+    work(state, move |desktop| desktop.workspaces.article(&id)).await
+}
+
+#[tauri::command]
+pub async fn backlinks(state: State<'_, Shared>, id: String) -> Result<Vec<String>, String> {
+    work(state, move |desktop| desktop.workspaces.backlinks(&id)).await
+}
+
+#[tauri::command]
+pub async fn save_article(
+    state: State<'_, Shared>,
+    article: Article,
+    expected: Option<String>,
+) -> Result<Outcome, String> {
+    work(state, move |desktop| {
+        desktop.workspaces.save(article, expected)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn history(state: State<'_, Shared>, id: String) -> Result<Vec<Revision>, String> {
+    work(state, move |desktop| desktop.workspaces.history(&id)).await
+}
+
+#[tauri::command]
+pub async fn revision(
+    state: State<'_, Shared>,
+    id: String,
+    commit: String,
+) -> Result<Article, String> {
+    work(state, move |desktop| {
+        desktop.workspaces.revision(&id, &commit)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn commit_articles(state: State<'_, Shared>, message: String) -> Result<Outcome, String> {
+    work(state, move |desktop| {
+        desktop.workspaces.commit_articles(&message)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn sync(
+    state: State<'_, Shared>,
+    direction: Direction,
+    target: GitTarget,
+    private_confirmed: bool,
+) -> Result<Outcome, String> {
+    if matches!(direction, Direction::Push) && !private_confirmed {
+        return Err(
+            "Confirm that the displayed GitHub repository is private before pushing.".into(),
+        );
+    }
+    work(state, move |desktop| {
+        desktop.workspaces.sync(direction, &target)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+    use tauri::{
+        ipc::{CallbackFn, InvokeBody},
+        test::{
+            get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime, INVOKE_KEY,
+        },
+        webview::InvokeRequest,
+        WebviewWindow, WebviewWindowBuilder,
+    };
+
+    use super::*;
+
+    fn invoke(
+        window: &WebviewWindow<MockRuntime>,
+        command: &str,
+        body: Value,
+    ) -> Result<Value, Value> {
+        get_ipc_response(
+            window,
+            InvokeRequest {
+                cmd: command.into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: if cfg!(windows) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: InvokeBody::Json(body),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.into(),
+            },
+        )
+        .map(|body| body.deserialize().unwrap())
+    }
+
+    #[test]
+    fn ipc_roundtrips_articles_and_rejects_stale_writes() {
+        let data = tempfile::tempdir().unwrap();
+        let (workspaces, warning) = Workspaces::open(data.path()).unwrap();
+        let app = mock_builder()
+            .manage(Arc::new(Mutex::new(Desktop {
+                workspaces,
+                warning,
+            })))
+            .invoke_handler(tauri::generate_handler![
+                workspace,
+                list_articles,
+                open_article,
+                backlinks,
+                save_article,
+                sync,
+            ])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let workspace = invoke(&window, "workspace", json!({})).unwrap();
+        assert_eq!(workspace[0]["is_default"], true);
+        let payload = json!({
+            "article": {"id": "vafige", "body": "# Vafige\n[[uon]]"},
+            "expected": null,
+        });
+        assert!(invoke(&window, "save_article", payload.clone()).is_ok());
+        assert!(invoke(&window, "save_article", payload)
+            .unwrap_err()
+            .as_str()
+            .unwrap()
+            .contains("Conflict"));
+        assert_eq!(
+            invoke(&window, "list_articles", json!({"query": "vafige"})).unwrap(),
+            json!(["vafige"])
+        );
+        assert_eq!(
+            invoke(&window, "open_article", json!({"id": "vafige"})).unwrap()["body"],
+            "# Vafige\n[[uon]]"
+        );
+        assert_eq!(
+            invoke(&window, "backlinks", json!({"id": "uon"})).unwrap(),
+            json!(["vafige"])
+        );
+        assert!(invoke(
+            &window,
+            "sync",
+            json!({
+                "direction": "push",
+                "target": {"repository": "Writer/Canon", "branch": "main"},
+                "privateConfirmed": false
+            })
+        )
+        .unwrap_err()
+        .as_str()
+        .unwrap()
+        .contains("private"));
+    }
+}

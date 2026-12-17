@@ -3,3 +3,7 @@ dist/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+src-tauri/gen/

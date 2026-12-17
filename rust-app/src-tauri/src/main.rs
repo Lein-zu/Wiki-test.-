@@ -1,28 +1,38 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-mod store;
-use std::sync::Mutex;
-use tauri::{Manager, State};
-use store::{Store, Article};
 
-#[tauri::command]
-fn list_articles(state: State<'_, Mutex<Store>>, query: String) -> Result<Vec<Article>, String> {
-    state.lock().map_err(|e| e.to_string())?.search(&query)
-}
-#[tauri::command]
-fn save_article(state: State<'_, Mutex<Store>>, article: Article, expected: Option<String>) -> Result<(), String> {
-    state.lock().map_err(|e| e.to_string())?.save(article, expected)
-}
-#[tauri::command]
-fn refresh(state: State<'_, Mutex<Store>>) -> Result<(), String> {
-    state.lock().map_err(|e| e.to_string())?.reindex()
-}
+mod commands;
+
+use std::sync::{Arc, Mutex};
+
+use loreforge_core::workspace::Workspaces;
+use tauri::Manager;
+
 fn main() {
-    tauri::Builder::default().setup(|app| {
-        let root = app.path().app_data_dir()?;
-        let store = Store::new(root.join("world"), root.join("index.sqlite"))
-            .map_err(std::io::Error::other)?;
-        app.manage(Mutex::new(store));
-        Ok(())
-    }).invoke_handler(tauri::generate_handler![list_articles, save_article, refresh])
-      .run(tauri::generate_context!()).expect("failed to start Loreforge");
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let root = app.path().app_data_dir()?;
+            let (workspaces, warning) = Workspaces::open(&root).map_err(std::io::Error::other)?;
+            app.manage(Arc::new(Mutex::new(commands::Desktop {
+                workspaces,
+                warning,
+            })));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::workspace,
+            commands::choose_workspace,
+            commands::default_workspace,
+            commands::refresh,
+            commands::list_articles,
+            commands::open_article,
+            commands::backlinks,
+            commands::save_article,
+            commands::history,
+            commands::revision,
+            commands::commit_articles,
+            commands::sync,
+        ])
+        .run(tauri::generate_context!())
+        .expect("failed to start Loreforge");
 }
