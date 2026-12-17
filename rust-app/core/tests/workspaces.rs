@@ -233,3 +233,27 @@ fn a_read_only_article_cannot_be_replaced_through_its_parent() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "original");
     fs::set_permissions(&path, original).unwrap();
 }
+
+#[test]
+fn disk_databases_and_sidecars_are_never_opened_as_the_index() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("world");
+    fs::create_dir(&root).unwrap();
+    let files = [
+        data.path().join("index.sqlite"),
+        data.path().join("index.sqlite-wal"),
+        root.join("index.sqlite"),
+        root.join("index.sqlite-wal"),
+    ];
+    for file in &files {
+        fs::write(file, "unrelated data").unwrap();
+    }
+    let (mut world, _) = Workspaces::open(data.path()).unwrap();
+    world.save(article("a", "authoritative"), None).unwrap();
+    world.refresh().unwrap();
+    assert_eq!(world.search("authoritative").unwrap(), ["a"]);
+    drop(world);
+    for file in files {
+        assert_eq!(fs::read_to_string(file).unwrap(), "unrelated data");
+    }
+}

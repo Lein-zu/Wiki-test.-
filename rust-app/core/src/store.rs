@@ -22,7 +22,8 @@ impl Store {
         let index = Connection::open_in_memory().map_err(error)?;
         index
             .execute_batch(
-                "CREATE VIRTUAL TABLE articles USING fts5(id, body);
+                "PRAGMA temp_store = MEMORY;
+                 CREATE VIRTUAL TABLE articles USING fts5(id, body);
                  CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL);
                  CREATE TABLE links (
                      source TEXT NOT NULL, target TEXT NOT NULL,
