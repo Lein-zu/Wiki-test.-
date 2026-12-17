@@ -79,6 +79,20 @@ struct Journal {
     redo: Vec<MapDoc>,
 }
 
+impl Journal {
+    // Persist the clean flag even when undo/redo lands on the saved map.
+    // Otherwise a subsequent disk change resurrects an obsolete draft.
+    fn checkpoint_against(&mut self, disk: &Option<(String, MapDoc)>) {
+        self.clean = false;
+        if let Some((revision, saved)) = disk {
+            if *saved == self.current {
+                self.base.clone_from(revision);
+                self.clean = true;
+            }
+        }
+    }
+}
+
 struct Snapshot {
     disk: Option<(String, MapDoc)>,
     journal: Option<Journal>,
@@ -267,11 +281,15 @@ impl Atlas<'_> {
         let journal = self.journal(id)?;
         // A valid journal remains recoverable after someone damaged the saved file.
         let disk = match self.disk(id) {
-            Err(_) if journal.is_some() => None,
+            Err(_) if journal.as_ref().is_some_and(|j| !j.clean) => None,
             result => result?,
         };
         let journal = journal.and_then(|mut draft| {
             if let Some((revision, saved)) = &disk {
+                if draft.clean && *revision != draft.base {
+                    // Even a whitespace-only external rewrite invalidates the old token.
+                    return None;
+                }
                 if saved == &draft.current {
                     // A file publish can complete before the clean journal checkpoint.
                     draft.clean = true;
@@ -308,6 +326,10 @@ impl Atlas<'_> {
         let mut maps = Vec::new();
         for id in disk.union(&recovery) {
             let snapshot = self.snapshot(id)?;
+            // Clean history may outlive a local deletion or a fast-forward.
+            if snapshot.disk.is_none() && snapshot.journal.is_none() {
+                continue;
+            }
             let saved = disk.contains(id);
             let view = snapshot.view()?;
             maps.push(MapSummary {
@@ -337,7 +359,7 @@ impl Atlas<'_> {
         let mut journal = match snapshot.journal {
             Some(journal) => journal,
             None => {
-                let (base, current) = snapshot.disk.ok_or("Map no longer exists.")?;
+                let (base, current) = snapshot.disk.clone().ok_or("Map no longer exists.")?;
                 Journal {
                     version: 1,
                     base,
@@ -349,6 +371,23 @@ impl Atlas<'_> {
                 }
             }
         };
+        if let Edit::PutFeature { era, id, feature } = &edit {
+            let previous = journal
+                .current
+                .eras
+                .iter()
+                .find(|e| &e.id == era)
+                .and_then(|e| e.features.get(id.as_ref()?))
+                .and_then(|f| f.article.as_ref());
+            if let Some(link) = feature
+                .article
+                .as_ref()
+                .filter(|link| Some(*link) != previous)
+            {
+                id_ok(link)?;
+                self.store.article_for_atlas_id(link)?;
+            }
+        }
         let next = journal.current.apply(edit)?;
         map_bytes(&next)?;
         if next != journal.current {
@@ -356,8 +395,13 @@ impl Atlas<'_> {
                 .undo
                 .push(std::mem::replace(&mut journal.current, next));
             journal.redo.clear();
-            journal.clean = false;
+            journal.checkpoint_against(&snapshot.disk);
             self.write_journal(id, &mut journal)?;
+            return Snapshot {
+                disk: snapshot.disk,
+                journal: Some(journal),
+            }
+            .view();
         }
         self.open(id)
     }
@@ -384,8 +428,14 @@ impl Atlas<'_> {
                 };
                 if let Some(map) = source.pop() {
                     target.push(std::mem::replace(&mut journal.current, map));
-                    journal.clean = false;
+                    journal.checkpoint_against(&snapshot.disk);
                     self.write_journal(id, &mut journal)?;
+                    return Snapshot {
+                        disk: snapshot.disk,
+                        journal: Some(journal),
+                    }
+                    .view()
+                    .map(Some);
                 }
             }
             DraftAction::Save => {
@@ -405,10 +455,11 @@ impl Atlas<'_> {
             }
             DraftAction::SaveCopy => {
                 journal.current.id = new_id();
-                journal.current.title = format!(
-                    "Recovery · {}",
-                    journal.current.title.chars().take(60).collect::<String>()
-                );
+                let mut title = format!("Recovery · {}", journal.current.title);
+                while title.len() > 200 {
+                    title.pop();
+                }
+                journal.current.title = title;
                 self.write_map(&journal.current, None)?;
                 // Keep the original conflicted journal until explicitly discarded. This also
                 // avoids losing it if the user later discards or removes the copy.
@@ -571,6 +622,11 @@ impl Atlas<'_> {
             .folder(ASSETS, false)?
             .ok_or("Atlas assets are missing.")?;
         let asset = subdir(&assets.path, asset, false)?.ok_or("Raster asset is missing.")?;
+        let manifest =
+            read(&asset.path.join(MANIFEST), 1024)?.ok_or("Raster manifest is missing.")?;
+        let (width, height) = parse_raster(&manifest)?
+            .tile(z, x, y)
+            .ok_or("Tile outside raster.")?;
         let level =
             subdir(&asset.path, &z.to_string(), false)?.ok_or("Raster level is missing.")?;
         let bytes = read(
@@ -578,9 +634,7 @@ impl Atlas<'_> {
             raster::MAX_TILE_BYTES,
         )?
         .ok_or("Raster tile is missing.")?;
-        if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Err("Invalid PNG tile.".into());
-        }
+        raster::validate_tile(&bytes, width, height)?;
         level.verify()?;
         Ok(bytes)
     }
@@ -629,8 +683,8 @@ impl Atlas<'_> {
         Ok(results)
     }
 
-    pub(crate) fn validate_tree(&self, block_drafts: bool) -> Result<(), String> {
-        if block_drafts && self.maps()?.iter().any(|map| map.recovery) {
+    pub(crate) fn validate_tree(&self, check_tiles: bool) -> Result<(), String> {
+        if self.maps()?.iter().any(|map| map.recovery) {
             return Err("Save or discard atlas drafts before synchronizing.".into());
         }
         let Some(root) = self.root(false)? else {
@@ -665,7 +719,16 @@ impl Atlas<'_> {
                 }
             }
         }
-        tree.finish(|_, _, _| Ok(()))
+        tree.finish(|path, w, h| {
+            if check_tiles {
+                let path = self.store.root().join(path);
+                directory_handle(path.parent().ok_or("Missing raster level.")?)?;
+                let bytes = read(&path, raster::MAX_TILE_BYTES)?.ok_or("Missing atlas tile.")?;
+                raster::validate_tile(&bytes, w, h)
+                    .map_err(|e| format!("Invalid atlas tile {}: {e}", path.display()))?;
+            }
+            Ok(())
+        })
     }
 }
 

@@ -20,6 +20,12 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
             })
         })
     });
+    Effect::new(move |_| {
+        let last = count.get().saturating_sub(1) / PAGE * PAGE;
+        if state.page.get_untracked() > last {
+            state.page.set(last);
+        }
+    });
     let removing = RwSignal::new(false);
     Effect::new(move |_| {
         state.selected.get();
@@ -98,6 +104,7 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                         Kind::Line => format!("Length ≈ {:.3} {unit}", stats.length),
                         Kind::Territory => format!("Area ≈ {:.3} {unit}² · Perimeter ≈ {:.3} {unit}", stats.area, stats.length),
                     };
+                    let hidden = !era.layers.iter().any(|l| l.visible && l.id == feature.layer);
                     let name = feature.name.clone();
                     let article = feature.article.clone();
                     let edit_id = id.clone();
@@ -106,6 +113,7 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                         <section class="atlas-selection" aria-label="Selected feature">
                             <h3>{name}</h3>
                             <p>{label}" · "{details}</p>
+                            <p hidden=!hidden>"This layer is hidden. Enable it in map settings to see this feature."</p>
                             <div class="controls">
                                 <button disabled=move || editor.busy.get() on:click=move |_| state.sketch_begin(Kind::Marker, Some(edit_id.clone()))>"Edit feature"</button>
                                 {article.map(|id| view! {
@@ -196,6 +204,10 @@ fn SketchForm(state: AtlasState) -> impl IntoView {
                         }).collect_view()))}
                 </select>
             </label>
+            <p hidden=move || !state.open.with(|m| m.as_ref().is_some_and(|m| {
+                let era=state.epoch_era(m,&state.era.get());
+                state.sketch.with(|s| s.as_ref().is_some_and(|s| era.layers.iter().any(|l|l.id==s.layer && !l.visible)))
+            }))>"This feature will be on a hidden layer."</p>
             <label>"Article slug"
                 <input maxlength="100" disabled=disabled placeholder="article-slug"
                     prop:value=move || state.sketch.with(|s| s.as_ref().map(|s| s.slug.clone()))

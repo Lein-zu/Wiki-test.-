@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 mod geometry;
-pub use geometry::{dist, measure, Metrics};
+pub use geometry::{dist, measure, project, Metrics};
 
 #[cfg(feature = "storage")]
 pub(crate) mod raster;
@@ -101,9 +101,39 @@ pub struct Era {
     pub id: String,
     pub name: String,
     pub layers: Vec<Layer>,
+    #[serde(deserialize_with = "unique_table")]
     pub vertices: BTreeMap<String, Point>,
+    #[serde(deserialize_with = "unique_table")]
     pub features: BTreeMap<String, Feature>,
     pub next_id: u32,
+}
+
+// BTreeMap's default decoder silently replaces earlier entries with the same ID.
+fn unique_table<'de, D, V>(decoder: D) -> Result<BTreeMap<String, V>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    struct Table<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Table<T> {
+        type Value = BTreeMap<String, T>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an atlas table with unique keys")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut entries: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut result = BTreeMap::new();
+            while let Some((id, value)) = entries.next_entry()? {
+                if result.insert(id, value).is_some() {
+                    return Err(serde::de::Error::custom("Duplicate atlas table ID"));
+                }
+            }
+            Ok(result)
+        }
+    }
+    decoder.deserialize_map(Table(std::marker::PhantomData))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -312,7 +342,11 @@ pub fn stable_id(id: &str) -> bool {
 const ARTICLE_PREFIX: &str = "<!-- loreforge-id: ";
 
 pub fn article_id(body: &str) -> Option<&str> {
-    body.lines().rev().find_map(|line| {
+    article_ids(body).next_back()
+}
+
+pub(crate) fn article_ids(body: &str) -> impl DoubleEndedIterator<Item = &str> {
+    body.lines().filter_map(|line| {
         let id = line.strip_prefix(ARTICLE_PREFIX)?.strip_suffix(" -->")?;
         stable_id(id).then_some(id)
     })
@@ -467,7 +501,12 @@ impl MapDoc {
                 if era.features.values().any(|f| f.layer == id) {
                     return Err("Move or delete features on this layer before removing it.".into());
                 }
-                era.layers.retain(|l| l.id != id);
+                let position = era
+                    .layers
+                    .iter()
+                    .position(|layer| layer.id == id)
+                    .ok_or("Layer no longer exists.")?;
+                era.layers.remove(position);
             }
             Edit::PutFeature { era, id, feature } => next.era(&era)?.put_feature(id, feature)?,
             Edit::DeleteFeature { era, id } => {

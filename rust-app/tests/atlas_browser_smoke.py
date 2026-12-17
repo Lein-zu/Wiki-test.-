@@ -43,6 +43,17 @@ window.__TAURI__ = { core: { invoke: async (cmd, args) => {
         undo = structuredClone(current);
         redo = null;
         const e = args.edit, era = current.map.eras.find(x => x.id === e.era);
+        if(e.op === "fork_era"){
+          const source = current.map.eras.find(x=>x.id===e.from);
+          const fork = {...structuredClone(source), id:"past",name:e.name};
+          fork.layers.push({id:"hidden",name:"Hidden",visible:false});
+          fork.vertices.hidden=[701,301];
+          fork.features.hidden={...fork.features["id-1"],name:"Hidden",layer:"hidden",shape:{kind:"marker",coordinates:"hidden"}};
+          current.map.eras.push(fork);
+          current.token="fork";
+          current.dirty=true;
+          return save();
+        }
         if(e.op !== "put_feature") throw "unexpected edit " + e.op;
         const copy = structuredClone(e.feature);
         const resolve = v => {
@@ -144,5 +155,96 @@ with sync_playwright() as playwright:
     page.get_by_label("Y", exact=True).fill("4")
     page.get_by_role("button", name="Use point", exact=True).click()
     expect(page.get_by_text("Distance ≈ 2.500 league", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Stop measuring").click()
+    page.locator(".atlas-settings summary").click()
+    page.get_by_label("Era name", exact=True).fill("Past")
+    page.get_by_role("button", name="Copy to new era").click()
+    expect(page.get_by_label("Era", exact=True)).to_have_value("past")
+    page.get_by_label("Search by name").fill("")
+    page.get_by_role("button", name="Fit map").click()
+    page.get_by_role("button", name="New marker").click()
+    expect(form.get_by_role("combobox", name="Layer", exact=True)).to_have_value("places")
+    expect(page.locator(".atlas-handle")).to_have_count(1)
+    page.get_by_label("Search by name").fill("missing")
+    expect(page.locator(".atlas-handle")).to_have_count(0)
+    # Compare the picked point with the SVG's actual inverse screen transform.
+    camera.scroll_into_view_if_needed()
+    def at_cursor():
+        return camera.evaluate("""svg => {
+            const r = svg.getBoundingClientRect();
+            const x = Math.floor(r.left + r.width * .65), y = Math.floor(r.top + r.height * .45);
+            const p = new DOMPoint(x,y).matrixTransform(svg.getScreenCTM().inverse());
+            return [x,y,p.x,p.y];
+        }""")
+    x,y,wx,wy = at_cursor()
+    page.mouse.click(x,y)
+    assert abs(float(page.get_by_label("X",exact=True).input_value())-wx) < .001
+    assert abs(float(page.get_by_label("Y",exact=True).input_value())-wy) < .001
+    old = camera.get_attribute("viewBox")
+    page.mouse.wheel(0,-120)
+    expect(camera).not_to_have_attribute("viewBox", old)
+    _,_,zx,zy = at_cursor()
+    assert abs(zx-wx)<.001 and abs(zy-wy)<.001
+    page.get_by_label("Search by name").fill("")
+    page.get_by_label("X",exact=True).fill("701")
+    page.get_by_label("Y",exact=True).fill("301")
+    page.get_by_role("button", name="Use point").click()
+    value = page.evaluate("""() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.endsWith('/past'))))""")
+    assert value["parts"][0]["outer"] == [{"kind":"new","value":[701,301]}]
+    page.evaluate("""() => {Storage.prototype.setItem = () => { throw new Error('quota'); };}""")
+    form.get_by_label("Name",exact=True).fill("Retain me")
+    expect(page.get_by_role("alert")).to_be_visible()
+    expect(page.get_by_label("Map",exact=True)).to_be_disabled()
+    expect(page.get_by_role("button",name="Refresh disk")).to_be_disabled()
+    expect(page.get_by_role("button",name="Wiki",exact=True)).to_be_disabled()
+    expect(page.get_by_role("button",name="Apply feature")).to_be_enabled()
+    page.get_by_role("button",name="Discard sketch").click()
+    expect(page.get_by_label("Map",exact=True)).to_be_enabled()
     assert not exceptions, exceptions
     print("Browser smoke passed: binary SVG tile, viewport navigation, sketch recovery, marker selection and links, undo/redo, search and planar distance.")
+
+    if os.environ.get("LOREFORGE_ATLAS_SCALE"):
+        dense = browser.new_page()
+        dense.on("pageerror", lambda error: exceptions.append(str(error)))
+        data = r"""
+        const era = fresh.map.eras[0];
+        fresh.map.raster = {width:8192,height:6144};
+        const style = {fill:"#397d9b",stroke:"#e2f2f8",opacity:.55,stroke_opacity:1,width:2,label:true,icon:"circle"};
+        for (let i=0;i<3000;i++){
+            era.vertices["v"+i] = [(73*i)%8192,(97*i)%6144];
+            era.features["f"+i] = {name:"Port "+i,layer:"places",article:null,style,shape:{kind:"marker",coordinates:"v"+i}};
+        }
+        fresh.map.eras.push({...structuredClone(era),id:"past",name:"Past"});
+        """
+        dense.add_init_script(bridge.replace("let current =", data+"let current =").replace(
+            'localStorage.getItem("mock-map")', 'null'))
+        dense.goto(f"http://127.0.0.1:{server.server_port}")
+        dense.get_by_role("button", name="Atlas", exact=True).click()
+        dense.get_by_label("Map", exact=True).select_option("a"*32)
+        expect(dense.locator("svg [data-feature]")).to_have_count(3000, timeout=20000)
+        expect(dense.locator(".atlas-results button")).to_have_count(50)
+        pan = """async node => {
+            const frames = [];
+            const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+            await frame();
+            for (let i=0;i<20;i++) {
+                const start = performance.now();
+                node.dispatchEvent(new KeyboardEvent("keydown", {key:i%2?"ArrowLeft":"ArrowRight", bubbles:true}));
+                await frame();
+                frames.push(performance.now()-start);
+            }
+            return frames;
+        }"""
+        times = dense.locator(".atlas-viewport").evaluate(pan)
+        import statistics
+        print(f"3,000 visible labels, 20 alternating key pans, median {statistics.median(times):.1f} ms, max {max(times):.1f} ms to next animation callback")
+        dense.get_by_label("Map labels",exact=True).uncheck()
+        expect(dense.locator(".atlas-feature-label").first).to_be_hidden()
+        times = dense.locator(".atlas-viewport").evaluate(pan)
+        print(f"Labels off, median {statistics.median(times):.1f} ms, max {max(times):.1f} ms")
+        dense.get_by_label("Era",exact=True).select_option("past")
+        for _ in range(12):
+            dense.get_by_role("button", name="Zoom in", exact=True).click()
+        assert 0 < dense.locator("svg [data-feature]").count() < 300
+        assert dense.locator("svg image").count() < 100
+        assert not exceptions, exceptions

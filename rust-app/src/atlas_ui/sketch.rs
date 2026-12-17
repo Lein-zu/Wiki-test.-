@@ -50,7 +50,14 @@ impl Sketch {
             token: map.token.clone(),
             id,
             name: String::new(),
-            layer: era.layers.last().expect("validated layer").id.clone(),
+            layer: era
+                .layers
+                .iter()
+                .rev()
+                .find(|l| l.visible)
+                .unwrap_or(&era.layers[0])
+                .id
+                .clone(),
             kind,
             style: Style::default(),
             article: None,
@@ -223,7 +230,11 @@ impl AtlasState {
     }
 
     fn set_sketch(self, sketch: Option<Sketch>) {
-        if let Err(error) = self.store_sketch(sketch.as_ref()) {
+        let stored = self.store_sketch(sketch.as_ref());
+        self.editor
+            .sketch_at_risk
+            .set(stored.is_err() && sketch.is_some());
+        if let Err(error) = stored {
             self.editor.message.set(error);
         }
         self.sketch.set(sketch);
@@ -278,8 +289,9 @@ impl AtlasState {
                     self.selected.set(id.clone());
                 }
             }
-            self.store_sketch(None)?;
+            self.editor.sketch_at_risk.set(false);
             self.sketch.set(None);
+            self.store_sketch(None).map_err(|_|"Feature applied. An old sketch could not be cleared from local recovery.")?;
             Ok("Feature edit stored in recovery.".into())
         });
     }
@@ -287,6 +299,9 @@ impl AtlasState {
     pub(super) fn add_sketch_point(self, point: Point, nearest: Option<String>) {
         self.sketch_update(|draft| {
             if draft.count() >= 1024 {
+                self.editor
+                    .message
+                    .set("Feature limit reached (1,024 vertices).".into());
                 return;
             }
             let vertex = if draft.snap {
@@ -297,9 +312,16 @@ impl AtlasState {
                 VertexInput::New(point)
             };
             let marker = draft.kind == Kind::Marker;
+            let closed = draft.kind == Kind::Territory;
             if let Some(ring) = draft.ring() {
                 if marker {
                     ring.clear();
+                }
+                if closed && ring.len() >= 3 && ring.first() == Some(&vertex) {
+                    self.editor
+                        .message
+                        .set("Rings close automatically. Apply the feature when ready.".into());
+                    return;
                 }
                 if ring.last().is_none_or(|last| last != &vertex) {
                     ring.push(vertex);

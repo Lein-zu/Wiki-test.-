@@ -266,7 +266,7 @@ impl Workspaces {
         self.store.invalidate();
         let git = Git::open(self.store.root())?;
         self.store.validate_articles()?;
-        self.atlas().validate_tree(true)?;
+        self.atlas().validate_tree(false)?;
         let message = git.sync(direction, target)?;
         Ok(self.refresh_after_git(message))
     }

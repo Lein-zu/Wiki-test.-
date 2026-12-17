@@ -1,11 +1,14 @@
 use std::{
+    collections::BTreeSet,
     fmt::Write,
     sync::{Arc, Mutex},
 };
 
 use js_sys::{Array, Uint8Array};
 use leptos::prelude::*;
-use loreforge_core::atlas::{dist, Edit, Icon, Point, Raster, Shape, Style, VertexInput, TILE};
+use loreforge_core::atlas::{
+    dist, project, Edit, Era, Icon, Point, Raster, Shape, Style, VertexInput, TILE,
+};
 use serde::Serialize;
 use wasm_bindgen::{closure::Closure, JsCast};
 use wasm_bindgen_futures::spawn_local;
@@ -130,7 +133,19 @@ fn tiles(state: AtlasState) -> Vec<TileImageData> {
     let raster = map.map.raster;
     let generation = state.editor.workspace.with(|w| w.generation);
     let last = raster.last_level();
-    let level = ((-camera.zoom.log2()).floor().max(0.0) as u32).min(last);
+    let mut level = ((-camera.zoom.log2()).floor().max(0.0) as u32).min(last);
+    // Bound mounted detail tiles even on very large external displays.
+    while level < last {
+        let span = f64::from(TILE << level) * camera.zoom;
+        let columns = ((camera.w / span).ceil() + 1.0)
+            .min(f64::from(raster.level(level).width.div_ceil(TILE)));
+        let rows = ((camera.h / span).ceil() + 1.0)
+            .min(f64::from(raster.level(level).height.div_ceil(TILE)));
+        if columns * rows <= 160.0 {
+            break;
+        }
+        level += 1;
+    }
     let tile = |z, x, y| TileImageData {
         key: TileKey {
             generation,
@@ -241,7 +256,6 @@ fn TileImage(tile: TileImageData) -> impl IntoView {
 #[derive(Clone)]
 struct Drawn {
     id: String,
-    revision: String,
     name: String,
     style: Style,
     anchor: Point,
@@ -252,7 +266,7 @@ struct Drawn {
 fn path_of(points: impl Iterator<Item = Point>, closed: bool, out: &mut String) {
     for (i, [x, y]) in points.enumerate() {
         let command = if i == 0 { 'M' } else { 'L' };
-        let _ = write!(out, "{command}{x:.4} {y:.4} ");
+        let _ = write!(out, "{command}{x} {y} ");
     }
     if closed {
         out.push('Z');
@@ -313,7 +327,6 @@ fn draw_features(state: AtlasState) -> Vec<Drawn> {
             }
             Some(Drawn {
                 id: id.clone(),
-                revision: map.token.clone(),
                 name: f.name.clone(),
                 style: f.style.clone(),
                 anchor: [x, y],
@@ -325,7 +338,7 @@ fn draw_features(state: AtlasState) -> Vec<Drawn> {
 }
 
 #[component]
-fn FeatureDrawing(drawn: Drawn, state: AtlasState) -> impl IntoView {
+fn FeatureDrawing(drawn: Drawn, state: AtlasState, zoom: Memo<f64>) -> impl IntoView {
     let [x, y] = drawn.anchor;
     let id = drawn.id.clone();
     let style = drawn.style;
@@ -339,12 +352,7 @@ fn FeatureDrawing(drawn: Drawn, state: AtlasState) -> impl IntoView {
             "M0 -9L2.3 -2.9 8.6 -2.8 3.6 1.3 5.3 7.3 0 3.8 -5.3 7.3 -3.6 1.3 -8.6 -2.8 -2.3 -2.9Z"
         }
     };
-    let marker_transform = move || {
-        format!(
-            "translate({x} {y}) scale({})",
-            1.0 / state.camera.get().zoom
-        )
-    };
+    let marker_transform = move || format!("translate({x} {y}) scale({})", 1.0 / zoom.get());
     let label = style.label;
     view! {
         <g data-feature=drawn.id class:atlas-selected=move || state.selected.with(|selected| *selected == id)>
@@ -398,9 +406,31 @@ struct Drag {
 fn screen(event: &web_sys::MouseEvent, element: &Element) -> Point {
     let rect = element.get_bounding_client_rect();
     [
-        f64::from(event.client_x()) - rect.left(),
-        f64::from(event.client_y()) - rect.top(),
+        f64::from(event.client_x()) - rect.left() - f64::from(element.client_left()),
+        f64::from(event.client_y()) - rect.top() - f64::from(element.client_top()),
     ]
+}
+
+// Keep search results for hidden features, but only hit-test displayed geometry.
+fn visible_features(
+    state: AtlasState,
+    era: &Era,
+) -> impl Iterator<Item = (&String, &loreforge_core::atlas::Feature)> {
+    let layers: BTreeSet<_> = era
+        .layers
+        .iter()
+        .filter(|layer| layer.visible)
+        .map(|layer| &layer.id)
+        .collect();
+    era.features
+        .iter()
+        .filter(move |(_, f)| layers.contains(&f.layer) && matches_feature(state, f))
+}
+
+fn visible_vertices(state: AtlasState, era: &Era) -> BTreeSet<&String> {
+    visible_features(state, era)
+        .flat_map(|(_, feature)| feature.shape.vertices())
+        .collect()
 }
 
 fn pick(state: AtlasState, point: Point, feature: Option<String>) {
@@ -414,15 +444,18 @@ fn pick(state: AtlasState, point: Point, feature: Option<String>) {
     let era = state.epoch_era(&map, &state.era.get_untracked());
     let radius = 11.0 / state.camera.get_untracked().zoom;
     let nearest = || {
-        era.vertices
-            .iter()
-            .map(|(id, pos)| (dist(point, *pos), id))
+        visible_vertices(state, era)
+            .into_iter()
+            .map(|id| (dist(point, era.vertices[id]), id))
             .filter(|(d, _)| *d < radius)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, id)| id.clone())
     };
     if state.sketch.with_untracked(Option::is_some) {
-        state.add_sketch_point(point, nearest());
+        let snap = state
+            .sketch
+            .with_untracked(|s| s.as_ref().is_some_and(|s| s.snap));
+        state.add_sketch_point(point, if snap { nearest() } else { None });
         return;
     }
     match state.measurement.get_untracked() {
@@ -457,7 +490,7 @@ fn pick(state: AtlasState, point: Point, feature: Option<String>) {
             state.topology.set(Topology::Select);
         }
         Topology::Split => {
-            if let Some((from, to)) = nearest_edge(era, point, radius, feature.as_deref()) {
+            if let Some((from, to)) = nearest_edge(state, era, point, radius, feature.as_deref()) {
                 state.edit(Edit::SplitEdge {
                     era: era.id.clone(),
                     from,
@@ -476,17 +509,12 @@ fn pick(state: AtlasState, point: Point, feature: Option<String>) {
 }
 
 fn nearest_edge(
+    state: AtlasState,
     era: &loreforge_core::atlas::Era,
     p: Point,
     radius: f64,
     only: Option<&str>,
 ) -> Option<(String, String)> {
-    let layers: std::collections::BTreeSet<_> = era
-        .layers
-        .iter()
-        .filter(|l| l.visible)
-        .map(|l| &l.id)
-        .collect();
     let mut best = radius;
     let mut result = None;
     let mut ring = |vertices: &[String], closed: bool| {
@@ -496,12 +524,8 @@ fn nearest_edge(
             .zip(vertices.iter().cycle().skip(1))
             .take(count)
         {
-            let [ax, ay] = era.vertices[from];
-            let [bx, by] = era.vertices[to];
-            let [dx, dy] = [bx - ax, by - ay];
-            let t = ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy);
-            if (0.0001..0.9999).contains(&t) {
-                let d = dist(p, [ax + t * dx, ay + t * dy]);
+            if let Some(on_edge) = project(era.vertices[from], era.vertices[to], p) {
+                let d = dist(p, on_edge);
                 if d < best {
                     best = d;
                     result = Some((from.clone(), to.clone()));
@@ -509,8 +533,8 @@ fn nearest_edge(
             }
         }
     };
-    for (id, feature) in &era.features {
-        if only.is_some_and(|only| only != id) || !layers.contains(&feature.layer) {
+    for (id, feature) in visible_features(state, era) {
+        if only.is_some_and(|only| only != id) {
             continue;
         }
         match &feature.shape {
@@ -532,6 +556,7 @@ fn nearest_edge(
 #[component]
 pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
     let container = NodeRef::<leptos::html::Div>::new();
+    let labels = RwSignal::new(true);
     let drag = RwSignal::new(None::<Drag>);
     let x = RwSignal::new(String::new());
     let y = RwSignal::new(String::new());
@@ -562,8 +587,9 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             let Some(map) = state.map() else {
                 return;
             };
-            let w = f64::from(node.client_width());
-            let h = f64::from(node.client_height());
+            let bounds = node.get_bounding_client_rect();
+            let w = bounds.width() - 2.0 * f64::from(node.client_left());
+            let h = bounds.height() - 2.0 * f64::from(node.client_top());
             if w < 1.0 || h < 1.0 {
                 return;
             }
@@ -596,6 +622,22 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
         drawn.set_value(draw_features(state));
         drawn_version.update(|version| *version = version.wrapping_add(1));
     });
+    let zoom = Memo::new(move |_| state.camera.get().zoom);
+    let handles = Memo::new(move |_| {
+        if state.topology.get() == Topology::Select
+            && !state.sketch.with(|s| s.as_ref().is_some_and(|s| s.snap))
+        {
+            return Vec::new();
+        }
+        let Some(map) = state.open.get() else {
+            return Vec::new();
+        };
+        let era = state.epoch_era(&map, &state.era.get());
+        visible_vertices(state, era)
+            .into_iter()
+            .map(|id| (id.clone(), era.vertices[id]))
+            .collect::<Vec<_>>()
+    });
     let preview = Memo::new(move |_| sketch_path(state));
     let feature_handle = move || {
         let Some(map) = state.open.get() else {
@@ -603,27 +645,26 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
         };
         let era = state.epoch_era(&map, &state.era.get());
         let topo = state.topology.get();
-        if topo == Topology::Select && !state.sketch.with(Option::is_some) {
-            return Vec::new();
-        }
-        if state.sketch.with(|d| d.as_ref().is_some_and(|d| !d.snap)) {
-            return Vec::new();
-        }
         let selected = state.selected.get();
         let cam = state.camera.get();
-        era.vertices
-            .iter()
-            .filter(|(_, [x, y])| cam.visible([*x, *y, *x, *y]))
-            .take(1500)
-            .map(|(id, p)| {
-                let selected = topo == Topology::Move(Some(id.clone()))
-                    || era
-                        .features
-                        .get(&selected)
-                        .is_some_and(|feature| feature.shape.vertices().any(|v| v == id));
-                (id.clone(), *p, selected)
-            })
-            .collect::<Vec<_>>()
+        let active: BTreeSet<_> = era
+            .features
+            .get(&selected)
+            .into_iter()
+            .flat_map(|f| f.shape.vertices())
+            .collect();
+        handles.with(|vertices| {
+            vertices
+                .iter()
+                .filter(|(_, [x, y])| cam.visible([*x, *y, *x, *y]))
+                .take(1500)
+                .map(|(id, p)| {
+                    let selected =
+                        matches!(&topo,Topology::Move(Some(v)) if v==id) || active.contains(id);
+                    (id.clone(), *p, selected)
+                })
+                .collect::<Vec<_>>()
+        })
     };
     view! {
         <div class="controls atlas-tools">
@@ -632,6 +673,8 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             <button on:click=move |_| if let Some(map) = state.map() {
                 state.camera.update(|cam| cam.fit(map.map.raster));
             }>"Fit map"</button>
+            <label><input type="checkbox" prop:checked=move || labels.get()
+                on:change=move |ev| labels.set(event_target_checked(&ev))/>"Map labels"</label>
             <form class="controls" on:submit=move |ev| {
                 ev.prevent_default();
                 if let Some(point) = coords() { state.center(point); state.cursor.set(Some(point)); }
@@ -656,7 +699,7 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
                 if let (Some(node), Some(map)) = (container.get_untracked(), state.map()) {
                     ev.prevent_default();
                     let p = screen(&ev, &node);
-                    let delta = ev.delta_y() * if ev.delta_mode() == 1 { 16.0 } else { 1.0 };
+                    let delta = ev.delta_y() * match ev.delta_mode() {1=>16.0,2=>f64::from(node.client_height()),_=>1.0};
                     state.camera.update(|c| c.zoom_at((-delta * 0.0015).clamp(-0.8, 0.8).exp(), p, map.map.raster));
                 }
             }
@@ -712,11 +755,11 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
                     .and_then(|e| e.closest("[data-feature]").ok().flatten())
                     .and_then(|e| e.get_attribute("data-feature"));
                 let p = state.camera.get_untracked().world(screen(&ev, &node));
-                x.set(format!("{:.2}", p[0]));
-                y.set(format!("{:.2}", p[1]));
+                x.set(p[0].to_string());
+                y.set(p[1].to_string());
                 pick(state, p, feature);
             }>
-            <svg class="atlas-svg" viewBox=move || state.camera.get().viewbox() aria-hidden="true">
+            <svg class="atlas-svg" class:hide-labels=move || !labels.get() viewBox=move || state.camera.get().viewbox() aria-hidden="true">
                 <defs>
                     <clipPath id="atlas-raster-bounds">
                         <rect width=move || state.open.with(|m| m.as_ref().map_or(0, |m| m.map.raster.width))
@@ -727,22 +770,27 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
                     <For each=move || tiles(state) key=|tile| tile.key.clone() children=move |tile| view! { <TileImage tile/> }/>
                 </g>
                 <For each=move || {
-                    drawn_version.get();
+                    // Reconcile integer keys on pan. Clone paths only as overlays enter the viewport.
+                    let version=drawn_version.get();
                     let c = state.camera.get();
-                    drawn.with_value(|items| items.iter().filter(|f| c.visible(f.bounds)).cloned().collect::<Vec<_>>())
-                } key=move |f| (f.id.clone(), f.revision.clone(), state.era.get_untracked()) children=move |drawn| view! { <FeatureDrawing drawn state/> }/>
+                    drawn.with_value(|items| items.iter().enumerate().filter(|(_,f)| c.visible(f.bounds))
+                        .map(|(idx,_)|(version,idx)).collect::<Vec<_>>())
+                } key=|key| *key children=move |(_,idx)| {
+                    let drawn=drawn.with_value(|items|items[idx].clone());
+                    view! { <FeatureDrawing drawn state zoom/> }
+                }/>
                 <path class="atlas-sketch-path" d=move || preview.with(|data| data.0.clone()) vector-effect="non-scaling-stroke"/>
                 <For each=move || preview.with(|data| data.1.iter().copied().enumerate().collect::<Vec<_>>())
                     key=|(i, [x, y])| (*i, x.to_bits(), y.to_bits()) children=move |(_, [x, y])| view! {
-                        <circle class="atlas-sketch-point" cx=x cy=y r=move || 4.0 / state.camera.get().zoom/>
+                        <circle class="atlas-sketch-point" cx=x cy=y r=move || 4.0 / zoom.get()/>
                     }/>
                 <For each=feature_handle key=|(id, [x, y], active)| (id.clone(), x.to_bits(), y.to_bits(), *active)
                     children=move |(_, [x, y], active)| view! {
-                        <circle class="atlas-handle" class:active=active cx=x cy=y r=move || 3.0 / state.camera.get().zoom/>
+                        <circle class="atlas-handle" class:active=active cx=x cy=y r=move || 3.0 / zoom.get()/>
                     }/>
                 {move || match state.measurement.get() {
                     Measurement::End([x, y]) => Some(view! {
-                        <circle class="atlas-sketch-point" cx=x cy=y r=move || 4.0 / state.camera.get().zoom/>
+                        <circle class="atlas-sketch-point" cx=x cy=y r=move || 4.0 / zoom.get()/>
                     }.into_any()),
                     Measurement::Done([x, y], [u, v]) => Some(view! {
                         <line class="atlas-sketch-path" x1=x y1=y x2=u y2=v vector-effect="non-scaling-stroke"/>

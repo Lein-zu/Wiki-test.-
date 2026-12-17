@@ -39,6 +39,7 @@ pub(crate) struct Editor {
     pub(crate) message: RwSignal<String>,
     pub(crate) busy: RwSignal<bool>,
     pub(crate) atlas_active: RwSignal<bool>,
+    pub(crate) sketch_at_risk: RwSignal<bool>,
     pub(crate) atlas_epoch: RwSignal<u32>,
     private_confirmed: RwSignal<bool>,
 }
@@ -55,13 +56,14 @@ impl Editor {
             message: RwSignal::new(String::new()),
             busy: RwSignal::new(false),
             atlas_active: RwSignal::new(false),
+            sketch_at_risk: RwSignal::new(false),
             atlas_epoch: RwSignal::new(0),
             private_confirmed: RwSignal::new(false),
         }
     }
 
     pub(crate) fn locked(self) -> bool {
-        self.busy.get() || self.draft.with(Draft::dirty)
+        self.busy.get() || self.sketch_at_risk.get() || self.draft.with(Draft::dirty)
     }
 
     pub(crate) fn run(self, work: impl Future<Output = Result<String, String>> + 'static) {
@@ -294,7 +296,7 @@ pub fn App() -> impl IntoView {
             <WorkspaceControls editor/>
             <nav class="controls app-tabs" aria-label="Sections">
                 <button aria-pressed=move || (!editor.atlas_active.get()).to_string()
-                    disabled=move || editor.busy.get()
+                    disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
                     on:click=move |_| editor.atlas_active.set(false)>"Wiki"</button>
                 <button aria-pressed=move || editor.atlas_active.get().to_string()
                     disabled=move || editor.locked()

@@ -138,39 +138,34 @@ impl Store {
         })
     }
 
-    pub(crate) fn article_for_atlas_id(&mut self, id: &str) -> Result<String, String> {
-        self.ensure_index()?;
-        let query = |index: &Connection| {
-            collect_ids(
-                &mut index
-                    .prepare("SELECT id FROM documents WHERE atlas_id=?1 LIMIT 2")
-                    .map_err(error)?,
-                [id],
-            )
-        };
-        let mut matches = query(&self.index)?;
-        // Rebuild on a miss or a stale path so an external rename can be resolved immediately.
-        if matches.len() != 1
-            || self
-                .article(&matches[0])
-                .ok()
-                .as_ref()
-                .and_then(|article| crate::atlas::article_id(&article.body))
-                != Some(id)
-        {
-            self.refresh()?;
-            matches = query(&self.index)?;
-        }
-        match matches.as_slice() {
-            [slug] => Ok(slug.clone()),
-            [] => {
-                Err("The linked article ID is missing. Refresh disk after external changes.".into())
+    // A successful index hit cannot detect an external copy. Verify identities
+    // against Markdown without rebuilding the full-text index on each navigation.
+    fn owner(&self, id: &str) -> Result<Option<String>, String> {
+        let mut owner = None;
+        if let Some(dir) = self.article_dir(false)? {
+            for entry in fs::read_dir(dir).map_err(error)? {
+                let path = entry.map_err(error)?.path();
+                let Some(slug) = markdown_id(&path) else {
+                    continue;
+                };
+                let Some(body) = read_article(&path)? else {
+                    continue;
+                };
+                if crate::atlas::article_ids(&body).any(|value| value == id) {
+                    if owner.is_some() || crate::atlas::article_ids(&body).count() != 1 {
+                        return Err("Multiple article markers match this atlas ID. Resolve duplicate Markdown identities.".into());
+                    }
+                    owner = Some(slug.to_owned());
+                }
             }
-            _ => Err(
-                "Multiple articles share this atlas ID. Resolve the duplicate Markdown markers."
-                    .into(),
-            ),
         }
+        Ok(owner)
+    }
+
+    pub(crate) fn article_for_atlas_id(&self, id: &str) -> Result<String, String> {
+        self.owner(id)?.ok_or_else(|| {
+            "The linked article ID is missing. Check the Markdown identity marker.".into()
+        })
     }
 
     pub(crate) fn save(
@@ -204,6 +199,17 @@ impl Store {
                 return Err(
                     "Keep the Loreforge article ID marker when editing this linked article.".into(),
                 );
+            }
+        }
+        let mut ids = crate::atlas::article_ids(&article.body);
+        if let Some(id) = ids.next() {
+            if ids.next().is_some() {
+                return Err("Keep only one Loreforge ID marker per article.".into());
+            }
+            if previous.as_deref().and_then(crate::atlas::article_id) != Some(id)
+                && self.owner(id)?.is_some()
+            {
+                return Err("Another article owns this atlas ID. Remove the copied marker.".into());
             }
         }
         if previous.as_ref() != Some(&article.body) {

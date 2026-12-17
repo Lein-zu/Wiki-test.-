@@ -14,12 +14,13 @@ pub fn dist([x, y]: Point, [u, v]: Point) -> f64 {
     (x - u).hypot(y - v)
 }
 
-pub(crate) fn project(a: Point, b: Point, p: Point) -> Option<Point> {
+pub fn project(a: Point, b: Point, p: Point) -> Option<Point> {
     let [dx, dy] = [b[0] - a[0], b[1] - a[1]];
     let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
-    (EPS..1.0 - EPS)
-        .contains(&t)
-        .then(|| [a[0] + t * dx, a[1] + t * dy])
+    let projected = [a[0] + t * dx, a[1] + t * dy];
+    // The minimum edge length is in image pixels, independent of edge length.
+    (t > 0.0 && t < 1.0 && dist(a, projected) > EPS && dist(b, projected) > EPS)
+        .then_some(projected)
 }
 
 fn edges(ring: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
@@ -29,12 +30,16 @@ fn edges(ring: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
 }
 
 fn area(ring: &[Point]) -> f64 {
-    let [x, y] = ring[0];
-    edges(ring)
-        .map(|(a, b)| (a[0] - x) * (b[1] - y) - (b[0] - x) * (a[1] - y))
-        .sum::<f64>()
-        .abs()
-        / 2.0
+    // Anchor at a vertex and compensate for cancellation on concave outlines.
+    let mut sum = 0.0;
+    let mut correction = 0.0;
+    for (a, b) in edges(ring) {
+        let term = cross(ring[0], a, b) - correction;
+        let next = sum + term;
+        correction = (next - sum) - term;
+        sum = next;
+    }
+    sum.abs() / 2.0
 }
 
 pub fn measure(shape: &Shape<String>, points: &BTreeMap<String, Point>, scale: f64) -> Metrics {
@@ -101,8 +106,21 @@ fn validate_ring(ring: &[Point]) -> Result<(), &'static str> {
         {
             return Err("A ring cannot double back along an edge.");
         }
-        for (j, (c, d)) in edges(ring).enumerate().skip(i + 2) {
-            if !(i == 0 && j == ring.len() - 1) && intersects(a, b, c, d) {
+    }
+    // Sweep by left endpoint. Only edges with overlapping x intervals need
+    // the full intersection test. Adjacency refers to original ring order.
+    let mut sorted: Vec<_> = edges(ring)
+        .enumerate()
+        .map(|(i, (a, b))| (a[0].min(b[0]), i, a, b))
+        .collect();
+    sorted.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    for (index, &(_, i, a, b)) in sorted.iter().enumerate() {
+        for &(left, j, c, d) in &sorted[index + 1..] {
+            if left > a[0].max(b[0]) + EPS {
+                break;
+            }
+            let gap = i.abs_diff(j);
+            if gap != 1 && gap != ring.len() - 1 && intersects(a, b, c, d) {
                 return Err("A ring cannot cross or touch itself.");
             }
         }

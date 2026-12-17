@@ -95,6 +95,8 @@ small { color: #bbc5cd; }
 .app-tabs [aria-pressed="true"] { border-color: #9fd0da; background: #243b45; }
 .atlas { padding: 1rem clamp(.65rem, 2vw, 1.25rem); }
 .atlas-bar { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-bottom: .85rem; }
+.atlas-bar > *, .atlas label { min-width: 0; max-width: 100%; }
+.atlas [role="alert"] { color: #ffdf80; }
 .atlas label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .atlas select { font: inherit; color: inherit; background: #202830; border: 1px solid #52606a; border-radius: .35rem; padding: .45rem; max-width: 100%; }
 .atlas select:focus-visible, .atlas summary:focus-visible, .atlas-viewport:focus-visible { outline: 2px solid #a3dae9; outline-offset: 2px; }
@@ -114,6 +116,7 @@ small { color: #bbc5cd; }
 .atlas-svg [data-feature] { cursor: pointer; }
 .atlas-svg [data-feature] path { pointer-events: visiblePainted; }
 .atlas-selected path { filter: drop-shadow(0 0 2px white); }
+.atlas-svg.hide-labels .atlas-feature-label { display: none; }
 .atlas-feature-label { font: 600 13px system-ui, sans-serif; fill: #fff; stroke: #18242b; stroke-width: 3px; paint-order: stroke; }
 .atlas-sketch-path { fill: none; stroke: #ffdf80; stroke-width: 2; stroke-dasharray: 5 3; }
 .atlas-sketch-point { fill: #ffdf80; }

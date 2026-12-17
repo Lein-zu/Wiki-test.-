@@ -153,14 +153,24 @@ impl AtlasState {
             .and_then(|f| f.shape.vertices().next())
             .and_then(|id| era.vertices.get(id))
             .copied();
+        let reset_layer = self.filter_layer.with_untracked(|filter| {
+            !filter.is_empty() && !era.layers.iter().any(|l| l.id == *filter)
+        });
+        if reset_layer {
+            self.filter_layer.set(String::new());
+            self.page.set(0);
+        }
         let raster = map.map.raster;
         self.open.set(Some(Arc::new(map)));
         self.era.set(chosen.clone());
         self.selected.set(selected);
+        self.topology.set(Topology::Select);
         if !same || chosen != era_id {
+            self.cursor.set(None);
+            self.filter.set(String::new());
+            self.filter_kind.set(String::new());
             self.filter_layer.set(String::new());
             self.page.set(0);
-            self.topology.set(Topology::Select);
             self.measurement.set(Measurement::Off);
             self.load_sketch();
         }
@@ -195,6 +205,7 @@ impl AtlasState {
 
     fn switch_era(self, id: String) {
         self.era.set(id);
+        self.cursor.set(None);
         self.selected.set(String::new());
         self.filter_layer.set(String::new());
         self.page.set(0);
@@ -228,7 +239,8 @@ impl AtlasState {
             target: Expected<'a>,
             edit: Edit,
         }
-        let next = self
+        let fork = matches!(edit, Edit::ForkEra { .. });
+        let next: OpenMap = self
             .editor
             .call(
                 "atlas_edit",
@@ -241,7 +253,11 @@ impl AtlasState {
                 },
             )
             .await?;
+        let new_era = next.map.eras.last().filter(|_| fork).map(|e| e.id.clone());
         self.use_map(next, None);
+        if let Some(id) = new_era {
+            self.switch_era(id);
+        }
         Ok(())
     }
 
@@ -302,11 +318,18 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
     let delete = RwSignal::new(false);
     let discard = RwSignal::new(false);
     let editor = state.editor;
+    Effect::new(move |_| {
+        state.open.track();
+        state.era.track();
+        state.sketch.track();
+        delete.set(false);
+        discard.set(false);
+    });
     view! {
         <section class="atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
             <div class="atlas-bar">
                 <label>"Map"
-                    <select aria-label="Map" disabled=move || editor.busy.get()
+                    <select aria-label="Map" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
                         prop:value=move || state.open.with(|map| map.as_ref().map(|m| m.map.id.clone()).unwrap_or_default())
                         on:change=move |ev| {
                             delete.set(false);
@@ -339,7 +362,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                 }>
                     <label>"Map name" <input prop:value=move || title.get() maxlength="100"
                         on:input=move |ev| title.set(event_target_value(&ev))/></label>
-                    <button disabled=move || editor.busy.get() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
+                    <button disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
                 </form>
             </div>
             <Show when=move || state.open.with(Option::is_some) fallback=|| view! {
@@ -347,7 +370,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
             }>
                 <div class="atlas-bar">
                     <label>"Era"
-                        <select aria-label="Era" disabled=move || editor.busy.get()
+                        <select aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
                             on:change=move |ev| state.switch_era(event_target_value(&ev))>
                             {move || state.open.with(|map| map.as_ref().map(|map| map.map.eras.iter().map(|era| {
                                 view! { <option value=era.id.clone() prop:selected=era.id == state.era.get()>{era.name.clone()}</option> }
@@ -372,13 +395,13 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                         <span>"Recovery saved locally"</span>
                         <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                             on:click=move |_| discard.update(|v| *v = !*v)>"Discard draft…"</button>
-                        <button hidden=move || !discard.get() disabled=move || editor.busy.get()
+                        <button hidden=move || !discard.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                             on:click=move |_| { discard.set(false); state.action(DraftAction::Discard); }>"Confirm discard"</button>
                     </Show>
                     <Show when=move || state.open.with(|m| m.as_ref().is_some_and(|m| !m.dirty))>
                         <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                             on:click=move |_| delete.update(|v| *v = !*v)>"Remove map…"</button>
-                        <button hidden=move || !delete.get() disabled=move || editor.busy.get()
+                        <button hidden=move || !delete.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                             on:click=move |_| {
                                 let Some(map) = state.map() else { return; };
                                 delete.set(false);
@@ -391,6 +414,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                             }>"Confirm map removal"</button>
                     </Show>
                 </div>
+                <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
                 <div class="atlas-layout">
                     <section class="atlas-map" aria-label="Map controls and viewport">
                         <Viewport state/>
