@@ -70,4 +70,6 @@ Verification used Debian 13 x86_64, Rust 1.100.1 and Git 2.56.1 on December 17, 
 - Tauri CLI 2.13.1 built the native Linux release binary and produced `Loreforge_0.2.0_amd64.deb`. The package archive contains the executable, desktop entry and icons.
 - The workflow passed static validation with actionlint.
 
-Authenticated sync to a real private GitHub lore repository, installer launch, and the native folder picker still need interactive verification. Windows compilation and packaging are delegated to the Windows CI job. Atlas editing, in-app article renames and deletes, history across renames, conflict merging, macOS installers and a scoped MCP adapter remain open.
+The Ubuntu 22.04 job passed and uploaded the Debian package. Windows Server 2022 passed formatting, core tests, native and WASM linting, and the mocked IPC test. The Windows installer job was still in progress when these results were recorded. See the [GitHub Actions run](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50067634187) for artifacts and the latest status.
+
+Authenticated sync to a real private GitHub lore repository, installer launch, and the native folder picker still need interactive verification. Atlas editing, in-app article renames and deletes, history across renames, conflict merging, macOS installers and a scoped MCP adapter remain open.
