@@ -6,6 +6,8 @@ December 17, 2026 · Reviewed baseline [92c15bd](https://github.com/Lein-zu/Wiki
 
 The review covered the browser prototype, contributor handoff, documentation, Rust workspace and dependency lock, Tauri configuration and assets, tests, workflow and 17 commits through the baseline. The original scaffold used a disk database. [The previous implementation](https://github.com/Lein-zu/Wiki-test.-/commit/bb65ce999db434f795371b6a89198a281c5a4cba) moved indexing into memory and added the desktop and Git services. This pass preserved the prototype, existing paths and file formats. All runtime tests used synthetic content. No private lore checkout was needed.
 
+The findings and verification below describe the audited baseline. The atlas adds persistent geographical drafts, tiled raster assets and atlas tree validation. Its implementation, workflow and verification are recorded in the [atlas guide](ATLAS.md).
+
 ## Findings and corrections
 
 | Risk at baseline | Correction | Evidence |

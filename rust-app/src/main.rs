@@ -1,4 +1,5 @@
 mod api;
+mod atlas_ui;
 mod ui;
 
 fn main() {

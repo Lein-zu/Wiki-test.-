@@ -73,6 +73,17 @@ fn main() {
             commands::revision,
             commands::commit_articles,
             commands::sync,
+            commands::atlas_maps,
+            commands::atlas_open,
+            commands::atlas_import,
+            commands::atlas_edit,
+            commands::atlas_action,
+            commands::atlas_delete,
+            commands::atlas_tile,
+            commands::atlas_links,
+            commands::atlas_article_slug,
+            commands::atlas_bind_article,
+            commands::commit_atlas,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Loreforge");

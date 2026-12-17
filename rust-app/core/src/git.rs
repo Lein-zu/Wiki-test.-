@@ -168,6 +168,82 @@ impl Git {
         Ok("Committed article changes locally.".into())
     }
 
+    pub(crate) fn commit_atlas(&self, message: &str) -> Result<String, String> {
+        use crate::atlas::storage::ATLAS;
+
+        if message.trim().is_empty() {
+            return Err("Enter a commit message.".into());
+        }
+        self.branch()?;
+        self.ensure_idle()?;
+        self.ensure_visible_index()?;
+        if !self
+            .output(["diff", "--cached", "--quiet", "--"])?
+            .status
+            .success()
+        {
+            return Err("Finish staged changes in Git before committing the atlas.".into());
+        }
+        self.ensure_no_ignored_atlas()?;
+        if !self
+            .root
+            .join(ATLAS)
+            .try_exists()
+            .map_err(crate::store::error)?
+            && !self.run(["ls-files", "-z", "--", ATLAS])?.is_empty()
+        {
+            return Err("The entire atlas directory is missing. Review deletions in Git.".into());
+        }
+        if self
+            .run([
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=all",
+                "--",
+                ATLAS,
+            ])?
+            .is_empty()
+        {
+            return Ok("No atlas changes to commit.".into());
+        }
+        if !self
+            .run([
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                ATLAS,
+            ])?
+            .is_empty()
+        {
+            self.run(["add", "--intent-to-add", "--", ATLAS])?;
+        }
+        self.run(["commit", "--only", "-m", message.trim(), "--", ATLAS]).map_err(|e| {
+            format!("{e} Review git status before retrying. New paths may have intent-to-add entries.")
+        })?;
+        Ok("Committed atlas changes locally.".into())
+    }
+
+    fn ensure_no_ignored_atlas(&self) -> Result<(), String> {
+        if !self
+            .run([
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "-z",
+                "--",
+                "atlas",
+            ])?
+            .is_empty()
+        {
+            return Err("Git ignores atlas files. Review ignore rules before continuing.".into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn history(&self, id: &str) -> Result<Vec<Revision>, String> {
         check_id(id)?;
         if !self
@@ -367,7 +443,7 @@ impl Git {
         "https:ssh"
     }
 
-    fn output(&self, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<Output, String> {
+    fn command(&self) -> Command {
         let mut command = Command::new(&self.executable);
         command.current_dir(&self.root).stdin(Stdio::null());
         // Do not let inherited repository/config overrides send commands to another checkout.
@@ -416,6 +492,10 @@ impl Git {
             command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
         command
+    }
+
+    fn output(&self, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<Output, String> {
+        self.command()
             .args(args)
             .output()
             .map_err(|e| format!("Could not launch Git: {e}"))

@@ -2085,6 +2085,7 @@ name = "loreforge"
 version = "0.2.0"
 dependencies = [
  "loreforge-core",
+ "png",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -2097,12 +2098,15 @@ name = "loreforge-core"
 version = "0.2.0"
 dependencies = [
  "libc",
+ "png",
  "pulldown-cmark",
  "rusqlite",
  "same-file",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
+ "uuid",
  "which",
 ]
 
@@ -2110,10 +2114,12 @@ dependencies = [
 name = "loreforge-ui"
 version = "0.2.0"
 dependencies = [
+ "js-sys",
  "leptos",
  "loreforge-core",
  "serde",
  "serde-wasm-bindgen",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

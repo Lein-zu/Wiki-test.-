@@ -49,8 +49,10 @@ jobs:
       - name: Check format
         run: cargo fmt --all -- --check
 
-      - name: Run storage and Git integration tests
-        run: cargo test --locked -p loreforge-core
+      - name: Run wiki, atlas and Git integration tests
+        run: |
+          cargo test --locked -p loreforge-core
+          cargo test --locked -p loreforge-core --no-default-features --lib
 
       - name: Lint native crates and WASM frontend
         run: |

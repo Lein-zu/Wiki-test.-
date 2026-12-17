@@ -7,7 +7,10 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::Element;
 
-use crate::api;
+use crate::{
+    api,
+    atlas_ui::{ArticleMapLinks, AtlasPanel, AtlasState},
+};
 
 #[derive(Clone, Default)]
 struct Draft {
@@ -26,15 +29,17 @@ impl Draft {
 }
 
 #[derive(Clone, Copy)]
-struct Editor {
+pub(crate) struct Editor {
     draft: RwSignal<Draft>,
-    workspace: RwSignal<WorkspaceInfo>,
+    pub(crate) workspace: RwSignal<WorkspaceInfo>,
     search: RwSignal<String>,
     articles: RwSignal<Vec<String>>,
     backlinks: RwSignal<Vec<String>>,
     history: RwSignal<Option<Vec<Revision>>>,
-    message: RwSignal<String>,
-    busy: RwSignal<bool>,
+    pub(crate) message: RwSignal<String>,
+    pub(crate) busy: RwSignal<bool>,
+    pub(crate) atlas_active: RwSignal<bool>,
+    pub(crate) atlas_epoch: RwSignal<u32>,
     private_confirmed: RwSignal<bool>,
 }
 
@@ -49,15 +54,17 @@ impl Editor {
             history: RwSignal::new(None),
             message: RwSignal::new(String::new()),
             busy: RwSignal::new(false),
+            atlas_active: RwSignal::new(false),
+            atlas_epoch: RwSignal::new(0),
             private_confirmed: RwSignal::new(false),
         }
     }
 
-    fn locked(self) -> bool {
+    pub(crate) fn locked(self) -> bool {
         self.busy.get() || self.draft.with(Draft::dirty)
     }
 
-    fn run(self, work: impl Future<Output = Result<String, String>> + 'static) {
+    pub(crate) fn run(self, work: impl Future<Output = Result<String, String>> + 'static) {
         if self.busy.get_untracked() {
             return;
         }
@@ -71,7 +78,7 @@ impl Editor {
         });
     }
 
-    async fn call<T: DeserializeOwned>(
+    pub(crate) async fn call<T: DeserializeOwned>(
         self,
         command: &str,
         args: impl Serialize,
@@ -86,7 +93,7 @@ impl Editor {
         api::call(command, Scoped { generation, args }).await
     }
 
-    async fn empty<T: DeserializeOwned>(self, command: &str) -> Result<T, String> {
+    pub(crate) async fn empty<T: DeserializeOwned>(self, command: &str) -> Result<T, String> {
         self.call(command, std::collections::BTreeMap::<String, String>::new())
             .await
     }
@@ -98,7 +105,7 @@ impl Editor {
         Ok(())
     }
 
-    fn reset_draft(self) {
+    pub(crate) fn reset_draft(self) {
         self.draft.set(Draft::default());
         self.backlinks.set(Vec::new());
         self.history.set(None);
@@ -106,6 +113,7 @@ impl Editor {
 
     fn set_workspace(self, workspace: WorkspaceInfo) {
         self.workspace.set(workspace);
+        self.atlas_epoch.update(|n| *n = n.wrapping_add(1));
         self.private_confirmed.set(false);
         self.articles.set(Vec::new());
         self.reset_draft();
@@ -118,17 +126,28 @@ impl Editor {
             return;
         }
         self.run(async move {
-            let article: Article = self.call("open_article", Id { id: &id }).await?;
-            self.draft.set(Draft {
-                id,
-                expected: Some(article.body.clone()),
-                body: article.body,
-            });
-            self.history.set(None);
-            self.backlinks.set(Vec::new());
-            self.load_backlinks().await?;
+            self.open_now(id).await?;
             Ok(String::new())
         });
+    }
+
+    pub(crate) async fn open_now(self, id: String) -> Result<(), String> {
+        let article: Article = self.call("open_article", Id { id: &id }).await?;
+        self.draft.set(Draft {
+            id,
+            expected: Some(article.body.clone()),
+            body: article.body,
+        });
+        self.history.set(None);
+        self.backlinks.set(Vec::new());
+        self.atlas_active.set(false);
+        self.load_backlinks().await
+    }
+
+    pub(crate) fn article_bound(self, slug: &str) {
+        if self.draft.with_untracked(|d| d.id == slug && !d.dirty()) {
+            self.reset_draft();
+        }
     }
 
     async fn load_backlinks(self) -> Result<(), String> {
@@ -187,6 +206,7 @@ impl Editor {
                 )
                 .await?;
             if direction == "pull" {
+                self.atlas_epoch.update(|n| *n = n.wrapping_add(1));
                 self.articles.set(Vec::new());
                 self.reset_draft();
             }
@@ -239,6 +259,7 @@ struct CommitMessage {
 #[component]
 pub fn App() -> impl IntoView {
     let editor = Editor::new();
+    let atlas = AtlasState::new(editor);
     let pending = Memo::new(move |_| editor.locked());
     Effect::new(move |_| {
         let pending = pending.get();
@@ -271,11 +292,19 @@ pub fn App() -> impl IntoView {
         <header>
             <h1>"Loreforge"</h1>
             <WorkspaceControls editor/>
+            <nav class="controls app-tabs" aria-label="Sections">
+                <button aria-pressed=move || (!editor.atlas_active.get()).to_string()
+                    disabled=move || editor.busy.get()
+                    on:click=move |_| editor.atlas_active.set(false)>"Wiki"</button>
+                <button aria-pressed=move || editor.atlas_active.get().to_string()
+                    disabled=move || editor.locked()
+                    on:click=move |_| atlas.enter()>"Atlas"</button>
+            </nav>
         </header>
         <p class="status" role="status" aria-live="polite">
             {move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}
         </p>
-        <main>
+        <main hidden=move || editor.atlas_active.get()>
             <aside>
                 <form on:submit=move |event| {
                     event.prevent_default();
@@ -304,8 +333,9 @@ pub fn App() -> impl IntoView {
                     }/>
                 </nav>
             </aside>
-            <ArticleEditor editor/>
+            <ArticleEditor editor atlas/>
         </main>
+        <AtlasPanel state=atlas/>
     }
 }
 
@@ -343,7 +373,8 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                 <form class="controls" on:submit=move |event| {
                     event.prevent_default();
                     editor.run(async move {
-                        let outcome: Outcome = editor.call("commit_articles", CommitMessage {
+                        let command = if editor.atlas_active.get_untracked() { "commit_atlas" } else { "commit_articles" };
+                        let outcome: Outcome = editor.call(command, CommitMessage {
                             message: commit_message.get_untracked(),
                         }).await?;
                         commit_message.set(String::new());
@@ -357,7 +388,7 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                         disabled=move || editor.locked()
                         on:input=move |event| commit_message.set(event_target_value(&event))/>
                     <button disabled=move || editor.locked() || commit_message.with(|msg| msg.trim().is_empty())>
-                        "Commit article changes"
+                        {move || if editor.atlas_active.get() { "Commit atlas changes" } else { "Commit article changes" }}
                     </button>
                 </form>
             </Show>
@@ -383,7 +414,7 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
 }
 
 #[component]
-fn ArticleEditor(editor: Editor) -> impl IntoView {
+fn ArticleEditor(editor: Editor, atlas: AtlasState) -> impl IntoView {
     let preview = Memo::new(move |_| {
         editor
             .draft
@@ -425,6 +456,7 @@ fn ArticleEditor(editor: Editor) -> impl IntoView {
                     on:click=move |_| {
                         editor.draft.update(|draft| {
                             draft.id.clear();
+                            draft.body = loreforge_core::atlas::without_article_id(&draft.body);
                             draft.expected = None;
                         });
                         editor.history.set(None);
@@ -450,6 +482,9 @@ fn ArticleEditor(editor: Editor) -> impl IntoView {
                     }/>
                 </div>
             </Show>
+            <ArticleMapLinks atlas stable=Signal::derive(move || editor.draft.with(|draft| {
+                draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
+            }))/>
             <History editor/>
         </section>
     }
@@ -479,7 +514,14 @@ fn History(editor: Editor) -> impl IntoView {
                                         editor.run(async move {
                                             let id = editor.draft.with_untracked(|draft| draft.id.clone());
                                             let article: Article = editor.call("revision", RevisionRequest { id: &id, commit: &commit }).await?;
-                                            editor.draft.update(|draft| draft.body = article.body);
+                                            editor.draft.update(|draft| {
+                                                use loreforge_core::atlas::{article_id, attach_article_id, without_article_id};
+                                                draft.body = match draft.expected.as_deref().and_then(article_id) {
+                                                    Some(id) if article_id(&article.body) != Some(id) => attach_article_id(&without_article_id(&article.body), id),
+                                                    None if article_id(&article.body).is_some() => without_article_id(&article.body),
+                                                    _ => article.body,
+                                                };
+                                            });
                                             Ok("Loaded revision into the editor. Save to write it to disk.".into())
                                         });
                                     }>"Load as draft"</button> }.into_any()

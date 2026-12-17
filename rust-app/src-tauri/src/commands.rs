@@ -1,9 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use loreforge_core::{
-    git::Direction, workspace::Workspaces, Article, GitTarget, Outcome, Revision, WorkspaceInfo,
+    atlas::{DraftAction, Edit, FeatureLink, MapSummary, OpenMap},
+    git::Direction,
+    workspace::Workspaces,
+    Article, GitTarget, Outcome, Revision, WorkspaceInfo,
 };
-use tauri::State;
+use tauri::{ipc::Response, State};
 use tauri_plugin_dialog::DialogExt;
 
 pub struct Desktop {
@@ -186,6 +189,156 @@ pub async fn sync(
     .await
 }
 
+#[tauri::command]
+pub async fn atlas_maps(
+    generation: u32,
+    state: State<'_, Shared>,
+) -> Result<Vec<MapSummary>, String> {
+    work(state, Some(generation), |d| d.workspaces.atlas_maps()).await
+}
+
+#[tauri::command]
+pub async fn atlas_open(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+) -> Result<OpenMap, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_open(&id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn atlas_import(
+    app: tauri::AppHandle,
+    generation: u32,
+    state: State<'_, Shared>,
+    title: String,
+) -> Result<Option<OpenMap>, String> {
+    let selected = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("PNG image", &["png"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(file) = selected else {
+        return Ok(None);
+    };
+    let file = file.into_path().map_err(|e| e.to_string())?;
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_import(&file, title).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn atlas_edit(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+    expected: String,
+    edit: Edit,
+) -> Result<OpenMap, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_edit(&id, &expected, edit)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn atlas_action(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+    expected: String,
+    action: DraftAction,
+) -> Result<Option<OpenMap>, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_action(&id, &expected, action)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn atlas_delete(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+    expected: String,
+) -> Result<(), String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_delete(&id, &expected)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn atlas_tile(
+    generation: u32,
+    state: State<'_, Shared>,
+    asset: String,
+    z: u32,
+    x: u32,
+    y: u32,
+) -> Result<Response, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_tile(&asset, z, x, y).map(Response::new)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn atlas_links(
+    generation: u32,
+    state: State<'_, Shared>,
+    stable: String,
+    offset: usize,
+) -> Result<Vec<FeatureLink>, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_links(&stable, offset)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn atlas_article_slug(
+    generation: u32,
+    state: State<'_, Shared>,
+    stable: String,
+) -> Result<String, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_article_slug(&stable)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn atlas_bind_article(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+) -> Result<String, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_bind_article(&id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn commit_atlas(
+    generation: u32,
+    state: State<'_, Shared>,
+    message: String,
+) -> Result<Outcome, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.commit_atlas(&message)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{json, Value};
@@ -335,5 +488,69 @@ mod tests {
                 .contains("workspace changed"));
         }
         assert!(!data.path().join("world/articles/late.md").exists());
+    }
+    #[test]
+    fn atlas_ipc_checks_generation_tokens_and_binary_tiles() {
+        let data = tempfile::tempdir().unwrap();
+        let png = data.path().join("tiny.png");
+        let mut encoder = png::Encoder::new(std::fs::File::create(&png).unwrap(), 2, 2);
+        encoder.set_color(png::ColorType::Rgba);
+        let mut png_writer = encoder.write_header().unwrap();
+        png_writer.write_image_data(&[255; 16]).unwrap();
+        png_writer.finish().unwrap();
+        let (workspaces, warning) = Workspaces::open(&data.path().join("app")).unwrap();
+        let map = workspaces.atlas_import(&png, "Synthetic".into()).unwrap();
+        let app = mock_builder()
+            .manage(Arc::new(Mutex::new(Desktop {
+                workspaces,
+                warning,
+            })))
+            .invoke_handler(tauri::generate_handler![
+                atlas_maps,
+                atlas_open,
+                atlas_edit,
+                atlas_action,
+                atlas_tile,
+                default_workspace
+            ])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let list = invoke(&window, "atlas_maps", json!({"generation": 1})).unwrap();
+        assert_eq!(list[0]["id"], map.map.id);
+        let payload = json!({
+            "generation": 1,
+            "id": map.map.id,
+            "expected": map.token,
+            "edit": {"op": "settings", "title": "Edited", "unit": "leagues", "units_per_pixel": 0.25}
+        });
+        let draft = invoke(&window, "atlas_edit", payload.clone()).unwrap();
+        assert_eq!(draft["map"]["title"], "Edited");
+        assert_eq!(draft["dirty"], true);
+        assert!(invoke(&window, "atlas_edit", payload).is_err());
+        let tile = invoke(
+            &window,
+            "atlas_tile",
+            json!({"generation": 1, "asset": map.map.asset, "z": 0, "x": 0, "y": 0}),
+        )
+        .unwrap();
+        assert_eq!(tile[0], 137);
+        assert!(invoke(&window, "default_workspace", json!({"generation": 1})).is_ok());
+        assert!(invoke(
+            &window,
+            "atlas_open",
+            json!({"generation": 1, "id": map.map.id})
+        )
+        .is_err());
+        assert!(invoke(
+            &window,
+            "atlas_action",
+            json!({
+                "generation": 2, "id": map.map.id, "expected": draft["token"], "action": "save"
+            })
+        )
+        .is_ok());
     }
 }

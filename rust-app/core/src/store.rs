@@ -24,7 +24,8 @@ impl Store {
             .execute_batch(
                 "PRAGMA temp_store = MEMORY;
                  CREATE VIRTUAL TABLE articles USING fts5(id, body);
-                 CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL);
+                 CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, atlas_id TEXT);
+                 CREATE INDEX article_atlas_id ON documents(atlas_id);
                  CREATE TABLE links (
                      source TEXT NOT NULL, target TEXT NOT NULL,
                      PRIMARY KEY (target, source)
@@ -137,6 +138,41 @@ impl Store {
         })
     }
 
+    pub(crate) fn article_for_atlas_id(&mut self, id: &str) -> Result<String, String> {
+        self.ensure_index()?;
+        let query = |index: &Connection| {
+            collect_ids(
+                &mut index
+                    .prepare("SELECT id FROM documents WHERE atlas_id=?1 LIMIT 2")
+                    .map_err(error)?,
+                [id],
+            )
+        };
+        let mut matches = query(&self.index)?;
+        // Rebuild on a miss or a stale path so an external rename can be resolved immediately.
+        if matches.len() != 1
+            || self
+                .article(&matches[0])
+                .ok()
+                .as_ref()
+                .and_then(|article| crate::atlas::article_id(&article.body))
+                != Some(id)
+        {
+            self.refresh()?;
+            matches = query(&self.index)?;
+        }
+        match matches.as_slice() {
+            [slug] => Ok(slug.clone()),
+            [] => {
+                Err("The linked article ID is missing. Refresh disk after external changes.".into())
+            }
+            _ => Err(
+                "Multiple articles share this atlas ID. Resolve the duplicate Markdown markers."
+                    .into(),
+            ),
+        }
+    }
+
     pub(crate) fn save(
         &mut self,
         article: Article,
@@ -163,6 +199,13 @@ impl Store {
         let path = dir.join(format!("{}.md", article.id));
         let previous = read_article(&path)?;
         check_expected(&previous, &expected)?;
+        if let Some(stable) = previous.as_deref().and_then(crate::atlas::article_id) {
+            if crate::atlas::article_id(&article.body) != Some(stable) {
+                return Err(
+                    "Keep the Loreforge article ID marker when editing this linked article.".into(),
+                );
+            }
+        }
         if previous.as_ref() != Some(&article.body) {
             write_atomic(&path, article.body.as_bytes(), previous.is_none(), || {
                 self.verify_root()?;
@@ -262,9 +305,9 @@ fn collect_ids(
 }
 
 fn index_article(tx: &Transaction<'_>, id: &str, body: &str) -> Result<(), String> {
-    tx.prepare_cached("INSERT INTO documents(id) VALUES (?1)")
+    tx.prepare_cached("INSERT INTO documents(id,atlas_id) VALUES (?1,?2)")
         .map_err(error)?
-        .execute([id])
+        .execute(params![id, crate::atlas::article_id(body)])
         .map_err(error)?;
     tx.prepare_cached("INSERT INTO articles(rowid, id, body) VALUES (last_insert_rowid(), ?1, ?2)")
         .map_err(error)?
@@ -325,7 +368,7 @@ fn read_article(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-fn directory_handle(path: &Path) -> Result<Handle, String> {
+pub(crate) fn directory_handle(path: &Path) -> Result<Handle, String> {
     if !absent_or_metadata(path)?.is_some_and(|m| m.is_dir())
         || fs::canonicalize(path).map_err(error)? != path
     {

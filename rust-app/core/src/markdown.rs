@@ -75,7 +75,12 @@ fn parse(source: &str) -> (Vec<Event<'_>>, BTreeSet<String>) {
                     rendered.push(event);
                 }
             }
-            Event::Html(raw) | Event::InlineHtml(raw) => rendered.push(Event::Text(raw)),
+            Event::Html(raw) | Event::InlineHtml(raw) => {
+                if crate::atlas::article_id(raw.trim()).is_none() || raw.trim().lines().count() != 1
+                {
+                    rendered.push(Event::Text(raw));
+                }
+            }
             // Fenced and indented code use Text events, so pass their blocks through untouched.
             Event::Start(Tag::CodeBlock(_)) => {
                 active_link = Some(false);

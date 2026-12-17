@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+pub mod atlas;
 #[cfg(feature = "storage")]
 pub mod git;
 pub mod markdown;

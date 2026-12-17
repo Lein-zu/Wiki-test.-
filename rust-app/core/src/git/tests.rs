@@ -329,3 +329,93 @@ fn incoming_symlink_is_rejected_before_merge() {
     commit(&app.root, "symlink");
     assert!(app.validate_incoming(&first, &app.head().unwrap()).is_err());
 }
+
+#[test]
+fn atlas_sync_validates_tiles_and_keeps_scoped_commits_safe() {
+    use crate::workspace::Workspaces;
+
+    let sandbox = tempfile::tempdir().unwrap();
+    let root = sandbox.path();
+    git(
+        root,
+        &["init", "--bare", "--initial-branch=main", "remote.git"],
+    );
+    git(root, &["init", "--initial-branch=main", "author"]);
+    let author = root.join("author");
+    edit(&author, "First");
+    commit(&author, "First");
+    git(&author, &["remote", "add", "origin", "../remote.git"]);
+    git(&author, &["push", "origin", "main"]);
+    git(root, &["clone", "remote.git", "editor"]);
+    let editor = root.join("editor").canonicalize().unwrap();
+    let mut sync = Git::open(&editor).unwrap();
+    sync.local_remote = true;
+    let target = sync.target().unwrap();
+
+    git(&author, &["config", "user.name", "Loreforge Test"]);
+    git(
+        &author,
+        &["config", "user.email", "loreforge-test@example.invalid"],
+    );
+    git(&author, &["config", "commit.gpgsign", "false"]);
+    let source = root.join("source.png");
+    let image = fs::File::create(&source).unwrap();
+    let mut encoder = png::Encoder::new(image, 3, 3);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&[252; 36]).unwrap();
+    writer.finish().unwrap();
+    let (mut service, _) = Workspaces::open(&root.join("app")).unwrap();
+    service.select(Some(&author)).unwrap();
+    let map = service.atlas_import(&source, "Synthetic".into()).unwrap();
+    edit(&author, "Uncommitted article");
+    git(&author, &["add", "articles/vafige.md"]);
+    assert!(service
+        .commit_atlas("Refuse staging")
+        .unwrap_err()
+        .contains("staged"));
+    assert_eq!(
+        git(&author, &["show", ":articles/vafige.md"]),
+        "Uncommitted article"
+    );
+    git(&author, &["restore", "--staged", "articles/vafige.md"]);
+    service.commit_atlas("Imported map and raster").unwrap();
+    assert_eq!(
+        git(&author, &["status", "--short"]),
+        " M articles/vafige.md"
+    );
+    git(&author, &["push", "origin", "main"]);
+    assert!(sync
+        .sync(Direction::Pull, &target)
+        .unwrap()
+        .contains("fast-forward"));
+    let tile = format!("atlas/assets/{}/0/0-0.png", map.map.asset);
+    let bytes = fs::read(editor.join(&tile)).unwrap();
+    let head = git(&editor, &["rev-parse", "HEAD"]);
+    fs::write(author.join(&tile), [0; 60]).unwrap();
+    git(&author, &["add", "--", &tile]);
+    git(&author, &["commit", "-m", "Bad PNG"]);
+    git(&author, &["push", "origin", "main"]);
+    assert!(sync
+        .sync(Direction::Pull, &target)
+        .unwrap_err()
+        .contains("Invalid atlas tile"));
+    assert_eq!(fs::read(editor.join(&tile)).unwrap(), bytes);
+    assert_eq!(git(&editor, &["rev-parse", "HEAD"]), head);
+    fs::remove_file(author.join(&tile)).unwrap();
+    git(&author, &["add", "--", &tile]);
+    git(&author, &["commit", "-m", "Missing tile"]);
+    git(&author, &["push", "origin", "main"]);
+    assert!(sync
+        .sync(Direction::Pull, &target)
+        .unwrap_err()
+        .contains("missing or extra tiles"));
+    assert_eq!(git(&editor, &["rev-parse", "HEAD"]), head);
+    fs::write(editor.join(".git/info/exclude"), "atlas/ignored.json\n").unwrap();
+    fs::write(editor.join("atlas/ignored.json"), "ignored").unwrap();
+    assert!(sync
+        .sync(Direction::Pull, &target)
+        .unwrap_err()
+        .contains("ignores atlas"));
+}

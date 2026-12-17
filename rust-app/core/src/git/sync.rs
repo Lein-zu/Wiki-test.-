@@ -1,5 +1,11 @@
 use super::{trimmed, valid_oid, Direction, Git, GitTarget, ARTICLE_PATHSPEC};
-use crate::valid_id;
+use crate::{
+    atlas::{
+        raster,
+        storage::{AtlasTree, ATLAS},
+    },
+    valid_id,
+};
 
 impl Git {
     pub(crate) fn sync(
@@ -29,6 +35,7 @@ impl Git {
             (Direction::Pull, false, true) => Ok("Local branch is ahead. Push to publish its commits.".into()),
             (Direction::Push, true, _) => Err("The remote branch is ahead. Pull before pushing.".into()),
             (Direction::Push, false, true) => {
+                self.validate_atlas(remote, &local)?;
                 self.verify_snapshot(expected, &local)?;
                 let refspec = format!("{local}:{remote_ref}");
                 self.network(
@@ -82,6 +89,7 @@ impl Git {
     }
 
     pub(super) fn validate_incoming(&self, local: &str, remote: &str) -> Result<(), String> {
+        self.validate_atlas(local, remote)?;
         // Inspect the prospective tree before a checkout can materialize links or bad articles.
         let root = self.run(["ls-tree", "-z", remote])?;
         let mut found = false;
@@ -134,6 +142,141 @@ impl Git {
         Ok(())
     }
 
+    fn validate_atlas(&self, old: &str, target: &str) -> Result<(), String> {
+        use std::collections::BTreeSet;
+
+        let root = self.run(["ls-tree", "-z", target])?;
+        let mut present = false;
+        for entry in root.split(|b| *b == 0) {
+            if let Some(name) = entry.splitn(2, |b| *b == b'\t').nth(1) {
+                if name.eq_ignore_ascii_case(ATLAS.as_bytes()) {
+                    if name != ATLAS.as_bytes() || !entry.starts_with(b"040000 tree ") {
+                        return Err("Expected a regular lowercase atlas directory.".into());
+                    }
+                    present = true;
+                }
+            }
+        }
+        if !present {
+            return Ok(());
+        }
+        let listing = self.run(["ls-tree", "-r", "-t", "-l", "-z", target, "--", ATLAS])?;
+        let changes = self.run([
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            old,
+            target,
+            "--",
+            ATLAS,
+        ])?;
+        let changes: BTreeSet<_> = changes.split(|b| *b == 0).collect();
+        let manifests: BTreeSet<_> = changes
+            .iter()
+            .filter_map(|p| p.strip_suffix(b"/raster.json"))
+            .collect();
+        let mut tree = AtlasTree::default();
+        for entry in listing.split(|b| *b == 0).filter(|e| !e.is_empty()) {
+            let (header, path) = std::str::from_utf8(entry)
+                .map_err(|_| "Non-UTF-8 atlas path.")?
+                .split_once('\t')
+                .ok_or("Invalid atlas tree entry.")?;
+            let parts = header.split_ascii_whitespace().collect::<Vec<_>>();
+            match parts.as_slice() {
+                ["040000", "tree", _, "-"] => tree.directory(path)?,
+                ["100644", "blob", oid, size] if valid_oid(oid) => {
+                    let size = size.parse().map_err(|_| "Invalid atlas blob size.")?;
+                    tree.file(path, size, |_| self.run(["cat-file", "blob", oid]))?;
+                }
+                _ => {
+                    return Err(
+                        "Atlas tree contains a link, executable or unsupported Git object.".into(),
+                    )
+                }
+            }
+        }
+        let mut tiles = Vec::new();
+        tree.finish(|path, w, h| {
+            let asset = path.rsplitn(3, '/').nth(2).unwrap_or_default();
+            if changes.contains(path.as_bytes()) || manifests.contains(asset.as_bytes()) {
+                tiles.push((path.to_owned(), w, h));
+            }
+            Ok(())
+        })?;
+        self.validate_tiles(target, &tiles)
+    }
+
+    fn validate_tiles(&self, target: &str, tiles: &[(String, u32, u32)]) -> Result<(), String> {
+        use std::{
+            io::{BufRead, BufReader, Read, Write},
+            process::Stdio,
+        };
+
+        if tiles.is_empty() {
+            return Ok(());
+        }
+        // A single subprocess, with one bounded response in flight, avoids launching
+        // thousands of processes or accumulating whole raster blobs in memory.
+        let mut child = self
+            .command()
+            .args(["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| "Could not start Git atlas blob validation.")?;
+        let mut stdin = child.stdin.take().expect("piped Git input");
+        let mut stdout = BufReader::new(child.stdout.take().expect("piped Git output"));
+        let result: Result<(), String> = (|| {
+            let mut header = String::new();
+            let mut bytes = Vec::new();
+            for (path, w, h) in tiles {
+                writeln!(stdin, "{target}:{path}")
+                    .map_err(|_| "Cannot request a Git atlas tile.")?;
+                header.clear();
+                stdout
+                    .read_line(&mut header)
+                    .map_err(|_| "Cannot read Git atlas response.")?;
+                let parts = header.split_ascii_whitespace().collect::<Vec<_>>();
+                let [oid, "blob", size] = parts.as_slice() else {
+                    return Err("Git returned an invalid atlas blob header.".into());
+                };
+                let size = size
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| *n <= raster::MAX_TILE_BYTES)
+                    .filter(|_| valid_oid(oid))
+                    .ok_or("Git returned an oversized or invalid atlas tile.")?;
+                bytes.resize(size, 0);
+                stdout
+                    .read_exact(&mut bytes)
+                    .map_err(|_| "Git atlas blob ended early.")?;
+                let mut separator = [0];
+                stdout
+                    .read_exact(&mut separator)
+                    .map_err(|_| "Missing Git atlas blob delimiter.")?;
+                if separator != *b"\n" {
+                    return Err("Invalid Git atlas blob delimiter.".into());
+                }
+                raster::validate_tile(&bytes, *w, *h)
+                    .map_err(|e| format!("Invalid atlas tile {path}: {e}"))?;
+            }
+            Ok(())
+        })();
+        drop(stdin);
+        drop(stdout);
+        let waited = child
+            .wait()
+            .map_err(|_| "Could not wait for Git atlas blob validation.")?;
+        result?;
+        if !waited.success() {
+            return Err("Git atlas blob validation did not finish.".into());
+        }
+        Ok(())
+    }
+
     fn verify_target(&self, expected: &GitTarget) -> Result<(), String> {
         if self.target()? != *expected {
             return Err(
@@ -147,6 +290,7 @@ impl Git {
         self.ensure_idle()?;
         self.ensure_visible_index()?;
         self.ensure_no_ignored_articles()?;
+        self.ensure_no_ignored_atlas()?;
         let status = self.run([
             "status",
             "--porcelain=v1",

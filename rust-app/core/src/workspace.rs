@@ -7,6 +7,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    atlas::{self, storage::Atlas, DraftAction, Edit, FeatureLink, MapSummary, OpenMap},
     git::{Direction, Git},
     store::{absent_or_metadata, error, write_atomic, Store},
     Article, GitTarget, Outcome, Revision, WorkspaceInfo,
@@ -169,6 +170,88 @@ impl Workspaces {
         Git::open(self.store.root())?.revision(id, commit)
     }
 
+    fn atlas(&self) -> Atlas<'_> {
+        Atlas {
+            store: &self.store,
+            data: &self.data_dir,
+        }
+    }
+
+    pub fn atlas_maps(&self) -> Result<Vec<MapSummary>, String> {
+        self.atlas().maps()
+    }
+
+    pub fn atlas_open(&self, id: &str) -> Result<OpenMap, String> {
+        self.atlas().open(id)
+    }
+
+    pub fn atlas_import(&self, source: &Path, title: String) -> Result<OpenMap, String> {
+        self.atlas().import(source, title)
+    }
+
+    pub fn atlas_edit(&self, id: &str, expected: &str, edit: Edit) -> Result<OpenMap, String> {
+        self.atlas().edit(id, expected, edit)
+    }
+
+    pub fn atlas_action(
+        &self,
+        id: &str,
+        expected: &str,
+        action: DraftAction,
+    ) -> Result<Option<OpenMap>, String> {
+        self.atlas().action(id, expected, action)
+    }
+
+    pub fn atlas_delete(&self, id: &str, expected: &str) -> Result<(), String> {
+        self.atlas().delete(id, expected)
+    }
+
+    pub fn atlas_tile(&self, asset: &str, z: u32, x: u32, y: u32) -> Result<Vec<u8>, String> {
+        self.atlas().tile(asset, z, x, y)
+    }
+
+    pub fn atlas_links(&self, stable: &str, offset: usize) -> Result<Vec<FeatureLink>, String> {
+        self.atlas().links(stable, offset)
+    }
+
+    pub fn atlas_article_slug(&mut self, stable: &str) -> Result<String, String> {
+        if !atlas::stable_id(stable) {
+            return Err("Invalid stable article ID.".into());
+        }
+        self.store.article_for_atlas_id(stable)
+    }
+
+    pub fn atlas_bind_article(&mut self, slug: &str) -> Result<String, String> {
+        let article = self.store.article(slug)?;
+        if let Some(id) = atlas::article_id(&article.body) {
+            let id = id.to_owned();
+            if self.store.article_for_atlas_id(&id)? != slug {
+                return Err("Article identity changed. Refresh disk and retry.".into());
+            }
+            return Ok(id);
+        }
+        let id = atlas::storage::new_id();
+        let body = atlas::attach_article_id(&article.body, &id);
+        self.store.save(
+            Article {
+                id: article.id,
+                body,
+            },
+            Some(article.body),
+        )?;
+        Ok(id)
+    }
+
+    pub fn commit_atlas(&mut self, message: &str) -> Result<Outcome, String> {
+        let _writer = self.store.begin_write()?;
+        self.atlas().validate_tree(true)?;
+        let git = Git::open(self.store.root())?;
+        Ok(Outcome {
+            message: git.commit_atlas(message)?,
+            index_warning: None,
+        })
+    }
+
     pub fn commit_articles(&mut self, message: &str) -> Result<Outcome, String> {
         let _writer = self.store.begin_write()?;
         self.store.invalidate();
@@ -183,6 +266,7 @@ impl Workspaces {
         self.store.invalidate();
         let git = Git::open(self.store.root())?;
         self.store.validate_articles()?;
+        self.atlas().validate_tree(true)?;
         let message = git.sync(direction, target)?;
         Ok(self.refresh_after_git(message))
     }

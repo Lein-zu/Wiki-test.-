@@ -6,7 +6,7 @@ rust-version = "1.89"
 
 [features]
 default = ["storage"]
-storage = ["dep:same-file", "dep:libc", "dep:rusqlite", "dep:tempfile", "dep:serde_json", "dep:which"]
+storage = ["dep:same-file", "dep:libc", "dep:rusqlite", "dep:tempfile", "dep:serde_json", "dep:which", "dep:png", "dep:sha2", "dep:uuid"]
 
 [dependencies]
 same-file = { version = "1", optional = true }
@@ -15,6 +15,9 @@ serde = { version = "1", features = ["derive"] }
 rusqlite = { version = "0.41.1", features = ["bundled"], optional = true }
 tempfile = { version = "3", optional = true }
 serde_json = { version = "1", optional = true }
+png = { version = "0.18", optional = true }
+sha2 = { version = "0.11", optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
 which = { version = "8", optional = true }
 
 [target.'cfg(unix)'.dependencies]
