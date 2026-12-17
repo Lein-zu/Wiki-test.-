@@ -1,5 +1,70 @@
 # Loreforge desktop engineering audit
 
+## Interactive atlas follow-up
+
+December 17, 2026 · [Reviewed source](https://github.com/Lein-zu/Wiki-test.-/commit/22993370ed5f8ee9d9d78b7150b68ee7dbe5001c) · [Tested implementation](https://github.com/Lein-zu/Wiki-test.-/commit/efcc82fb08a53d82b5ec26cda3d00aeb89711a2c) · [Desktop workflow](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50163476841)
+
+**Release decision — Continue testing on disposable clones.** Hold stable distribution pending the native desktop, recovery and transport checks below. The audit covered the 44 tracked files, architecture, atlas specification, earlier audit and history through the atlas implementation and verification commits. The local source tree matched the published implementation tree. All fixtures were synthetic. The version 1 workspace layout, Markdown identity markers, journal schema and browser prototype remain in place. No migration is required.
+
+### Defects and corrections
+
+Six regression tests failed on the reviewed source before corrections. They reproduced deletion with an obsolete token, two stale-history cases, acceptance of a wrong-sized PNG, ambiguous article lookup and a one-bit float round-trip error.
+
+| Area | Change and evidence |
+| --- | --- |
+| History and concurrent edits | Clean checkpoints now require an exact base revision. Reformatting a file invalidates its old deletion token. Undo and redo persist the clean state when returning to disk content. Removing saved JSON no longer lets orphaned clean history block listing or revive the map. Dirty drafts remain recoverable. Two profiles racing on one map preserved the winning save and the other draft, including a recovery copy from a 200-byte Unicode title. |
+| Geometry and precision | JSON decoding preserves binary64 values and rejects duplicate vertex or feature keys before one entry can overwrite another. The viewport and editor share the same interior projection with a minimum edge length in source pixels. Anchored, compensated area summation reduces cancellation. A sweep skips nonoverlapping X intervals. Tests cover crossings, backtracking, self-contact, nested and touching holes, reversed winding, disjoint parts, near-endpoint projection and a shared closing hole edge traversed in reverse on a hidden layer. |
+| Editing and eras | Hit tests and handles respect visibility and filters. Already shared boundaries still move or split together. A copied era becomes active, new features prefer visible layers, and stale filters, pages and confirmation controls reset. Tests check independent layer orders, protection of populated layers and rejection of an edit that would break a neighbor. |
+| Rendering and recovery | Pointer coordinates account for the viewport border and fractional size. Inputs and SVG paths retain precision. Pan reconciliation uses integer keys and avoids cloning every path and recomputing marker transforms at constant zoom. The detail set is limited to 160 mounted tiles plus one overview. A display-only label switch helps dense maps. Simulated storage quota failure blocked navigation while leaving Apply available. |
+| Wiki integrity | A cached hit could miss a copied article. Opening or binding checks authoritative Markdown. Saves refuse pasted duplicate IDs and multiple valid markers. New or changed feature links require one owner. Unchanged unresolved references survive unrelated edits. External article renames retain their links. |
+| Binary assets and Git | Before sending a tile to the WebView, the native service validates the manifest, level, coordinate, dimensions, encoding and bounded PNG decode. Local atlas commits validate all tiles before staging. Pull and push retain the changed-blob batch checks. Tests protect unrelated staging, reject damaged or missing remote assets and preserve the local branch on failure. |
+
+### Measured synthetic workloads
+
+Debian 13 x86-64, Rust 1.100.1, Git 2.56.1, release core binaries. Each column gives the median of three alternating runs on the same shared host. Peak resident set size comes from Linux wait4 for each test executable, including setup. The import timer excludes source generation. The baseline uses the same benchmark harness as the revised code.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| Import 8,192 × 6,144 RGBA, 1,025 tiles | 1.876 s | 1.548 s |
+| Import peak RSS | 21.2 MiB | 21.3 MiB |
+| Open multi-era map | 20.5 ms | 18.7 ms |
+| Six journaled moves | 1,291 ms | 451 ms |
+| Reopen profile and recover draft | 110.8 ms | 79.1 ms |
+| Undo followed by redo | 538.6 ms | 222.6 ms |
+| Multi-era test peak RSS | 82.1 MiB | 52.7 MiB |
+
+The 2,327,139-byte fixture has three eras with four layers each, 3,900 markers overall and a territory per era with a 768-point outer boundary and 128-point hole. Moves affect only the last era. Returning a validated in-memory snapshot after writing the journal avoids an immediate second parse and validation of all history. The importer still streams tile-height strips. Its timings varied with host I/O. One revised map open took 109 ms. These small samples describe this host and do not establish latency guarantees.
+
+An additional temporary variant of the bare-remote test used the same 8,192 × 6,144 fixture. It committed 1,027 atlas files in 497 ms and pulled them by local fast-forward in 869 ms during a concurrent build. Corrupting a local tile left HEAD and the staged diff unchanged. Corrupt and missing incoming tiles failed before checkout. This was one local run with highly compressible repeated pixels and no GitHub network or credential latency.
+
+The release WASM ran in Chromium 156 at 1,280 × 920 with mocked Tauri IPC. Three paired trials used two eras of 3,000 labeled markers each and 20 alternating horizontal key pans per trial. Median time from dispatch to the next animation callback was 102.6 ms with the old viewport and 98.7 ms with the new one. The run medians overlapped substantially. With **Map labels** off, the revised median was 20.2 ms. Leave labels off for dense overviews. These measurements do not include native tile I/O or guarantee screen presentation time. The harness also checked the inverse SVG transform, cursor anchoring on wheel zoom, pagination, zoom culling, hidden and filtered handles, era copying, sketch reload, quota failure, marker styling, article navigation, measurement and history.
+
+### Automated checks
+
+- All 37 default core tests passed. Both opt-in release workloads passed separately. The two storage-disabled parser tests and both mocked desktop IPC tests passed.
+- Workspace formatting, native all-target Clippy and release WASM Clippy passed with warnings denied. The locked Trunk release build succeeded. The WASM dependency tree excluded SQLite, PNG decoding and native filesystem storage. Cargo still reports future incompatibility in `proc-macro-error2`.
+- Cargo Audit 0.23.0 checked the unchanged lockfile of 476 packages against a downloaded RustSec archive containing 1,659 advisories. Zero vulnerability matches. The same unmaintained packages remain, `paste` 1.0.15 and `proc-macro-error2` 2.0.1. The archive had no Git freshness metadata. Repeat with the current advisory database at release.
+- Tauri CLI 2.13.1 built the Linux amd64 Debian package (5,741,448 bytes). The local run reused the separately built release frontend by disabling the redundant before-build command for this invocation. The package extracted successfully. All six manifest checksums passed, the launcher and icons were present, and the executable resolved its shared libraries on this host. An attempted launch stopped at GTK initialization because the sandbox had no usable display. Native behavior and installation remain unverified.
+- The [hosted jobs](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50163476841) passed formatting and core tests on Ubuntu 22.04 and Windows Server 2022. Installer results were pending at this checkpoint.
+
+Repeat the routine commands in [README.md](README.md), then run the following from the desktop project directory with Python Playwright and Chromium installed. The scale workloads are opt-in. The normal desktop jobs run the Rust regression suite.
+
+```sh
+cargo test --release --locked -p loreforge-core --test atlas -- --ignored --nocapture --test-threads=1
+trunk build --release --locked
+LOREFORGE_ATLAS_SCALE=1 python tests/atlas_browser_smoke.py
+```
+
+### Remaining risks and manual release gates
+
+1. **Desktop behavior.** Install and upgrade the exact packages on clean Windows and Linux systems. Test DPI changes, touchpads, drag capture outside the window, keyboard focus, native file dialogs, close warnings, non-ASCII paths, junctions, CRLF and WebView storage across restarts. Profile frame pacing and memory on an 8 GB laptop with a detailed, low-compressibility raster. Verify distribution signing separately. macOS packaging remains unverified.
+2. **Scale.** The map is a single 4 MiB JSON document. A 16 MiB journal still stores full snapshots. Repeated edits clone and serialize data. The sweep can remain quadratic for strongly overlapping intervals. Floating-point predicates have tolerances and lack exact arithmetic for near-degenerate geometry. Visible handles are capped at 1,500. Large label sets, queued tile requests, synchronous full-document IPC, live Markdown identity scans and all-tile commit checks can be slow. Mounted tile limits do not bound WebView caches or in-flight reads.
+3. **Recovery.** Test forced termination during asset publication, metadata replacement and journal checkpointing, disk exhaustion, damaged journals, antivirus locks and two concurrent native instances. A malformed journal can still block enumeration. Stale sketches require review and redrawing. The app-data lock and Unix advisory directory lock cannot exclude independent Git clients or close the final check-to-replace race. Keep independent backups.
+4. **Git and links.** Verify both SSH and HTTPS with two disposable private clones. Exercise remote advancement, divergence and permission revocation. No automatic geometry merge or asset reclamation is attempted. A link marker and its map can land in different commits. An external deletion, duplicate marker or intervening change can leave an unresolved reference. Validate identity again at use. Never infer repository privacy from its transport URL.
+5. **Timelines and MCP.** Era copies remain independent snapshots sharing one raster. An era name carries no date semantics. Future timeline events should reference the map and era IDs with a revision, and include the era when resolving local feature IDs. Define explicit date ranges and deletion behavior before adding a time slider. Expose bounded reads first. Require a workspace grant, generation check and expected revision for each subsequent mutation. Keep publication and recovery administration separate. No MCP endpoint, timeline migration or new network permission was introduced.
+
+## Previous desktop audit
+
 December 17, 2026 · Reviewed baseline [92c15bd](https://github.com/Lein-zu/Wiki-test.-/commit/92c15bd5b87da8644ef3f82db67ef1d0703eb579) · Tested source [64fe556](https://github.com/Lein-zu/Wiki-test.-/commit/64fe5564f0e32175231b8b629753486dd53fe9d2)
 
 **Release decision** — Suitable for testing on disposable clones. Hold a stable release until the installer and recovery checks below pass. Keep an independent backup of valuable lore.
@@ -55,7 +120,7 @@ Cargo Audit 0.23.0 checked a downloaded RustSec snapshot with 1,659 advisories. 
 
 1. **Install and upgrade** — On clean Windows and Linux machines, install the exact CI artifacts, open a workspace with spaces and non-ASCII characters, save, relaunch and upgrade over an existing test profile. Confirm the picker, close and cancel behavior, offline startup, file permissions, Windows junction rejection, CRLF handling and recovery from a missing folder. Test the final distribution signing process separately.
 2. **Real Git transport** — Use a disposable private GitHub repository and two clones. Verify HTTPS helper and SSH agent paths, revoked access, changed remotes, a branch advancing during a push and the absence of credentials in UI diagnostics. Inspect the commits to be pushed. Git transport cannot establish privacy, and local Git configuration, filters, helpers and executables are trusted.
-3. **Concurrent writers and recovery** — The final check and rename are separate operations. Another editor or malicious process can race path checks, and Git commands do not share a transaction with external clients. Windows coordination across separate application-data directories remains open. Avoid simultaneous writes to one checkout. Test disk-full, antivirus locks, interrupted writes, power loss and recovery from a backup. File sync alone gives no guarantee of directory-entry durability after power loss. There is no persistent draft journal.
+3. **Concurrent writers and recovery** — The final check and rename are separate operations. Another editor or malicious process can race path checks, and Git commands do not share a transaction with external clients. Windows coordination across separate application-data directories remains open. Avoid simultaneous writes to one checkout. Test disk-full, antivirus locks, interrupted writes, power loss and recovery from a backup. File sync alone gives no guarantee of directory-entry durability after power loss. Article drafts remain in memory. Atlas recovery is described in the follow-up above.
 4. **Scale and responsiveness** — The service serializes operations. Git helpers can stall, history still checks up to 100 tree entries with separate subprocesses and pull inspects each changed article blob. Large files, FTS memory use and full preview rendering need workload limits and measurements before accepting untrusted workspaces. Benchmark batch Git reads, cancellation and paginated search on representative hardware.
 5. **Legacy prototype** — The v0.1 HTML remains unchanged by instruction. Browser storage quota failures, unsaved navigation and shallow backup validation remain concerns. Back up before restoring. The desktop app does not import or modify browser storage.
 
