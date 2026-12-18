@@ -724,3 +724,282 @@ fn a_later_external_edit_does_not_resurrect_a_completed_draft() {
         .unwrap();
     assert_eq!(replacement.document.events[0].id, "revised");
 }
+
+#[test]
+#[ignore = "synthetic chronology scale and storage measurements"]
+fn chronology_scale() {
+    for size in [10_000, 50_000, 100_000] {
+        let mut doc = synthetic(size);
+        if size > MAX_EVENTS {
+            let start = Instant::now();
+            assert!(ChronologyEngine::new(&doc).is_err());
+            println!("{size} single-document rejection {:?}", start.elapsed());
+        }
+        let mut other = calendar();
+        other.id = "sun".into();
+        other.rules[0].ticks_per_day = 105;
+        doc.calendars = vec![calendar(), other];
+        for (i, item) in doc.events.iter_mut().enumerate().step_by(10) {
+            item.occurrence = Occurrence::Instant {
+                at: Evidence::Exact {
+                    date: DateRef::Civil {
+                        calendar: doc.calendars[i / 10 % 2].id.clone(),
+                        date: civil("old", (i as i64 - 40_001) * 300_000, 1, 1),
+                    },
+                },
+            };
+        }
+        doc.geography = (0..10_000)
+            .map(|i| {
+                let start = (i % 20 - 10) * 100;
+                let mut state = geography(
+                    &format!("state-{i}"),
+                    feature("a", &format!("region-{}", i / 20)),
+                    Some(start),
+                    Some(start + 100),
+                );
+                state.owner = format!("owner-{}", i % 20);
+                state
+            })
+            .collect();
+        let mut docs = Vec::new();
+        if size > MAX_EVENTS {
+            docs.push(Chronology {
+                events: doc.events.split_off(MAX_EVENTS),
+                calendars: doc.calendars.clone(),
+                ..Default::default()
+            });
+        }
+        docs.push(doc);
+        let start = Instant::now();
+        let engines: Vec<_> = docs
+            .iter()
+            .map(|d| ChronologyEngine::new(d).unwrap())
+            .collect();
+        let validation = start.elapsed();
+        let start = Instant::now();
+        let indexes: Vec<_> = engines.iter().map(|e| e.timeline("world")).collect();
+        let build = start.elapsed();
+        let start = Instant::now();
+        for i in 0..1000 {
+            let index = &indexes[i % indexes.len()];
+            let t = (i as i128 * 413) % 3000 - 1500;
+            assert_eq!(index.query(tick(t), tick(t + 60), 0, 80, |_| true).len(), 80);
+        }
+        let queries = start.elapsed();
+        let history = engines.last().unwrap().atlas_index(&"a".repeat(32));
+        let start = Instant::now();
+        for i in -100..100 {
+            assert_eq!(history.at(&moment(i * 10)).active().count(), 500);
+        }
+        let scrub = start.elapsed();
+        println!("{size} events, {} docs, validation {validation:?}, index {build:?}, 1000 queries {queries:?}, 200 atlas dates {scrub:?}", docs.len());
+        if size == 10_000 {
+            let dir = tempfile::tempdir().unwrap();
+            let (app, _) = Workspaces::open(dir.path()).unwrap();
+            let bytes = serde_json::to_vec(&docs[0]).unwrap();
+            fs::write(dir.path().join("world").join(FILE), bytes).unwrap();
+            let start = Instant::now();
+            let opened = app.chronology_open().unwrap();
+            let load = start.elapsed();
+            let start = Instant::now();
+            let draft = app
+                .chronology_edit(&opened.token, upsert_event("addition"))
+                .unwrap();
+            let edit = start.elapsed();
+            let start = Instant::now();
+            let saved = app
+                .chronology_action(&draft.token, ChronologyAction::Save)
+                .unwrap();
+            assert_eq!(saved.document.events.len(), size + 1);
+            println!(
+                "Open {load:?}, journal edit {edit:?}, save {:?}",
+                start.elapsed()
+            );
+        }
+        if let Ok(status) = fs::read_to_string("/proc/self/status") {
+            let peak = status.lines().find(|s| s.starts_with("VmHWM")).unwrap();
+            println!("{peak}");
+        }
+    }
+}
+
+#[test]
+fn generated_calendars_match_a_day_by_day_oracle() {
+    // Independent reference: walk years and days from the anchor, never use prefixes.
+    for seed in 0..24 {
+        let mut cal = calendar();
+        cal.year_zero = seed % 2 == 0;
+        let rule = &mut cal.rules[0];
+        rule.anchor = tick(i128::from(seed * 97 - 500));
+        rule.anchor_day = 1;
+        rule.clock.clear();
+        rule.ticks_per_day = (seed + 1) as u64;
+        rule.cycle = (0..=seed % 7)
+            .map(|i| ((i * 7 + seed) % 2) as u16)
+            .collect();
+        rule.patterns[0][0].days = (seed % 9 + 1) as u32;
+        let rule = &cal.rules[0];
+        let engine = CalendarEngine::new(&cal).unwrap();
+        let pattern = |year: i64| {
+            let index = rule
+                .overrides
+                .iter()
+                .find(|o| o.year == year)
+                .map(|o| o.pattern)
+                .unwrap_or(rule.cycle[year.rem_euclid(rule.cycle.len() as i64) as usize]);
+            &rule.patterns[index as usize]
+        };
+        let mut cursor = rule.anchor.get();
+        let mut weekday = i64::from(rule.anchor_weekday);
+        let unit = i128::from(rule.ticks_per_day);
+        for year in -30..0 {
+            for segment in pattern(year) {
+                cursor -= i128::from(segment.days) * unit;
+                if segment.advances_week {
+                    weekday -= i64::from(segment.days);
+                }
+            }
+        }
+        for year in -30..=30 {
+            let label = year + i64::from(!cal.year_zero && year >= 0);
+            let mut ordinal = 0;
+            for segment in pattern(year) {
+                for day in 1..=segment.days {
+                    ordinal += 1;
+                    for time in [0, rule.ticks_per_day - 1] {
+                        let input = civil("old", label, ordinal, time);
+                        let expected = moment(cursor + i128::from(time));
+                        assert_eq!(engine.to_moment(&input).unwrap(), expected);
+                        assert_eq!(engine.civil_at(&expected, None).unwrap(), input);
+                        let parts = engine.date_parts(&input).unwrap();
+                        assert_eq!(parts.day_in_segment, day);
+                        let name = segment
+                            .advances_week
+                            .then(|| rule.weekdays[weekday.rem_euclid(4) as usize].clone());
+                        assert_eq!(parts.weekday, name);
+                    }
+                    cursor += unit;
+                    weekday += i64::from(segment.advances_week);
+                }
+            }
+            let invalid = civil("old", label, ordinal + 1, 0);
+            assert!(engine.to_moment(&invalid).is_err());
+        }
+    }
+}
+
+#[test]
+fn extreme_labels_durations_and_cross_calendar_conversions() {
+    let mut cal = calendar();
+    cal.eras[0].anchor_year = YEAR_LIMIT;
+    let engine = CalendarEngine::new(&cal).unwrap();
+    let mut last = civil("old", 1, 1, 0);
+    last.era = Some("before".into());
+    let today = engine.to_moment(&last).unwrap();
+    let born = engine.to_moment(&civil("old", YEAR_LIMIT, 1, 0)).unwrap();
+    assert_eq!(engine.completed_years(&born, &today).unwrap(), 1);
+    assert_eq!(engine.civil_at(&today, Some("before")).unwrap(), last);
+    assert!(today.add_ticks(i128::MAX).is_err());
+    assert!(today.subtract_ticks(i128::MIN).is_err());
+    assert!(moment(-TICK_LIMIT).subtract_ticks(1).is_err());
+    let mut other = calendar();
+    other.year_zero = true;
+    other.rules[0].ticks_per_day = 105;
+    other.rules[0].anchor = tick(93);
+    let target = CalendarEngine::new(&other).unwrap();
+    for year in [-9_000_000_000, -1, 1, 9_000_000_000] {
+        for time in 0..60 {
+            let original = civil("old", year, 2, time);
+            let when = engine.to_moment(&original).unwrap();
+            let converted = target.civil_at(&when, None).unwrap();
+            let back = target.to_moment(&converted).unwrap();
+            assert_eq!(engine.civil_at(&back, None).unwrap(), original);
+        }
+    }
+}
+
+#[test]
+fn instant_duration_and_impossible_containment_preserve_uncertainty() {
+    let parent = event("parent", Occurrence::Instant { at: range(0, 20) });
+    let mut child = event(
+        "child",
+        Occurrence::Span {
+            start: range(2, 4),
+            end: range(8, 12),
+        },
+    );
+    child.parent = Some(parent.id.clone());
+    let unknown = event(
+        "unknown",
+        Occurrence::Instant {
+            at: Evidence::Unknown,
+        },
+    );
+    let doc = Chronology {
+        events: vec![parent, child, unknown],
+        ..Default::default()
+    };
+    let engine = ChronologyEngine::new(&doc).unwrap();
+    let timing = engine.timing(&doc.events[2]).unwrap();
+    assert_eq!(timing.duration_bounds(), Some((0, 0)));
+    assert_eq!(timing.start, None);
+    assert!(engine.diagnostics().iter().any(|issue| {
+        issue.event == "child" && issue.severity == Severity::Contradiction
+    }));
+}
+
+#[test]
+fn indexed_history_matches_scan_across_gaps_and_ownership_transitions() {
+    let target = feature("a", "port");
+    let mut old = geography("first", target.clone(), None, Some(-10));
+    old.events.push("missing".into());
+    let mut alternate = geography("other", target.clone(), None, None);
+    alternate.axis = "alternative".into();
+    let doc = Chronology {
+        geography: vec![
+            geography("last", target.clone(), Some(10), None),
+            alternate,
+            old,
+            geography("middle", target.clone(), Some(0), Some(10)),
+        ],
+        ..Default::default()
+    };
+    let engine = ChronologyEngine::new(&doc).unwrap();
+    assert!(engine.diagnostics().iter().any(|d| d.event == "missing"));
+    let index = engine.atlas_index(target.map_id());
+    for axis in ["world", "alternative", "absent"] {
+        for t in [-TICK_LIMIT, -11, -10, -1, 0, 9, 10, TICK_LIMIT] {
+            let mut when = moment(t);
+            when.axis = axis.into();
+            let scan = engine.atlas_at(target.map_id(), &when);
+            let fast = index.at(&when);
+            assert_eq!(scan.visible(&target), fast.visible(&target));
+            assert!(scan.active().eq(fast.active()));
+            assert!(scan.inactive().eq(fast.inactive()));
+        }
+    }
+}
+
+#[test]
+fn clean_history_expires_on_a_whitespace_only_external_rewrite() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _) = Workspaces::open(dir.path()).unwrap();
+    let first = app.chronology_open().unwrap();
+    let draft = app
+        .chronology_edit(&first.token, upsert_event("first"))
+        .unwrap();
+    let saved = app
+        .chronology_action(&draft.token, ChronologyAction::Save)
+        .unwrap();
+    let path = dir.path().join("world").join(FILE);
+    let compact = serde_json::to_vec(&saved.document).unwrap();
+    fs::write(&path, &compact).unwrap();
+    let current = app.chronology_open().unwrap();
+    assert_ne!(saved.token, current.token);
+    assert!(!current.can_undo && !current.dirty);
+    assert!(app
+        .chronology_action(&saved.token, ChronologyAction::Undo)
+        .is_err());
+    assert_eq!(fs::read(path).unwrap(), compact);
+}

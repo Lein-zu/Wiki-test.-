@@ -53,8 +53,9 @@ impl ChronologyState {
                     .get_untracked()
                     .is_none_or(|(_, previous)| previous != generation);
                 seen.set(Some((revision, generation)));
+                state.open.set(None);
+                state.prefill.set(None);
                 if changed_workspace {
-                    state.open.set(None);
                     state.date.set(None);
                     state.selected.set(String::new());
                     state.axis.set("world".into());
@@ -65,15 +66,16 @@ impl ChronologyState {
                         editor.empty("chronology_open").await;
                     if seen.get_untracked() != Some((revision, generation))
                         || editor.atlas_epoch.get_untracked() != revision
+                        || state.open.with_untracked(Option::is_some)
                     {
                         return;
                     }
                     match result {
                         Ok(open) => state.install(open),
-                        Err(error) if editor.chronology_active.get_untracked() => {
-                            editor.message.set(error)
+                        Err(error) => {
+                            state.date.set(None);
+                            editor.message.set(error);
                         }
-                        Err(_) => {}
                     }
                 });
             }
@@ -115,6 +117,12 @@ impl ChronologyState {
             }
         }
         self.open.set(Some(Arc::new(open)));
+    }
+
+    fn inspect(self, date: Moment) {
+        self.axis.set(date.axis.clone());
+        self.window.update(|window| window.center(date.tick));
+        self.date.set(Some(date));
     }
 
     fn select(self, id: String, focus: bool) {
@@ -264,9 +272,13 @@ pub(crate) fn DateSelector(state: ChronologyState) -> impl IntoView {
     view! {
         <form class="controls chronology-date" on:submit=move |ev| {
             ev.prevent_default();
-            let axis = input_axis.get_untracked();
+            if state.open.with_untracked(Option::is_none) {
+                state.editor.message.set("Load the chronology before inspecting a date.".into());
+                return;
+            }
+            let axis = input_axis.get_untracked().trim().to_owned();
             match ticks.get_untracked().trim().parse::<Tick>() {
-                Ok(tick) if loreforge_core::valid_id(&axis) => state.date.set(Some(Moment { axis, tick })),
+                Ok(tick) if loreforge_core::valid_id(&axis) => state.inspect(Moment { axis, tick }),
                 _ => state.editor.message.set("Enter an axis ID and a signed decimal tick.".into()),
             }
         }>
@@ -285,6 +297,13 @@ pub(crate) fn DateSelector(state: ChronologyState) -> impl IntoView {
 pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl IntoView {
     let show_recovery = RwSignal::new(false);
     let discard = RwSignal::new(false);
+    let diagnostic_page = RwSignal::new(0_usize);
+    Effect::new(move |_| {
+        state.open.track();
+        discard.set(false);
+        show_recovery.set(false);
+        diagnostic_page.set(0);
+    });
     let diagnostics = Memo::new(move |_| {
         state.open.with(|open| {
             open.as_ref()
@@ -354,7 +373,7 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                 <Calculator state/>
                 <details>
                     <summary>{move || format!("Temporal validation ({})", diagnostics.with(Vec::len))}</summary>
-                    <ul>{move || diagnostics.with(|issues| issues.iter().take(100).map(|issue| {
+                    <ul>{move || diagnostics.with(|issues| issues.iter().skip(diagnostic_page.get() * 100).take(100).map(|issue| {
                         let Diagnostic { event, related, severity, message } = issue;
                         let id = event.clone();
                         let severity = match severity {
@@ -370,7 +389,12 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                             </li>
                         }
                     }).collect_view())}</ul>
-                    <p hidden=move || diagnostics.with(Vec::len) <= 100>"The first 100 diagnostics are shown."</p>
+                    <div class="controls" hidden=move || diagnostics.with(Vec::len) <= 100>
+                        <button disabled=move || diagnostic_page.get() == 0
+                            on:click=move |_| diagnostic_page.update(|p| *p = p.saturating_sub(1))>"Previous issues"</button>
+                        <button disabled=move || (diagnostic_page.get() + 1) * 100 >= diagnostics.with(Vec::len)
+                            on:click=move |_| diagnostic_page.update(|p| *p += 1)>"More issues"</button>
+                    </div>
                 </details>
             </Show>
         </section>
@@ -391,17 +415,24 @@ fn SelectedEvent(
                 if !timing.instant || timing.uncertain { return None; }
                 Some(Moment { axis: event.axis.clone(), tick: timing.start?.earliest })
             }));
+            let evidence = match &event.occurrence {
+                loreforge_core::chronology::Occurrence::Instant { at } => editor::describe_date(at),
+                loreforge_core::chronology::Occurrence::Span { start, end } => {
+                    format!("Start {} · End {}", editor::describe_date(start), editor::describe_date(end))
+                }
+            };
             let sources = event.sources.join("\n");
             view! {
                 <article class="chronology-selection">
                     <h2>{event.title}</h2>
                     <p>{format!("{} · {}", event.canon.label(), event.id)}</p>
+                    <p class="chronology-text">{evidence}</p>
                     <p class="chronology-text">{event.description}</p>
                     <p class="chronology-text">{event.notes}</p>
                     <p class="chronology-text">{sources}</p>
                     <div class="controls">
                         {date.map(|date| view! {
-                            <button on:click=move |_| state.date.set(Some(date.clone()))>"Inspect event date"</button>
+                            <button on:click=move |_| state.inspect(date.clone())>"Inspect event date"</button>
                         })}
                         {event.articles.into_iter().map(|id| {
                             let title = format!("Open article {}", &id[..8.min(id.len())]);

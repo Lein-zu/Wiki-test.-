@@ -222,6 +222,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
         mode.track();
         state.window.track();
         state.axis.track();
+        state.open.track();
         page.set(0);
     });
     let value_from = RwSignal::new(String::new());
@@ -403,7 +404,12 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                     if ev.buttons() != 1 { drag.set(None); return; }
                     if let (Some(previous), Some(node)) = (previous, frame.get_untracked()) {
                         let dx = i128::from(previous) - i128::from(ev.client_x());
-                        state.window.update(|w| w.shift(w.width() * dx / i128::from(node.client_width().max(1))));
+                        let width = i128::from(node.client_width().max(1));
+                        state.window.update(|w| {
+                            let dx = dx.clamp(-width, width);
+                            let delta = w.width() / width * dx + w.width() % width * dx / width;
+                            w.shift(delta);
+                        });
                         drag.set(Some(ev.client_x()));
                     }
                 }

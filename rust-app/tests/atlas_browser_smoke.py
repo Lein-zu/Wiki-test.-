@@ -29,6 +29,7 @@ window.__TAURI__ = { core: { invoke: async (cmd, args) => {
     switch(cmd) {
       case "editor_pending": return null;
       case "workspace": return [{generation:1,path:"/synthetic/atlas",is_default:true,is_git:false,git:null,git_note:null},null];
+      case "chronology_open": return {document:{version:1},token:"empty",dirty:false,conflict:false,can_undo:false,can_redo:false};
       case "list_articles": return ["capital"];
       case "backlinks": return [];
       case "open_article": return {id:"capital",body:article};

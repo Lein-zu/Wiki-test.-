@@ -29,7 +29,13 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Chronology, String> {
 
 fn serialize(doc: &Chronology) -> Result<Vec<u8>, String> {
     let mut bytes = serde_json::to_vec_pretty(doc).map_err(error)?;
-    bytes.push(b'\n');
+    if bytes.len() >= MAX_BYTES {
+        // A compact v1 file can fit even when indentation alone exceeds the cap.
+        bytes = serde_json::to_vec(doc).map_err(error)?;
+    }
+    if bytes.len() < MAX_BYTES {
+        bytes.push(b'\n');
+    }
     if bytes.len() > MAX_BYTES {
         return Err("Chronology exceeds 16 MiB.".into());
     }
@@ -171,13 +177,16 @@ impl ChronologyStore<'_> {
         let mut journal = self.load_journal()?;
         let raw_token = journal.as_ref().map(|j| j.token.clone());
         if let Some(j) = &mut journal {
-            if disk.document.as_ref().is_ok_and(|doc| *doc == j.current) {
+            if j.clean && !disk.matches_revision(&j.base) {
+                // A clean history belongs to the exact bytes that were checkpointed.
+                journal = None;
+            } else if disk.document.as_ref().is_ok_and(|doc| *doc == j.current) {
                 // A process can stop after replacing the portable file but before marking
                 // the journal clean. Equality lets us recover that completed save.
                 j.base.clone_from(&disk.revision);
                 j.clean = true;
-            } else if j.clean && !disk.matches_revision(&j.base) {
-                journal = None;
+            } else if j.clean {
+                return Err("Clean chronology history differs from its saved document.".into());
             }
         }
         Ok(Snapshot {
@@ -261,11 +270,16 @@ impl ChronologyStore<'_> {
                     "Repair the saved chronology before discarding its recovery draft.".into(),
                 );
             }
-            if let Some(folder) = subdir(self.data, "chronology-drafts", false)? {
-                folder.verify()?;
-                if self.load_journal()?.is_some() {
-                    fs::remove_file(folder.path.join(self.journal_name())).map_err(error)?;
+            if let Some(draft) = &snapshot.journal {
+                let folder = subdir(self.data, "chronology-drafts", false)?
+                    .ok_or("The chronology draft disappeared.")?;
+                if !self.disk()?.matches_revision(&snapshot.disk.revision)
+                    || self.load_journal()?.is_none_or(|j| j.token != draft.token)
+                {
+                    return Err("Chronology changed before discard. Reopen it and retry.".into());
                 }
+                folder.verify()?;
+                fs::remove_file(folder.path.join(self.journal_name())).map_err(error)?;
             }
             return Snapshot {
                 journal: None,
@@ -334,6 +348,9 @@ impl ChronologyStore<'_> {
             ChronologyAction::Discard => unreachable!(),
         }
         ChronologyEngine::new(&journal.current)?;
+        if snapshot.disk.document.as_ref() != Ok(&journal.current) {
+            serialize(&journal.current)?;
+        }
         self.checkpoint(snapshot.disk, journal, prior)
     }
 
@@ -449,7 +466,17 @@ impl ChronologyStore<'_> {
                 upsert(&mut doc.geography, *state, |row| &row.id);
             }
             ChronologyEdit::Remove { collection, id } => match collection {
-                Collection::Event => doc.events.retain(|row| row.id != id),
+                Collection::Event => {
+                    if doc.events.iter().any(|e| {
+                        e.id != id
+                            && (e.parent.as_ref() == Some(&id)
+                                || e.relations.iter().any(|r| r.event == id))
+                    }) || doc.geography.iter().any(|s| s.events.contains(&id))
+                    {
+                        return Err("Remove links to this event before deleting it.".into());
+                    }
+                    doc.events.retain(|row| row.id != id);
+                }
                 Collection::Calendar => doc.calendars.retain(|row| row.id != id),
                 Collection::Category => doc.categories.retain(|row| row.id != id),
                 Collection::Geography => doc.geography.retain(|row| row.id != id),

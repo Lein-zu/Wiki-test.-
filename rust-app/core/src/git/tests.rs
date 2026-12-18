@@ -458,6 +458,19 @@ fn chronology_sync_checks_schema_and_refuses_divergent_histories() {
     git(&author, &["commit", "-m", "Valid chronology"]);
     git(&author, &["push", "origin", "main"]);
     assert!(app.sync(Direction::Pull, &target).is_ok());
+    let valid = git(&local, &["rev-parse", "HEAD"]);
+    git(&author, &["rm", FILE]);
+    git(&author, &["commit", "-m", "Remove chronology"]);
+    git(&author, &["push", "origin", "main"]);
+    assert!(app
+        .sync(Direction::Pull, &target)
+        .unwrap_err()
+        .contains("delete the chronology"));
+    assert_eq!(git(&local, &["rev-parse", "HEAD"]), valid);
+    assert!(local.join(FILE).is_file());
+    git(&author, &["revert", "--no-edit", "HEAD"]);
+    git(&author, &["push", "origin", "main"]);
+    app.sync(Direction::Pull, &target).unwrap();
     git(&local, &["config", "user.name", "Loreforge Test"]);
     git(&local, &["config", "user.email", "test@example.invalid"]);
     git(&local, &["config", "commit.gpgsign", "false"]);

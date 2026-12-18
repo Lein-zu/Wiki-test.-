@@ -32,10 +32,14 @@ const doc = {
         event("harbor-founding","Harbor founded",30,{articles:[stable],atlas:[{kind:"feature",map:mapId,era:"present",feature:"harbor"}]}),
         event("old-dock","Old dock reported",28,{occurrence:{kind:"instant", at:{kind:"approximate", earliest:ref(25),latest:ref(29),label:"After the flood"}}}),
         event("unplaced","An undated charter",0,{occurrence:{kind:"instant",at:{kind:"unknown"}}}),
-        ...Array.from({length: 5000}, (_,i) => event("sim-"+i,"Simultaneous "+i,31,{track:"Simultaneous"}))
+        ...Array.from({length: 10000}, (_,i) => event("sim-"+i,"Simultaneous "+i,31,{track:"Simultaneous"}))
     ],
     geography:[{id:"harbor-date",target:{kind:"feature",map:mapId,era:"present",feature:"harbor"},
-        axis:"world",from:ref(30),until:null,name:"Harbor charter",owner:"Port authority",events:["harbor-founding"]}]
+        axis:"world",from:ref(30),until:ref(40),name:"Harbor charter",owner:"Port authority",events:["harbor-founding"]},
+        {id:"harbor-next",target:{kind:"feature",map:mapId,era:"present",feature:"harbor"},
+        axis:"world",from:ref(40),until:null,name:"Treaty",owner:"Guild",events:[]},
+        {id:"ports",target:{kind:"layer",map:mapId,era:"present",layer:"places"},
+        axis:"world",from:null,until:ref(50),name:"Harbor layer",events:[]}]
 };
 const map = {
     version:1,id:mapId,asset:mapId,title:"Synthetic chronology coast",
@@ -97,6 +101,20 @@ with sync_playwright() as playwright:
     timeline = page.get_by_role("region", name="Chronology", exact=True)
     expect(timeline.locator(".timeline-event")).to_have_count(80)
     expect(timeline.locator(".timeline-event.uncertain")).to_have_count(1)
+    samples = timeline.locator(".timeline-chart").evaluate("""async el => {
+        const samples = [];
+        for(let i=0; i<20; i++) {
+            const start = performance.now();
+            el.dispatchEvent(new KeyboardEvent('keydown', {key:i%2 ? 'ArrowLeft' : 'ArrowRight',bubbles:true}));
+            await new Promise(requestAnimationFrame);
+            samples.push(performance.now() - start);
+        }
+        return samples.sort((a,b)=>a-b);
+    }""")
+    print("10003 events, 20 pans, median / p95 ms", (samples[9]+samples[10])/2, samples[18])
+    timeline.get_by_role("button", name="Old dock reported", exact=True).click()
+    expect(timeline.get_by_text(re.compile("Approximate .*After the flood"))).to_be_visible()
+    expect(timeline.get_by_role("button", name="Inspect event date")).to_have_count(0)
     timeline.get_by_text("Tracks", exact=True).click()
     timeline.get_by_role("checkbox", name="Simultaneous", exact=True).uncheck()
     expect(timeline.locator(".timeline-event")).to_have_count(2)
@@ -122,6 +140,15 @@ with sync_playwright() as playwright:
     atlas = page.get_by_role("region", name="Atlas", exact=True)
     expect(atlas.locator("svg [data-feature]")).to_have_count(1)
     expect(atlas.get_by_text("Port authority")).to_be_visible()
+    atlas.get_by_label("Historical tick").fill("40")
+    atlas.get_by_role("button", name="Inspect date", exact=True).click()
+    expect(atlas.get_by_text("Guild", exact=True)).to_be_visible()
+    expect(atlas.get_by_text("Port authority")).to_have_count(0)
+    atlas.get_by_label("Historical tick").fill("50")
+    atlas.get_by_role("button", name="Inspect date", exact=True).click()
+    expect(atlas.locator("svg [data-feature]")).to_have_count(0)
+    expect(atlas.get_by_text("Guild", exact=True)).to_have_count(0)
+    expect(atlas.get_by_role("heading", name="Harbor", exact=True)).to_have_count(0)
     atlas.get_by_label("Historical tick").fill("29")
     atlas.get_by_role("button", name="Inspect date", exact=True).click()
     expect(atlas.locator("svg [data-feature]")).to_have_count(0)
@@ -142,6 +169,8 @@ with sync_playwright() as playwright:
     calendar.get_by_role("button", name="Calculate", exact=True).click()
     expect(calendar.locator("output")).to_contain_text("60 elapsed ticks")
     expect(calendar.locator("output")).to_contain_text("0 completed years")
+    calendar.get_by_label("Date", exact=True).fill("world@-100")
+    expect(calendar.get_by_role("button", name="Inspect result date")).to_be_disabled()
 
     timeline.get_by_role("button", name="New event", exact=True).click()
     timeline.get_by_label("Title", exact=True).fill("Far reopening")

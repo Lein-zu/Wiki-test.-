@@ -64,6 +64,15 @@ fn source(evidence: &Evidence) -> String {
     }
 }
 
+pub(super) fn describe_date(evidence: &Evidence) -> String {
+    match evidence {
+        Evidence::Unknown => "Unknown".into(),
+        Evidence::Exact { .. } => source(evidence),
+        Evidence::Range { .. } => format!("Range {}", source(evidence)),
+        Evidence::Approximate { .. } => format!("Approximate {}", source(evidence)),
+    }
+}
+
 fn evidence(value: &str) -> Result<Evidence, String> {
     let value = value.trim();
     if value.is_empty() {
@@ -262,6 +271,13 @@ pub(super) fn RecordEditor(
     let slug = RwSignal::new(String::new());
     let filter = RwSignal::new(String::new());
     let removing = RwSignal::new(false);
+    let record_page = RwSignal::new(0_usize);
+    let has_more = RwSignal::new(false);
+    Effect::new(move |_| {
+        filter.track();
+        state.open.track();
+        record_page.set(0);
+    });
     let epoch = RwSignal::new(None);
     let close = move || {
         kind.set(None);
@@ -432,17 +448,30 @@ pub(super) fn RecordEditor(
                     let filter = filter.with(|s| s.trim().to_lowercase());
                     state.open.with(|open| open.as_ref().map(|open| {
                         let doc = &open.document;
-                        let records = doc.calendars.iter().map(|c| (Record::Calendar, &c.id, format!("Calendar · {}", c.name), pretty(c)))
-                            .chain(doc.categories.iter().map(|c| (Record::Category, &c.id, format!("Category · {}", c.name), pretty(c))))
-                            .chain(doc.geography.iter().map(|h| (Record::Geography, &h.id, format!("Atlas · {} · {}", h.target.era_id(), h.name), pretty(h))));
-                        records.filter(|(_, id, title, _)| id.contains(&filter) || title.to_lowercase().contains(&filter))
-                            .take(100).map(|(record, id, title, json)| {
+                        let records = doc.calendars.iter().enumerate().map(|(i,c)| (Record::Calendar, &c.id, format!("Calendar · {}", c.name), i))
+                            .chain(doc.categories.iter().enumerate().map(|(i,c)| (Record::Category, &c.id, format!("Category · {}", c.name), i)))
+                            .chain(doc.geography.iter().enumerate().map(|(i,h)| (Record::Geography, &h.id, format!("Atlas · {} · {} · {}", h.target.era_id(), h.name, h.owner), i)));
+                        let mut matches = records.filter(|(_, id, title, _)| id.contains(&filter) || title.to_lowercase().contains(&filter))
+                            .skip(record_page.get() * 100);
+                        let rows = matches.by_ref().take(100).map(|(record, id, title, index)| {
+                                let json = match record {
+                                    Record::Calendar => pretty(&doc.calendars[index]),
+                                    Record::Category => pretty(&doc.categories[index]),
+                                    Record::Geography => pretty(&doc.geography[index]),
+                                    Record::Event => unreachable!(),
+                                };
                                 let id = id.clone();
                                 view! { <li><button disabled=move || conflicted() || state.editor.locked()
                                     on:click=move |_| begin(record, json.clone(), id.clone())>{title}</button></li> }
-                            }).collect_view()
+                            }).collect_view();
+                        has_more.set(matches.next().is_some());
+                        rows
                     }))
                 }}</ul>
+                <button disabled=move || record_page.get() == 0
+                    on:click=move |_| record_page.update(|p| *p = p.saturating_sub(1))>"Previous records"</button>
+                <button disabled=move || !has_more.get()
+                    on:click=move |_| record_page.update(|p| *p += 1)>"More records"</button>
             </details>
             <Show when=move || kind.with(Option::is_some)>
                 <fieldset disabled=move || state.editor.busy.get() || conflicted()>
@@ -534,6 +563,16 @@ pub(super) fn Calculator(state: ChronologyState) -> impl IntoView {
     let offset = RwSignal::new(String::new());
     let output = RwSignal::new(String::new());
     let moment = RwSignal::new(None::<Moment>);
+    Effect::new(move |_| {
+        state.open.track();
+        first.track();
+        second.track();
+        calendar.track();
+        era.track();
+        offset.track();
+        output.set(String::new());
+        moment.set(None);
+    });
     let calculate = move || -> Result<(String, Moment), String> {
         let open = state
             .open
@@ -555,6 +594,9 @@ pub(super) fn Calculator(state: ChronologyState) -> impl IntoView {
         let calendar = calendar.get_untracked();
         let era = era.get_untracked();
         let label = (!era.trim().is_empty()).then_some(era.trim());
+        if label.is_some() && calendar.trim().is_empty() {
+            return Err("Choose a target calendar for this era.".into());
+        }
         if !calendar.trim().is_empty() {
             let engine = engine.calendar(calendar.trim())?;
             let date = engine.civil_at(&when, label)?;
@@ -610,7 +652,7 @@ pub(super) fn Calculator(state: ChronologyState) -> impl IntoView {
                 <div class="controls">
                     <button>"Calculate"</button>
                     <button type="button" disabled=move || moment.with(Option::is_none)
-                        on:click=move |_| if let Some(when) = moment.get_untracked() { state.date.set(Some(when)); }>"Inspect result date"</button>
+                        on:click=move |_| if let Some(when) = moment.get_untracked() { state.inspect(when); }>"Inspect result date"</button>
                 </div>
                 <output aria-live="polite">{move || output.get()}</output>
             </form>

@@ -670,14 +670,17 @@ impl<'a> CalendarEngine<'a> {
         if at.elapsed_since(birth)? < 0 {
             return Err("The age date precedes the birth date.".into());
         }
-        let born = self.civil_at(birth, None)?;
-        let now = self.civil_at(at, None)?;
-        if born.rule != now.rule {
+        if birth.axis != self.calendar.axis {
+            return Err("These calendars have no defined temporal relationship.".into());
+        }
+        let rule = self.rule_at(birth.tick);
+        if rule.rule.id != self.rule_at(at.tick).rule.id {
             return Err("Choose an anniversary convention across this reform. Elapsed ticks remain available.".into());
         }
-        let by = self.internal_year(&born)?;
-        let ny = self.internal_year(&now)?;
-        let day = born.day.min(self.rule_at(at.tick).year_length(ny));
-        Ok(ny - by - i64::from((now.day, now.time) < (day, born.time)))
+        // An era may name an internal year outside the default label range.
+        let (by, born_day, born_time) = rule.at(birth.tick)?;
+        let (ny, now_day, now_time) = rule.at(at.tick)?;
+        let day = born_day.min(rule.year_length(ny));
+        Ok(ny - by - i64::from((now_day, now_time) < (day, born_time)))
     }
 }

@@ -276,10 +276,10 @@ impl Timing {
     }
 
     pub fn duration_bounds(self) -> Option<(i128, i128)> {
-        let (start, end) = (self.start?, self.end?);
         if self.instant {
             return Some((0, 0));
         }
+        let (start, end) = (self.start?, self.end?);
         (start.earliest <= end.latest).then(|| {
             (
                 (end.earliest.get() - start.latest.get()).max(0),
@@ -579,7 +579,9 @@ impl<'a> ChronologyEngine<'a> {
             if let Some(parent) = &event.parent {
                 match self.events.get(parent.as_str()) {
                     Some((p, pt)) if p.axis == event.axis => {
-                        if strictly_before(timing.start, pt.start)
+                        // An uncertain instant still occupies exactly one tick.
+                        if (pt.instant && strictly_before(timing.start, timing.end))
+                            || strictly_before(timing.start, pt.start)
                             || strictly_before(pt.end, timing.end)
                         {
                             report(
@@ -643,15 +645,28 @@ impl<'a> ChronologyEngine<'a> {
                 );
             }
         }
-        for parent in [true, false] {
-            if self.has_cycle(parent, false) {
+        for (state, _, _) in &self.geography {
+            for id in &state.events {
+                if !self.events.contains_key(id.as_str()) {
+                    result.push(Diagnostic {
+                        event: id.clone(),
+                        related: Some(state.id.clone()),
+                        severity: Severity::Incomplete,
+                        message: "Atlas validity references a missing event.",
+                    });
+                }
+            }
+        }
+        let causal_cycle = self.has_cycle(false, false);
+        for (parent, cycle) in [(true, self.has_cycle(true, false)), (false, causal_cycle)] {
+            if cycle {
                 result.push(Diagnostic {
                     event: String::new(), related: None, severity: Severity::Contradiction,
                     message: if parent { "Parent relationships contain a cycle." } else { "Causal or dependency relationships contain a cycle without a documented exception." },
                 });
             }
         }
-        if !self.has_cycle(false, false) && self.has_cycle(false, true) {
+        if !causal_cycle && self.has_cycle(false, true) {
             result.push(Diagnostic {
                 event: String::new(),
                 related: None,
@@ -718,12 +733,17 @@ impl<'a> ChronologyEngine<'a> {
     /// Copy only this map's dated records so repeated scrubbing does not
     /// revalidate the chronology or resolve civil dates for unrelated maps.
     pub fn atlas_index(&self, map: &str) -> HistoricalIndex {
-        HistoricalIndex(
-            self.map_history(map)
-                .iter()
-                .map(|&(state, from, until)| (state.clone(), from, until))
-                .collect(),
-        )
+        let mut index = HistoricalIndex::default();
+        for &(state, from, until) in self.map_history(map) {
+            index
+                .axes
+                .entry(state.axis.clone())
+                .or_default()
+                .entry(state.target.clone())
+                .or_default()
+                .push((state.clone(), from, until));
+        }
+        index
     }
 
     pub fn timeline(&self, axis: &str) -> TimelineIndex {
@@ -765,17 +785,29 @@ impl<'a> ChronologyEngine<'a> {
     }
 }
 
+type TargetHistory = BTreeMap<AtlasTarget, Vec<(HistoricalState, i128, i128)>>;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct HistoricalIndex(Vec<(HistoricalState, i128, i128)>);
+pub struct HistoricalIndex {
+    axes: BTreeMap<String, TargetHistory>,
+}
 
 impl HistoricalIndex {
     pub fn at(&self, moment: &Moment) -> AtlasHistory<'_> {
-        history_at(
-            self.0
-                .iter()
-                .map(|(state, from, until)| (state, *from, *until)),
-            moment,
-        )
+        let mut history = AtlasHistory::default();
+        let tick = moment.tick.get();
+        if let Some(targets) = self.axes.get(&moment.axis) {
+            for (target, records) in targets {
+                // Validation sorted each series and ruled out overlapping intervals.
+                let end = records.partition_point(|(_, from, _)| *from <= tick);
+                let active = records[..end]
+                    .last()
+                    .filter(|(_, _, until)| tick < *until)
+                    .map(|(state, _, _)| state);
+                history.targets.insert(target, active);
+            }
+        }
+        history
     }
 }
 

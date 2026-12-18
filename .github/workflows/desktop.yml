@@ -15,6 +15,31 @@ defaults:
     working-directory: rust-app
 
 jobs:
+  chronology:
+    name: Chronology workloads
+    runs-on: ubuntu-22.04
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Measure debug and release workloads
+        run: |
+          cargo test --locked -p loreforge-core --test chronology chronology_scale -- --ignored --nocapture
+          cargo test --locked --release -p loreforge-core --test chronology chronology_scale -- --ignored --nocapture
+
+  dependencies:
+    name: RustSec dependency audit
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo install cargo-audit --locked --version 0.23.0
+      - run: cargo audit
+
   desktop:
     name: Desktop (${{ matrix.runner }})
     strategy:
@@ -75,3 +100,11 @@ jobs:
           name: loreforge-${{ matrix.runner }}
           path: rust-app/${{ matrix.artifact }}
           if-no-files-found: error
+
+      - name: Exercise release WebAssembly in Chromium
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+          python3 tests/chronology_browser_smoke.py
+          python3 tests/atlas_browser_smoke.py

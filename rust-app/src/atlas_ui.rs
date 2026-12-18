@@ -191,6 +191,10 @@ impl AtlasState {
         if self.editor.locked() {
             return;
         }
+        if self.chronology.open.with_untracked(|o| o.as_ref().is_none_or(|c| c.conflict)) {
+            self.editor.message.set("Load or resolve the chronology in Timeline first.".into());
+            return;
+        }
         let Some(target) = self.historical_target(kind) else {
             return;
         };
@@ -216,21 +220,38 @@ impl AtlasState {
     pub(crate) fn open_history_target(self, target: AtlasTarget) {
         let map = target.map_id().to_owned();
         let era = target.era_id().to_owned();
-        let feature = match target {
-            AtlasTarget::Feature { feature, .. } => feature,
-            _ => String::new(),
-        };
-        self.open_id(
-            map.clone(),
-            Some(FeatureLink {
+        if self.editor.locked() {
+            return;
+        }
+        self.editor.run(async move {
+            let opened: OpenMap = self.editor.call("atlas_open", Id { id: &map }).await?;
+            if !target.exists_in(&opened.map) {
+                return Err("The linked atlas era, layer or feature is missing.".into());
+            }
+            let mut focus = FeatureLink {
                 map,
                 map_title: String::new(),
                 era,
                 era_name: String::new(),
-                feature,
+                feature: String::new(),
                 name: String::new(),
-            }),
-        );
+            };
+            if let AtlasTarget::Feature { feature, .. } = &target {
+                focus.feature.clone_from(feature);
+            }
+            self.use_map(opened, Some(&focus));
+            self.filter.set(String::new());
+            self.filter_kind.set(String::new());
+            self.filter_layer.set(match target {
+                AtlasTarget::Layer { layer, .. } => layer,
+                _ => String::new(),
+            });
+            self.page.set(0);
+            self.editor.chronology_active.set(false);
+            self.editor.atlas_active.set(true);
+            self.list().await?;
+            Ok(String::new())
+        });
     }
 
     pub(crate) fn enter(self) {
@@ -591,14 +612,24 @@ fn HistoricalInspector(state: AtlasState) -> impl IntoView {
                 let selected = state.selected.get();
                 let open = state.open.get();
                 let Some(map) = open else { return ().into_any(); };
+                if !state.era_visible(&map.map.id, &era) { return ().into_any(); }
                 let target = AtlasTarget::Feature { map: map.map.id.clone(), era: era.clone(), feature: selected.clone() };
-                let feature = state.epoch_era(&map, &era).features.get(&selected);
-                let linked = state.chronology.target_events(&target);
+                let current = state.epoch_era(&map, &era);
+                let feature = current.features.get(&selected).filter(|f| {
+                    let layer = AtlasTarget::Layer { map: map.map.id.clone(), era: era.clone(), layer: f.layer.clone() };
+                    current.layers.iter().any(|l| l.id == f.layer && l.visible)
+                        && viewport::matches_feature(state, f)
+                        && state.history.with(|h| !h.inactive.contains(&target) && !h.inactive.contains(&layer))
+                });
+                let linked = feature.map(|_| state.chronology.target_events(&target)).unwrap_or_default();
                 let article = feature.and_then(|f| f.article.clone());
                 let title = feature.map(|f| f.name.clone());
                 let records = state.history.with(|h| h.active.iter().filter(|r| match &r.target {
-                    AtlasTarget::Feature { era: e, feature, .. } => e == &era && feature == &selected,
-                    _ => r.target.era_id() == era,
+                    AtlasTarget::Feature { .. } => feature.is_some() && r.target == target,
+                    AtlasTarget::Layer { era: e, layer, .. } => e == &era
+                        && current.layers.iter().any(|l| &l.id == layer && l.visible)
+                        && feature.is_none_or(|f| f.layer == *layer),
+                    AtlasTarget::Era { era: e, .. } => e == &era,
                 }).take(40).cloned().collect::<Vec<_>>());
                 view! {
                     <h3>{title}</h3>
@@ -625,7 +656,7 @@ fn HistoricalInspector(state: AtlasState) -> impl IntoView {
                                     view! { <button disabled=move || state.editor.locked()
                                         on:click=move |_| state.chronology.enter(Some(id.clone()))>{title}</button> }
                                 }).collect_view()}
-                                <button disabled=move || state.editor.locked() on:click=move |_| {
+                                <button disabled=move || state.editor.locked() || state.chronology.open.with(|o| o.as_ref().is_none_or(|c| c.conflict)) on:click=move |_| {
                                     state.chronology.enter(None);
                                     state.chronology.prefill.set(Some(record.clone()));
                                 }>"Edit validity record"</button>
