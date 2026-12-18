@@ -1,5 +1,6 @@
 mod api;
 mod atlas_ui;
+mod chronology_ui;
 mod ui;
 
 fn main() {

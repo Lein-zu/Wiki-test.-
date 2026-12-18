@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     atlas::{self, storage::Atlas, DraftAction, Edit, FeatureLink, MapSummary, OpenMap},
+    chronology::{storage::ChronologyStore, ChronologyAction, ChronologyEdit, OpenChronology},
     git::{Direction, Git},
     store::{absent_or_metadata, error, write_atomic, Store},
     Article, GitTarget, Outcome, Revision, WorkspaceInfo,
@@ -242,6 +243,43 @@ impl Workspaces {
         Ok(id)
     }
 
+    fn chronology(&self) -> ChronologyStore<'_> {
+        ChronologyStore {
+            store: &self.store,
+            data: &self.data_dir,
+        }
+    }
+
+    pub fn chronology_open(&self) -> Result<OpenChronology, String> {
+        self.chronology().open()
+    }
+
+    pub fn chronology_edit(
+        &self,
+        expected: &str,
+        edit: ChronologyEdit,
+    ) -> Result<OpenChronology, String> {
+        self.chronology().edit(expected, edit)
+    }
+
+    pub fn chronology_action(
+        &self,
+        expected: &str,
+        action: ChronologyAction,
+    ) -> Result<OpenChronology, String> {
+        self.chronology().action(expected, action)
+    }
+
+    pub fn commit_chronology(&self, message: &str) -> Result<Outcome, String> {
+        let _writer = self.store.begin_write()?;
+        self.chronology().validate_clean()?;
+        let git = Git::open(self.store.root())?;
+        Ok(Outcome {
+            message: git.commit_chronology(message)?,
+            index_warning: None,
+        })
+    }
+
     pub fn commit_atlas(&mut self, message: &str) -> Result<Outcome, String> {
         let _writer = self.store.begin_write()?;
         self.atlas().validate_tree(true)?;
@@ -267,6 +305,7 @@ impl Workspaces {
         let git = Git::open(self.store.root())?;
         self.store.validate_articles()?;
         self.atlas().validate_tree(false)?;
+        self.chronology().validate_clean()?;
         let message = git.sync(direction, target)?;
         Ok(self.refresh_after_git(message))
     }

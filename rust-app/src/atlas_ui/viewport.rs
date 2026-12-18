@@ -287,11 +287,34 @@ fn draw_features(state: AtlasState) -> Vec<Drawn> {
         return Vec::new();
     };
     let era = state.epoch_era(&map, &state.era.get());
+    if !state.era_visible(&map.map.id, &era.id) {
+        return Vec::new();
+    }
+    let history = state.history.get();
+    let (hidden_layers, hidden_features) =
+        history
+            .inactive
+            .iter()
+            .fold((BTreeSet::new(), BTreeSet::new()), |mut sets, target| {
+                use loreforge_core::chronology::AtlasTarget;
+                match target {
+                    AtlasTarget::Layer { era: e, layer, .. } if e == &era.id => {
+                        sets.0.insert(layer.as_str());
+                    }
+                    AtlasTarget::Feature {
+                        era: e, feature, ..
+                    } if e == &era.id => {
+                        sets.1.insert(feature.as_str());
+                    }
+                    _ => {}
+                }
+                sets
+            });
     let layers = era
         .layers
         .iter()
         .enumerate()
-        .filter(|(_, l)| l.visible)
+        .filter(|(_, l)| l.visible && !hidden_layers.contains(l.id.as_str()))
         .map(|(idx, layer)| (layer.id.as_str(), idx))
         .collect::<std::collections::BTreeMap<_, _>>();
     let mut features = era
@@ -299,7 +322,8 @@ fn draw_features(state: AtlasState) -> Vec<Drawn> {
         .iter()
         .filter_map(|(id, f)| {
             let layer = *layers.get(f.layer.as_str())?;
-            matches_feature(state, f).then_some((layer, id, f))
+            (!hidden_features.contains(id.as_str()) && matches_feature(state, f))
+                .then_some((layer, id, f))
         })
         .collect::<Vec<_>>();
     features.sort_by_key(|(layer, id, _)| (*layer, *id));
@@ -441,6 +465,10 @@ fn pick(state: AtlasState, point: Point, feature: Option<String>) {
         return;
     }
     state.cursor.set(Some(point));
+    if state.chronology.date.with_untracked(Option::is_some) {
+        state.selected.set(feature.unwrap_or_default());
+        return;
+    }
     let era = state.epoch_era(&map, &state.era.get_untracked());
     let radius = 11.0 / state.camera.get_untracked().zoom;
     let nearest = || {
@@ -624,6 +652,9 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
     });
     let zoom = Memo::new(move |_| state.camera.get().zoom);
     let handles = Memo::new(move |_| {
+        if state.historical() {
+            return Vec::new();
+        }
         if state.topology.get() == Topology::Select
             && !state.sketch.with(|s| s.as_ref().is_some_and(|s| s.snap))
         {
@@ -638,7 +669,13 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             .map(|id| (id.clone(), era.vertices[id]))
             .collect::<Vec<_>>()
     });
-    let preview = Memo::new(move |_| sketch_path(state));
+    let preview = Memo::new(move |_| {
+        if state.historical() {
+            (String::new(), Vec::new())
+        } else {
+            sketch_path(state)
+        }
+    });
     let feature_handle = move || {
         let Some(map) = state.open.get() else {
             return Vec::new();

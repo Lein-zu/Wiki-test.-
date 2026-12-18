@@ -1,5 +1,16 @@
 # Loreforge desktop engineering audit
 
+## Chronology and calendar verification
+
+The chronology uses checked, signed integer axis ticks and explicit links between calendars. Repeating year layouts are compiled into prefix tables and sparse year exceptions adjust those prefixes. Events retain their authored civil dates or axis coordinates. Unknown bounds stay unknown. The atlas consumes half-open validity records against the same date selector, with existing feature and layer identifiers carrying history independently of raster tiles.
+
+The local release benchmark built a chronology of 50,000 synthetic instants and spans, including 10,000 instants at the same tick and spans with missing bounds. On Debian 13 x86-64 with Rust 1.100.1, the median of three runs was 73.2 ms for validation and index construction and 1.33 ms for 1,000 bounded range queries returning 80 rows each. The test executable reached 69,440 KiB peak RSS with the synthetic source data, validation engine and index resident. The benchmark excludes file I/O, Tauri IPC and browser rendering. The 12,000-event regression compares interval query pages directly with a brute-force scan.
+
+Native core tests cover signed epochs, omitted year zero, sparse leap overrides, irregular weeks, calendar reforms, billion-year histories, unknown and approximate dates, staged-work isolation, Git divergence, and recovery after interrupted replacement. Core and WASM linting and the release frontend build were exercised locally. Maintained desktop jobs run the Linux and Windows checks and installer builds. Local native desktop verification requires the target WebView development packages.
+
+The workspace file and the local edit journal have independent size limits. Revision checks preserve a recovered draft when an outside editor wins the race. Full-document snapshots still increase save and recovery cost for very large chronologies, and the final check and file replacement remain separate operations. Detailed calendar rules and relationship metadata currently use record JSON. See the [chronology specification](CHRONOLOGY.md) for storage, date math and extension boundaries.
+
+
 ## Interactive atlas follow-up
 
 December 17, 2026 · [Reviewed source](https://github.com/Lein-zu/Wiki-test.-/commit/22993370ed5f8ee9d9d78b7150b68ee7dbe5001c) · [Tested implementation](https://github.com/Lein-zu/Wiki-test.-/commit/efcc82fb08a53d82b5ec26cda3d00aeb89711a2c) · [Desktop workflow](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50163476841)

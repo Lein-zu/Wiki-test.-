@@ -36,6 +36,7 @@ impl Git {
             (Direction::Push, true, _) => Err("The remote branch is ahead. Pull before pushing.".into()),
             (Direction::Push, false, true) => {
                 self.validate_atlas(remote, &local)?;
+                self.validate_chronology(&local)?;
                 self.verify_snapshot(expected, &local)?;
                 let refspec = format!("{local}:{remote_ref}");
                 self.network(
@@ -90,6 +91,7 @@ impl Git {
 
     pub(super) fn validate_incoming(&self, local: &str, remote: &str) -> Result<(), String> {
         self.validate_atlas(local, remote)?;
+        self.validate_chronology(remote)?;
         // Inspect the prospective tree before a checkout can materialize links or bad articles.
         let root = self.run(["ls-tree", "-z", remote])?;
         let mut found = false;
@@ -138,6 +140,38 @@ impl Git {
             let path = std::str::from_utf8(path).map_err(|_| "Non-UTF-8 article path.")?;
             self.text(["cat-file", "blob", &format!("{remote}:{path}")])
                 .map_err(|_| "Cannot read incoming article as UTF-8. Review it in Git.")?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn validate_chronology(&self, target: &str) -> Result<(), String> {
+        use crate::chronology::storage::{parse, FILE, MAX_BYTES};
+        let listing = self.run(["ls-tree", "-l", "-z", target])?;
+        for entry in listing.split(|b| *b == 0) {
+            let Some(tab) = entry.iter().position(|&b| b == b'\t') else {
+                continue;
+            };
+            let (header, name) = (&entry[..tab], &entry[tab + 1..]);
+            if !name.eq_ignore_ascii_case(FILE.as_bytes()) {
+                continue;
+            }
+            let meta = std::str::from_utf8(header).map_err(|_| "Invalid Git chronology entry.")?;
+            let fields = meta.split_ascii_whitespace().collect::<Vec<_>>();
+            match fields.as_slice() {
+                ["100644", "blob", oid, size]
+                    if name == FILE.as_bytes()
+                        && valid_oid(oid)
+                        && size.parse::<usize>().is_ok_and(|n| n <= MAX_BYTES) =>
+                {
+                    parse(&self.run(["cat-file", "blob", oid])?)
+                        .map_err(|e| format!("Git chronology validation failed: {e}"))?;
+                }
+                _ => {
+                    return Err(
+                        "Git chronology must be a lowercase regular file within 16 MiB.".into(),
+                    )
+                }
+            }
         }
         Ok(())
     }
@@ -291,6 +325,7 @@ impl Git {
         self.ensure_visible_index()?;
         self.ensure_no_ignored_articles()?;
         self.ensure_no_ignored_atlas()?;
+        self.ensure_no_ignored_chronology()?;
         let status = self.run([
             "status",
             "--porcelain=v1",

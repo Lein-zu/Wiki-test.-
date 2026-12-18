@@ -26,7 +26,7 @@ pub(crate) fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     const HEX: &[u8] = b"0123456789abcdef";
     Sha256::digest(bytes)
         .iter()
@@ -137,13 +137,13 @@ impl Snapshot {
     }
 }
 
-struct CheckedDir {
-    path: PathBuf,
+pub(crate) struct CheckedDir {
+    pub(crate) path: PathBuf,
     identity: Handle,
 }
 
 impl CheckedDir {
-    fn verify(&self) -> Result<(), String> {
+    pub(crate) fn verify(&self) -> Result<(), String> {
         if directory_handle(&self.path)? != self.identity {
             return Err("An atlas directory changed while it was in use.".into());
         }
@@ -151,7 +151,11 @@ impl CheckedDir {
     }
 }
 
-fn subdir(parent: &Path, name: &str, create: bool) -> Result<Option<CheckedDir>, String> {
+pub(crate) fn subdir(
+    parent: &Path,
+    name: &str,
+    create: bool,
+) -> Result<Option<CheckedDir>, String> {
     let path = parent.join(name);
     if absent_or_metadata(&path)?.is_none() {
         if !create {
@@ -192,7 +196,7 @@ fn open_regular(path: &Path, max: u64) -> Result<Option<File>, String> {
     Ok(Some(file))
 }
 
-fn read(path: &Path, max: usize) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read(path: &Path, max: usize) -> Result<Option<Vec<u8>>, String> {
     let Some(file) = open_regular(path, max as u64)? else {
         return Ok(None);
     };
@@ -233,7 +237,7 @@ impl Atlas<'_> {
         subdir(&root.path, &key, create)
     }
 
-    fn disk(&self, id: &str) -> Result<Option<(String, MapDoc)>, String> {
+    pub(crate) fn disk(&self, id: &str) -> Result<Option<(String, MapDoc)>, String> {
         id_ok(id)?;
         let Some(dir) = self.folder(MAPS, false)? else {
             return Ok(None);

@@ -419,3 +419,72 @@ fn atlas_sync_validates_tiles_and_keeps_scoped_commits_safe() {
         .unwrap_err()
         .contains("ignores atlas"));
 }
+
+#[test]
+fn chronology_sync_checks_schema_and_refuses_divergent_histories() {
+    use crate::chronology::storage::FILE;
+
+    let sandbox = tempfile::tempdir().unwrap();
+    let root = sandbox.path();
+    git(
+        root,
+        &["init", "--bare", "--initial-branch=main", "remote.git"],
+    );
+    git(root, &["init", "--initial-branch=main", "writer"]);
+    let author = root.join("writer");
+    edit(&author, "zero");
+    commit(&author, "Base");
+    git(&author, &["remote", "add", "origin", "../remote.git"]);
+    git(&author, &["push", "origin", "main"]);
+    git(root, &["clone", "remote.git", "reader"]);
+    let local = root.join("reader").canonicalize().unwrap();
+    let mut app = Git::open(&local).unwrap();
+    app.local_remote = true;
+    let target = app.target().unwrap();
+    let before = git(&local, &["rev-parse", "HEAD"]);
+    fs::write(author.join(FILE), r#"{"version":999}"#).unwrap();
+    git(&author, &["add", FILE]);
+    git(&author, &["commit", "-m", "Unsupported chronology"]);
+    git(&author, &["push", "origin", "main"]);
+    assert!(app
+        .sync(Direction::Pull, &target)
+        .unwrap_err()
+        .contains("chronology validation"));
+    assert_eq!(git(&local, &["rev-parse", "HEAD"]), before);
+    assert!(!local.join(FILE).exists());
+
+    fs::write(author.join(FILE), r#"{"version":1}"#).unwrap();
+    git(&author, &["add", FILE]);
+    git(&author, &["commit", "-m", "Valid chronology"]);
+    git(&author, &["push", "origin", "main"]);
+    assert!(app.sync(Direction::Pull, &target).is_ok());
+    git(&local, &["config", "user.name", "Loreforge Test"]);
+    git(&local, &["config", "user.email", "test@example.invalid"]);
+    git(&local, &["config", "commit.gpgsign", "false"]);
+    fs::write(local.join(FILE), "{\"version\":1,\"events\":[]}").unwrap();
+    fs::write(local.join("unrelated.txt"), "separate work").unwrap();
+    git(&local, &["add", "unrelated.txt"]);
+    assert!(app
+        .commit_chronology("Local history")
+        .unwrap_err()
+        .contains("staged"));
+    git(&local, &["restore", "--staged", "unrelated.txt"]);
+    fs::remove_file(local.join("unrelated.txt")).unwrap();
+    app.commit_chronology("Local history").unwrap();
+    fs::write(author.join(FILE), "{\"version\":1,\"calendars\":[]}").unwrap();
+    git(&author, &["add", FILE]);
+    git(&author, &["commit", "-m", "Remote history"]);
+    git(&author, &["push", "origin", "main"]);
+    assert!(app
+        .sync(Direction::Push, &target)
+        .unwrap_err()
+        .contains("diverged"));
+    assert!(app
+        .sync(Direction::Pull, &target)
+        .unwrap_err()
+        .contains("diverged"));
+    assert_eq!(
+        fs::read_to_string(local.join(FILE)).unwrap(),
+        "{\"version\":1,\"events\":[]}"
+    );
+}

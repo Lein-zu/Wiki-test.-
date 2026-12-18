@@ -49,7 +49,7 @@ jobs:
       - name: Check format
         run: cargo fmt --all -- --check
 
-      - name: Run wiki, atlas and Git integration tests
+      - name: Run wiki, atlas, chronology and Git integration tests
         run: |
           cargo test --locked -p loreforge-core
           cargo test --locked -p loreforge-core --no-default-features --lib

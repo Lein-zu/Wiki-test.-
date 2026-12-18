@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use loreforge_core::{
     atlas::{DraftAction, Edit, FeatureLink, MapSummary, OpenMap},
+    chronology::{ChronologyAction, ChronologyEdit, OpenChronology},
     git::Direction,
     workspace::Workspaces,
     Article, GitTarget, Outcome, Revision, WorkspaceInfo,
@@ -339,6 +340,52 @@ pub async fn commit_atlas(
     .await
 }
 
+#[tauri::command]
+pub async fn chronology_open(
+    generation: u32,
+    state: State<'_, Shared>,
+) -> Result<OpenChronology, String> {
+    work(state, Some(generation), |d| d.workspaces.chronology_open()).await
+}
+
+#[tauri::command]
+pub async fn chronology_edit(
+    generation: u32,
+    state: State<'_, Shared>,
+    expected: String,
+    edit: ChronologyEdit,
+) -> Result<OpenChronology, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.chronology_edit(&expected, edit)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn chronology_action(
+    generation: u32,
+    state: State<'_, Shared>,
+    expected: String,
+    action: ChronologyAction,
+) -> Result<OpenChronology, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.chronology_action(&expected, action)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn commit_chronology(
+    generation: u32,
+    state: State<'_, Shared>,
+    message: String,
+) -> Result<Outcome, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.commit_chronology(&message)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{json, Value};
@@ -552,5 +599,52 @@ mod tests {
             })
         )
         .is_ok());
+    }
+    #[test]
+    fn chronology_ipc_serializes_large_dates_and_rejects_stale_generations() {
+        let dir = tempfile::tempdir().unwrap();
+        let (workspaces, warning) = Workspaces::open(dir.path()).unwrap();
+        let app = mock_builder()
+            .manage(Arc::new(Mutex::new(Desktop {
+                workspaces,
+                warning,
+            })))
+            .invoke_handler(tauri::generate_handler![
+                chronology_open,
+                chronology_edit,
+                chronology_action,
+                default_workspace
+            ])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let empty = invoke(&window, "chronology_open", json!({"generation":1})).unwrap();
+        let payload = json!({
+            "generation":1, "expected":empty["token"],
+            "edit":{"kind":"event", "event":{
+                "id":"first","title":"First light","axis":"world",
+                "occurrence":{"kind":"instant","at":{"kind":"exact","date":{
+                    "kind":"moment","moment":{"axis":"world","tick":"123456789012345678901"}
+                }}}
+            }}
+        });
+        let edited = invoke(&window, "chronology_edit", payload.clone()).unwrap();
+        assert!(invoke(&window, "chronology_edit", payload).is_err());
+        assert_eq!(edited["dirty"], true);
+        assert_eq!(
+            edited["document"]["events"][0]["occurrence"]["at"]["date"]["moment"]["tick"],
+            "123456789012345678901"
+        );
+        assert!(invoke(&window, "default_workspace", json!({"generation":1})).is_ok());
+        let mut save = json!({"generation":1, "expected":edited["token"], "action":"save"});
+        assert!(invoke(&window, "chronology_action", save.clone()).is_err());
+        save["generation"] = json!(2);
+        assert_eq!(
+            invoke(&window, "chronology_action", save).unwrap()["dirty"],
+            false
+        );
+        assert!(dir.path().join("world/chronology.loreforge.json").is_file());
     }
 }

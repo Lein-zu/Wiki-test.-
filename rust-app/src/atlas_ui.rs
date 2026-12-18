@@ -1,10 +1,14 @@
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use leptos::prelude::*;
 use loreforge_core::atlas::{DraftAction, Edit, Era, FeatureLink, MapSummary, OpenMap, Point};
+use loreforge_core::chronology::{AtlasTarget, ChronologyEngine, DateRef, HistoricalState};
 use serde::Serialize;
 
-use crate::ui::Editor;
+use crate::{
+    chronology_ui::{ChronologyState, DateSelector},
+    ui::Editor,
+};
 
 mod inspector;
 mod sketch;
@@ -17,6 +21,8 @@ use viewport::{Camera, Viewport};
 #[derive(Clone, Copy)]
 pub(crate) struct AtlasState {
     editor: Editor,
+    chronology: ChronologyState,
+    history: Memo<HistoricalView>,
     maps: RwSignal<Vec<MapSummary>>,
     open: RwSignal<Option<Arc<OpenMap>>>,
     era: RwSignal<String>,
@@ -30,6 +36,12 @@ pub(crate) struct AtlasState {
     topology: RwSignal<Topology>,
     cursor: RwSignal<Option<Point>>,
     measurement: RwSignal<Measurement>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct HistoricalView {
+    inactive: BTreeSet<AtlasTarget>,
+    active: Vec<HistoricalState>,
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -66,11 +78,37 @@ struct Expected<'a> {
 }
 
 impl AtlasState {
-    pub(crate) fn new(editor: Editor) -> Self {
+    pub(crate) fn new(editor: Editor, chronology: ChronologyState) -> Self {
+        let open: RwSignal<Option<Arc<OpenMap>>> = RwSignal::new(None);
+        let map_id = Memo::new(move |_| open.with(|m| m.as_ref().map(|m| m.map.id.clone())));
+        let atlas_index = Memo::new(move |_| {
+            let map = map_id.get()?;
+            chronology.open.with(|open| {
+                let engine = ChronologyEngine::new(&open.as_ref()?.document).ok()?;
+                Some(engine.atlas_index(&map))
+            })
+        });
+        let history = Memo::new(move |_| {
+            let Some(date) = chronology.date.get() else {
+                return HistoricalView::default();
+            };
+            atlas_index.with(|index| {
+                let Some(index) = index else {
+                    return HistoricalView::default();
+                };
+                let view = index.at(&date);
+                HistoricalView {
+                    inactive: view.inactive().cloned().collect(),
+                    active: view.active().cloned().collect(),
+                }
+            })
+        });
         let state = Self {
             editor,
+            chronology,
+            history,
             maps: RwSignal::new(Vec::new()),
-            open: RwSignal::new(None),
+            open,
             era: RwSignal::new(String::new()),
             selected: RwSignal::new(String::new()),
             camera: RwSignal::new(Camera::default()),
@@ -99,13 +137,107 @@ impl AtlasState {
                 }
             }
         });
+        Effect::new(move |_| {
+            if !state.historical() || state.sketch.with(Option::is_some) {
+                return;
+            }
+            let era_id = state.era.get();
+            if let Some(map) = state.open.get() {
+                if !state.era_visible(&map.map.id, &era_id) {
+                    if let Some(era) = map
+                        .map
+                        .eras
+                        .iter()
+                        .find(|e| state.era_visible(&map.map.id, &e.id))
+                    {
+                        state.switch_era(era.id.clone());
+                    }
+                }
+            }
+        });
         state
+    }
+
+    fn historical(self) -> bool {
+        self.chronology.date.with(Option::is_some)
+    }
+
+    fn era_visible(self, map: &str, era: &str) -> bool {
+        self.history.with(|h| {
+            !h.inactive.contains(&AtlasTarget::Era {
+                map: map.into(),
+                era: era.into(),
+            })
+        })
+    }
+
+    fn historical_target(self, kind: &str) -> Option<AtlasTarget> {
+        let map = self.map()?.map.id.clone();
+        let era = self.era.get_untracked();
+        match kind {
+            "feature" => {
+                let feature = self.selected.get_untracked();
+                (!feature.is_empty()).then_some(AtlasTarget::Feature { map, era, feature })
+            }
+            "layer" => {
+                let layer = self.filter_layer.get_untracked();
+                (!layer.is_empty()).then_some(AtlasTarget::Layer { map, era, layer })
+            }
+            _ => Some(AtlasTarget::Era { map, era }),
+        }
+    }
+
+    fn add_validity(self, kind: &str) {
+        if self.editor.locked() {
+            return;
+        }
+        let Some(target) = self.historical_target(kind) else {
+            return;
+        };
+        let date = self.chronology.date.get_untracked();
+        let axis = date
+            .as_ref()
+            .map(|m| m.axis.clone())
+            .unwrap_or_else(|| self.chronology.axis.get_untracked());
+        self.chronology.enter(None);
+        self.chronology.prefill.set(Some(HistoricalState {
+            id: String::new(),
+            target,
+            axis,
+            from: date.map(|moment| DateRef::Moment { moment }),
+            until: None,
+            name: String::new(),
+            owner: String::new(),
+            condition: String::new(),
+            events: Vec::new(),
+        }));
+    }
+
+    pub(crate) fn open_history_target(self, target: AtlasTarget) {
+        let map = target.map_id().to_owned();
+        let era = target.era_id().to_owned();
+        let feature = match target {
+            AtlasTarget::Feature { feature, .. } => feature,
+            _ => String::new(),
+        };
+        self.open_id(
+            map.clone(),
+            Some(FeatureLink {
+                map,
+                map_title: String::new(),
+                era,
+                era_name: String::new(),
+                feature,
+                name: String::new(),
+            }),
+        );
     }
 
     pub(crate) fn enter(self) {
         if self.editor.locked() {
             return;
         }
+        self.editor.chronology_active.set(false);
         self.editor.atlas_active.set(true);
         self.refresh();
     }
@@ -197,6 +329,7 @@ impl AtlasState {
         self.editor.run(async move {
             let map = self.editor.call("atlas_open", Id { id: &id }).await?;
             self.use_map(map, focus.as_ref());
+            self.editor.chronology_active.set(false);
             self.editor.atlas_active.set(true);
             self.list().await?;
             Ok(String::new())
@@ -223,6 +356,9 @@ impl AtlasState {
     }
 
     fn edit(self, edit: Edit) {
+        if self.chronology.date.with_untracked(Option::is_some) {
+            return;
+        }
         let Some(map) = self.map() else {
             return;
         };
@@ -262,6 +398,9 @@ impl AtlasState {
     }
 
     fn action(self, action: DraftAction) {
+        if self.chronology.date.with_untracked(Option::is_some) {
+            return;
+        }
         let Some(map) = self.map() else {
             return;
         };
@@ -365,6 +504,9 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                     <button disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
                 </form>
             </div>
+            <Show when=move || !state.sketch.with(Option::is_some) || state.historical()>
+                <DateSelector state=state.chronology/>
+            </Show>
             <Show when=move || state.open.with(Option::is_some) fallback=|| view! {
                 <p>"Select a map or import a static PNG to start drawing."</p>
             }>
@@ -373,32 +515,32 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                         <select aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
                             on:change=move |ev| state.switch_era(event_target_value(&ev))>
                             {move || state.open.with(|map| map.as_ref().map(|map| map.map.eras.iter().map(|era| {
-                                view! { <option value=era.id.clone() prop:selected=era.id == state.era.get()>{era.name.clone()}</option> }
+                                view! { <option value=era.id.clone() disabled=!state.era_visible(&map.map.id, &era.id) prop:selected=era.id == state.era.get()>{era.name.clone()}</option> }
                             }).collect_view()))}
                         </select>
                     </label>
-                    <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                    <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
                         || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_undo))
                         on:click=move |_| state.action(DraftAction::Undo)>"Undo"</button>
-                    <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                    <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
                         || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_redo))
                         on:click=move |_| state.action(DraftAction::Redo)>"Redo"</button>
-                    <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                    <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
                         || !state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty && !m.conflict))
                         on:click=move |_| state.action(DraftAction::Save)>"Save atlas"</button>
-                    <Show when=move || state.open.with(|m| m.as_ref().is_some_and(|m| m.conflict))>
+                    <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.conflict))>
                         <strong role="status">"The saved map changed on disk. Recovery is available."</strong>
                         <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                             on:click=move |_| state.action(DraftAction::SaveCopy)>"Save recovery copy"</button>
                     </Show>
-                    <Show when=move || state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty))>
+                    <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty))>
                         <span>"Recovery saved locally"</span>
                         <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                             on:click=move |_| discard.update(|v| *v = !*v)>"Discard draft…"</button>
                         <button hidden=move || !discard.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                             on:click=move |_| { discard.set(false); state.action(DraftAction::Discard); }>"Confirm discard"</button>
                     </Show>
-                    <Show when=move || state.open.with(|m| m.as_ref().is_some_and(|m| !m.dirty))>
+                    <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| !m.dirty))>
                         <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                             on:click=move |_| delete.update(|v| *v = !*v)>"Remove map…"</button>
                         <button hidden=move || !delete.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
@@ -414,16 +556,85 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                             }>"Confirm map removal"</button>
                     </Show>
                 </div>
+                <div class="controls">
+                    <button disabled=move || editor.locked() on:click=move |_| state.add_validity("era")>"Set era validity"</button>
+                    <button disabled=move || editor.locked() || state.filter_layer.with(String::is_empty)
+                        on:click=move |_| state.add_validity("layer")>"Set filtered layer validity"</button>
+                    <button disabled=move || editor.locked() || state.selected.with(String::is_empty)
+                        on:click=move |_| state.add_validity("feature")>"Set selected feature validity"</button>
+                </div>
                 <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
                 <div class="atlas-layout">
                     <section class="atlas-map" aria-label="Map controls and viewport">
                         <Viewport state/>
-                        <MapSettings state/>
+                        <Show when=move || !state.historical()><MapSettings state/></Show>
                     </section>
-                    <FeatureInspector state/>
+                    <Show when=move || !state.historical()><FeatureInspector state/></Show>
+                    <Show when=move || state.historical()><HistoricalInspector state/></Show>
                 </div>
             </Show>
         </section>
+    }
+}
+
+#[component]
+fn HistoricalInspector(state: AtlasState) -> impl IntoView {
+    view! {
+        <aside aria-label="Historical geography">
+            <h2>"Historical geography"</h2>
+            <p>"Clear the date to edit map geometry."</p>
+            <p hidden=move || state.open.with(|open| open.as_ref().is_none_or(|m| state.era_visible(&m.map.id, &state.era.get())))>
+                "All mapped eras are outside their recorded validity."
+            </p>
+            {move || {
+                let era = state.era.get();
+                let selected = state.selected.get();
+                let open = state.open.get();
+                let Some(map) = open else { return ().into_any(); };
+                let target = AtlasTarget::Feature { map: map.map.id.clone(), era: era.clone(), feature: selected.clone() };
+                let feature = state.epoch_era(&map, &era).features.get(&selected);
+                let linked = state.chronology.target_events(&target);
+                let article = feature.and_then(|f| f.article.clone());
+                let title = feature.map(|f| f.name.clone());
+                let records = state.history.with(|h| h.active.iter().filter(|r| match &r.target {
+                    AtlasTarget::Feature { era: e, feature, .. } => e == &era && feature == &selected,
+                    _ => r.target.era_id() == era,
+                }).take(40).cloned().collect::<Vec<_>>());
+                view! {
+                    <h3>{title}</h3>
+                    {article.map(|id| view! {
+                        <button disabled=move || state.editor.locked()
+                            on:click=move |_| state.chronology.open_article(id.clone())>"Open wiki article"</button>
+                    })}
+                    {linked.into_iter().map(|(id, title)| view! {
+                        <button disabled=move || state.editor.locked()
+                            on:click=move |_| state.chronology.enter(Some(id.clone()))>{title}</button>
+                    }).collect_view()}
+                    {records.into_iter().map(|record| {
+                        let event_ids = record.events.clone();
+                        let name = record.name.clone();
+                        let ownership = record.owner.clone();
+                        let condition = record.condition.clone();
+                        view! {
+                            <section class="historical-state">
+                                <strong>{name}</strong>
+                                <p>{ownership}</p><p>{condition}</p>
+                                {event_ids.into_iter().take(30).map(|id| {
+                                    let title = state.chronology.open.with(|o| o.as_ref().and_then(|o| o.document.events.iter()
+                                        .find(|e| e.id == id).map(|e| e.title.clone()))).unwrap_or_else(|| format!("Missing event · {id}"));
+                                    view! { <button disabled=move || state.editor.locked()
+                                        on:click=move |_| state.chronology.enter(Some(id.clone()))>{title}</button> }
+                                }).collect_view()}
+                                <button disabled=move || state.editor.locked() on:click=move |_| {
+                                    state.chronology.enter(None);
+                                    state.chronology.prefill.set(Some(record.clone()));
+                                }>"Edit validity record"</button>
+                            </section>
+                        }
+                    }).collect_view()}
+                }.into_any()
+            }}
+        </aside>
     }
 }
 

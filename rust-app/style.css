@@ -133,3 +133,136 @@ small { color: #bbc5cd; }
 @media (max-width: 870px) {
     .atlas-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.chronology {
+  padding: 0.75rem clamp(0.75rem, 2vw, 1.5rem) 2rem;
+}
+.chronology > details, .chronology-records, .chronology-selection {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line, #394451);
+  border-radius: 0.45rem;
+}
+.chronology-bar, .chronology-date {
+  margin-block: 0.6rem;
+}
+.chronology label input, .chronology-date label input {
+  margin-inline: 0.25rem;
+}
+.chronology-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0.6rem;
+  margin-block: 0.65rem;
+}
+.chronology-fields input, .chronology textarea {
+  width: 100%;
+  min-width: 0;
+}
+.chronology textarea {
+  min-height: 6rem;
+}
+.chronology .chronology-json {
+  min-height: 18rem;
+  font-family: ui-monospace, monospace;
+}
+.chronology-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.timeline-groups label {
+  display: block;
+}
+.timeline-chart {
+  margin-block: 0.75rem;
+  border: 1px solid var(--line, #394451);
+  border-radius: 0.4rem;
+  min-height: 8rem;
+  max-height: 58vh;
+  overflow: auto;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+.timeline-ruler {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.timeline-track h3 {
+  font-size: 0.88rem;
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.55rem;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.timeline-lane {
+  position: relative;
+  min-height: 2rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  overflow: hidden;
+}
+.timeline-event {
+  position: absolute;
+  top: 0.15rem;
+  min-width: 0.7rem;
+  height: 1.4rem;
+  padding: 0;
+  background: color-mix(in srgb, var(--event-color) 22%, Canvas);
+  border: 1px solid var(--event-color);
+  color: CanvasText;
+  white-space: nowrap;
+  text-align: left;
+}
+.timeline-event span {
+  display: inline-block;
+  padding-inline: 0.4rem;
+  background: Canvas;
+  border-radius: 0.3rem;
+}
+.timeline-event.uncertain {
+  border-style: dashed;
+  background: repeating-linear-gradient(135deg, transparent 0 4px,
+    color-mix(in srgb, var(--event-color) 35%, transparent) 4px 8px);
+}
+.timeline-event.instant {
+  border-radius: 50%;
+  top: 0.7rem;
+  height: 0.7rem;
+  transform: translateX(-50%);
+}
+.timeline-event.instant span {
+  margin-left: 0.62rem;
+  transform: translateY(-0.5rem);
+}
+.timeline-event.selected {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.timeline-guaranteed {
+  position: absolute;
+  top: 0.6rem;
+  height: 0.7rem;
+  background: var(--event-color);
+  pointer-events: none;
+}
+.timeline-cursor {
+  position: absolute;
+  height: 100%;
+  border-left: 1px solid currentColor;
+  pointer-events: none;
+}
+.chronology-table {
+  overflow-x: auto;
+}
+.chronology-table table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: start;
+}
+.chronology-table td, .chronology-table th {
+  padding: 0.45rem;
+  border-bottom: 1px solid var(--line, #394451);
+}

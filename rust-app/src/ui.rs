@@ -10,6 +10,7 @@ use web_sys::Element;
 use crate::{
     api,
     atlas_ui::{ArticleMapLinks, AtlasPanel, AtlasState},
+    chronology_ui::{ArticleEvents, ChronologyPanel, ChronologyState},
 };
 
 #[derive(Clone, Default)]
@@ -39,6 +40,8 @@ pub(crate) struct Editor {
     pub(crate) message: RwSignal<String>,
     pub(crate) busy: RwSignal<bool>,
     pub(crate) atlas_active: RwSignal<bool>,
+    pub(crate) chronology_active: RwSignal<bool>,
+    pub(crate) chronology_at_risk: RwSignal<bool>,
     pub(crate) sketch_at_risk: RwSignal<bool>,
     pub(crate) atlas_epoch: RwSignal<u32>,
     private_confirmed: RwSignal<bool>,
@@ -56,6 +59,8 @@ impl Editor {
             message: RwSignal::new(String::new()),
             busy: RwSignal::new(false),
             atlas_active: RwSignal::new(false),
+            chronology_active: RwSignal::new(false),
+            chronology_at_risk: RwSignal::new(false),
             sketch_at_risk: RwSignal::new(false),
             atlas_epoch: RwSignal::new(0),
             private_confirmed: RwSignal::new(false),
@@ -63,7 +68,10 @@ impl Editor {
     }
 
     pub(crate) fn locked(self) -> bool {
-        self.busy.get() || self.sketch_at_risk.get() || self.draft.with(Draft::dirty)
+        self.busy.get()
+            || self.sketch_at_risk.get()
+            || self.chronology_at_risk.get()
+            || self.draft.with(Draft::dirty)
     }
 
     pub(crate) fn run(self, work: impl Future<Output = Result<String, String>> + 'static) {
@@ -143,6 +151,7 @@ impl Editor {
         self.history.set(None);
         self.backlinks.set(Vec::new());
         self.atlas_active.set(false);
+        self.chronology_active.set(false);
         self.load_backlinks().await
     }
 
@@ -261,7 +270,8 @@ struct CommitMessage {
 #[component]
 pub fn App() -> impl IntoView {
     let editor = Editor::new();
-    let atlas = AtlasState::new(editor);
+    let chronology = ChronologyState::new(editor);
+    let atlas = AtlasState::new(editor, chronology);
     let pending = Memo::new(move |_| editor.locked());
     Effect::new(move |_| {
         let pending = pending.get();
@@ -295,18 +305,21 @@ pub fn App() -> impl IntoView {
             <h1>"Loreforge"</h1>
             <WorkspaceControls editor/>
             <nav class="controls app-tabs" aria-label="Sections">
-                <button aria-pressed=move || (!editor.atlas_active.get()).to_string()
-                    disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
-                    on:click=move |_| editor.atlas_active.set(false)>"Wiki"</button>
+                <button aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
+                    disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
+                    on:click=move |_| { editor.atlas_active.set(false); editor.chronology_active.set(false); }>"Wiki"</button>
                 <button aria-pressed=move || editor.atlas_active.get().to_string()
                     disabled=move || editor.locked()
                     on:click=move |_| atlas.enter()>"Atlas"</button>
+                <button aria-pressed=move || editor.chronology_active.get().to_string()
+                    disabled=move || editor.locked()
+                    on:click=move |_| chronology.enter(None)>"Timeline"</button>
             </nav>
         </header>
         <p class="status" role="status" aria-live="polite">
             {move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}
         </p>
-        <main hidden=move || editor.atlas_active.get()>
+        <main hidden=move || editor.atlas_active.get() || editor.chronology_active.get()>
             <aside>
                 <form on:submit=move |event| {
                     event.prevent_default();
@@ -335,9 +348,10 @@ pub fn App() -> impl IntoView {
                     }/>
                 </nav>
             </aside>
-            <ArticleEditor editor atlas/>
+            <ArticleEditor editor atlas chronology/>
         </main>
         <AtlasPanel state=atlas/>
+        <ChronologyPanel state=chronology atlas/>
     }
 }
 
@@ -375,7 +389,7 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                 <form class="controls" on:submit=move |event| {
                     event.prevent_default();
                     editor.run(async move {
-                        let command = if editor.atlas_active.get_untracked() { "commit_atlas" } else { "commit_articles" };
+                        let command = if editor.atlas_active.get_untracked() { "commit_atlas" } else if editor.chronology_active.get_untracked() { "commit_chronology" } else { "commit_articles" };
                         let outcome: Outcome = editor.call(command, CommitMessage {
                             message: commit_message.get_untracked(),
                         }).await?;
@@ -390,7 +404,7 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                         disabled=move || editor.locked()
                         on:input=move |event| commit_message.set(event_target_value(&event))/>
                     <button disabled=move || editor.locked() || commit_message.with(|msg| msg.trim().is_empty())>
-                        {move || if editor.atlas_active.get() { "Commit atlas changes" } else { "Commit article changes" }}
+                        {move || if editor.atlas_active.get() { "Commit atlas changes" } else if editor.chronology_active.get() { "Commit chronology changes" } else { "Commit article changes" }}
                     </button>
                 </form>
             </Show>
@@ -416,7 +430,7 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
 }
 
 #[component]
-fn ArticleEditor(editor: Editor, atlas: AtlasState) -> impl IntoView {
+fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState) -> impl IntoView {
     let preview = Memo::new(move |_| {
         editor
             .draft
@@ -485,6 +499,9 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState) -> impl IntoView {
                 </div>
             </Show>
             <ArticleMapLinks atlas stable=Signal::derive(move || editor.draft.with(|draft| {
+                draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
+            }))/>
+            <ArticleEvents state=chronology stable=Signal::derive(move || editor.draft.with(|draft| {
                 draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
             }))/>
             <History editor/>

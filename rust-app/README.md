@@ -17,16 +17,20 @@ Articles are UTF-8 files named `articles/<slug>.md`. Slugs use lowercase ASCII l
 
 Open **Atlas** to import PNG maps, draw and style features, compare eras, measure distances and areas, and link places to wiki articles. Save geography independently of Markdown. See the [atlas guide](ATLAS.md) for the editor, recovery, file formats and sync behavior.
 
+## Chronology and calendars
+
+Open **Timeline** to define fictional calendars, organize events, convert dates, and inspect the atlas at a shared historical date. Chronology edits and recovery work independently of Markdown. See the [chronology guide](CHRONOLOGY.md) for date notation, the calendar schema and historical validity.
+
 ## Sync with a private GitHub lore repository
 
 1. Create a separate **private** GitHub repository for the lore and initialize it with a commit. Clone it using Git over HTTPS or SSH. Set up the system Git credential helper or SSH agent, verify access in Git and select the clone's root in Loreforge. Install Git on the desktop application's PATH for these features.
-2. Save changes locally. Use **Commit article changes** in Wiki for `articles/*.md` and **Commit atlas changes** in Atlas for `atlas/`. Set your Git author name and email if Git asks. Commit other structured lore with Git directly. Finish any existing staged changes in Git first. After a failed commit, inspect `git status` for new paths marked with intent to add and any staged deletions. If the entire articles directory disappeared, review that change in Git.
+2. Save changes locally. Use **Commit article changes** in Wiki for `articles/*.md` and **Commit atlas changes** in Atlas for `atlas/`, and **Commit chronology changes** in Timeline for `chronology.loreforge.json`. Set your Git author name and email if Git asks. Commit other structured lore with Git directly. Finish any existing staged changes in Git first. After a failed commit, inspect `git status` for new paths marked with intent to add and any staged deletions. If the entire articles directory disappeared, review that change in Git.
 3. Use **Pull** to accept changes from GitHub on the local branch. ChatGPT can edit a lore file through GitHub when it has separately been granted access to that lore repository. Pull brings those edits into the desktop workspace.
 4. Before **Push**, confirm that the repository shown in Loreforge is private. Push publishes existing local commits, including commits made outside Loreforge. Review the branch and its commits before publishing.
 
 Loreforge checks that `origin` has one effective GitHub destination for both directions and rejects the Loreforge application repository. Git transport does not expose repository visibility. Confirm privacy before each push. A sync attempt, a successful article commit or a workspace refresh clears the checkbox. Access tokens belong in the system credential helper and SSH keys belong in the system SSH setup.
 
-Sync operates on matching branch names at both ends and requires an existing remote branch, a clean checkout and no Git operation in progress. Loreforge refuses ignored articles and atlas files, hidden index entries, unsaved atlas drafts and unresolved operations. It fetches a specific advertised commit without overwriting `FETCH_HEAD`. Pull checks incoming article names, file types and changed UTF-8 bodies before fast-forwarding. Atlas checks validate map metadata and raster assets before pull and push. Push uses Git's normal fast-forward protection and an explicit branch ref. A diverged branch requires reconciliation in Git. Loreforge leaves the worktree and both branch tips untouched if it detects divergence. Only open trusted checkouts. Local Git configuration, filters, credential helpers, the SSH setup and the installed executables are trusted. Loreforge suppresses Git stderr because it may contain secrets. Diagnose failures with Git in a terminal and redact any output before sharing.
+Sync operates on matching branch names at both ends and requires an existing remote branch, a clean checkout and no Git operation in progress. Loreforge refuses ignored article, atlas and chronology files, hidden index entries, unsaved atlas or chronology drafts and unresolved operations. It fetches a specific advertised commit without overwriting `FETCH_HEAD`. Pull checks incoming article names, file types and changed UTF-8 bodies before fast-forwarding. Atlas checks validate map metadata and raster assets before pull and push. Chronology checks validate the versioned document before transfer. Push uses Git's normal fast-forward protection and an explicit branch ref. A diverged branch requires reconciliation in Git. Loreforge leaves the worktree and both branch tips untouched if it detects divergence. Only open trusted checkouts. Local Git configuration, filters, credential helpers, the SSH setup and the installed executables are trusted. Loreforge suppresses Git stderr because it may contain secrets. Diagnose failures with Git in a terminal and redact any output before sharing.
 
 ## Architecture
 
@@ -38,6 +42,7 @@ Sync operates on matching branch names at both ends and requires an existing rem
 | `core/src/git/sync.rs` | Pins the advertised commit, verifies branch and checkout state, validates incoming articles and enforces fast-forward sync. |
 | `core/src/markdown.rs` | Shares Markdown parsing and link interpretation between the preview and backlink indexing. The WASM dependency excludes storage and Git. |
 | `core/src/atlas/` and `core/src/atlas.rs` | Define the atlas schema, planar geometry, PNG tiling, authoritative file storage and recovery. |
+| `core/src/chronology/` | Implements exact calendar conversion, event validation, range indexes, atlas validity and recovery. |
 | `src-tauri/` | Runs filesystem and Git operations outside the WebView thread. The native folder picker exposes only the selected folder to the workspace service. |
 | `src/` | Leptos editor, preview and typed IPC calls. Holds the draft in memory until Save. |
 

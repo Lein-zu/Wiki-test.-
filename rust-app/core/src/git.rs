@@ -226,6 +226,63 @@ impl Git {
         Ok("Committed atlas changes locally.".into())
     }
 
+    pub(crate) fn commit_chronology(&self, message: &str) -> Result<String, String> {
+        use crate::chronology::storage::FILE;
+        if message.trim().is_empty() {
+            return Err("Enter a commit message.".into());
+        }
+        self.branch()?;
+        self.ensure_idle()?;
+        self.ensure_visible_index()?;
+        if !self
+            .output(["diff", "--cached", "--quiet", "--"])?
+            .status
+            .success()
+        {
+            return Err("Finish staged changes in Git before committing chronology.".into());
+        }
+        self.ensure_no_ignored_chronology()?;
+        if !self
+            .root
+            .join(FILE)
+            .try_exists()
+            .map_err(crate::store::error)?
+        {
+            if self.run(["ls-files", "-z", "--", FILE])?.is_empty() {
+                return Ok("No chronology changes to commit.".into());
+            }
+            return Err("The chronology file is missing. Review its deletion in Git.".into());
+        }
+        if self
+            .run(["status", "--porcelain=v1", "-z", "--", FILE])?
+            .is_empty()
+        {
+            return Ok("No chronology changes to commit.".into());
+        }
+        self.run(["add", "--intent-to-add", "--", FILE])?;
+        self.run(["commit", "--only", "-m", message.trim(), "--", FILE])?;
+        Ok("Committed chronology changes locally.".into())
+    }
+
+    fn ensure_no_ignored_chronology(&self) -> Result<(), String> {
+        if self
+            .run([
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "-z",
+                "--",
+                crate::chronology::storage::FILE,
+            ])?
+            .is_empty()
+        {
+            Ok(())
+        } else {
+            Err("Git ignores the chronology file. Review ignore rules before continuing.".into())
+        }
+    }
+
     fn ensure_no_ignored_atlas(&self) -> Result<(), String> {
         if !self
             .run([
