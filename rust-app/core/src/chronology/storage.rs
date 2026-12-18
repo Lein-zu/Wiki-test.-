@@ -68,14 +68,14 @@ impl Disk {
 struct Snapshot {
     disk: Disk,
     journal: Option<Journal>,
-    raw_token: Option<String>,
+    journal_revision: Option<String>,
 }
 
 impl Snapshot {
     fn token(&self) -> &str {
         self.journal
             .as_ref()
-            .map(|journal| journal.token.as_str())
+            .and(self.journal_revision.as_deref())
             .or(self.disk.revision.as_deref())
             .unwrap_or("empty")
     }
@@ -150,15 +150,29 @@ impl ChronologyStore<'_> {
         )
     }
 
-    fn load_journal(&self) -> Result<Option<Journal>, String> {
+    fn journal_bytes(&self) -> Result<Option<Vec<u8>>, String> {
         let Some(folder) = subdir(self.data, "chronology-drafts", false)? else {
             return Ok(None);
         };
-        let Some(bytes) = read(&folder.path.join(self.journal_name()), JOURNAL_BYTES)? else {
-            return Ok(None);
-        };
+        let bytes = read(&folder.path.join(self.journal_name()), JOURNAL_BYTES)?;
         folder.verify()?;
-        let journal: Journal = serde_json::from_slice(&bytes).map_err(error)?;
+        Ok(bytes)
+    }
+
+    // The snapshot validated both documents. Recheck the exact bytes before
+    // publishing, including undo/redo data and edits that reused a token.
+    fn unchanged(&self, disk: &Option<String>, journal: &Option<String>) -> Result<bool, String> {
+        self.store.verify_root()?;
+        let current = self.journal_bytes()?.as_deref().map(digest);
+        if &current != journal {
+            return Ok(false);
+        }
+        let bytes = read(&self.store.root().join(FILE), MAX_BYTES)?;
+        Ok(&bytes.as_deref().map(digest) == disk)
+    }
+
+    fn parse_journal(bytes: &[u8]) -> Result<Journal, String> {
+        let journal: Journal = serde_json::from_slice(bytes).map_err(error)?;
         if journal.version != 1
             || !crate::atlas::stable_id(&journal.token)
             || journal.undo.len() > HISTORY
@@ -169,13 +183,14 @@ impl ChronologyStore<'_> {
             );
         }
         ChronologyEngine::new(&journal.current)?;
-        Ok(Some(journal))
+        Ok(journal)
     }
 
     fn snapshot(&self) -> Result<Snapshot, String> {
         let disk = self.disk()?;
-        let mut journal = self.load_journal()?;
-        let raw_token = journal.as_ref().map(|j| j.token.clone());
+        let bytes = self.journal_bytes()?;
+        let journal_revision = bytes.as_deref().map(digest);
+        let mut journal = bytes.as_deref().map(Self::parse_journal).transpose()?;
         if let Some(j) = &mut journal {
             if j.clean && !disk.matches_revision(&j.base) {
                 // A clean history belongs to the exact bytes that were checkpointed.
@@ -192,7 +207,7 @@ impl ChronologyStore<'_> {
         Ok(Snapshot {
             disk,
             journal,
-            raw_token,
+            journal_revision,
         })
     }
 
@@ -259,7 +274,7 @@ impl ChronologyStore<'_> {
                     .into(),
             );
         }
-        let prior = snapshot.raw_token.clone();
+        let prior = snapshot.journal_revision.clone();
         let existing = snapshot.journal.is_some();
         let mut journal = match snapshot.journal {
             Some(j) => j,
@@ -279,7 +294,7 @@ impl ChronologyStore<'_> {
             return Snapshot {
                 disk: snapshot.disk,
                 journal: existing.then_some(journal),
-                raw_token: prior,
+                journal_revision: prior,
             }
             .view();
         }
@@ -305,12 +320,10 @@ impl ChronologyStore<'_> {
                     "Repair the saved chronology before discarding its recovery draft.".into(),
                 );
             }
-            if let Some(draft) = &snapshot.journal {
+            if snapshot.journal.is_some() {
                 let folder = subdir(self.data, "chronology-drafts", false)?
                     .ok_or("The chronology draft disappeared.")?;
-                if !self.disk()?.matches_revision(&snapshot.disk.revision)
-                    || self.load_journal()?.is_none_or(|j| j.token != draft.token)
-                {
+                if !self.unchanged(&snapshot.disk.revision, &snapshot.journal_revision)? {
                     return Err("Chronology changed before discard. Reopen it and retry.".into());
                 }
                 folder.verify()?;
@@ -328,7 +341,7 @@ impl ChronologyStore<'_> {
                     .into(),
             );
         }
-        let prior = snapshot.raw_token.clone();
+        let prior = snapshot.journal_revision.clone();
         let Some(mut journal) = snapshot.journal else {
             return Snapshot {
                 journal: None,
@@ -356,9 +369,7 @@ impl ChronologyStore<'_> {
                     let bytes = serialize(&journal.current)?;
                     let path = self.store.root().join(FILE);
                     write_atomic(&path, &bytes, snapshot.disk.revision.is_none(), || {
-                        if self.disk()?.matches_revision(&snapshot.disk.revision)
-                            && self.snapshot()?.token() == expected
-                        {
+                        if self.unchanged(&snapshot.disk.revision, &prior)? {
                             Ok(())
                         } else {
                             Err(
@@ -420,9 +431,7 @@ impl ChronologyStore<'_> {
         let path = folder.path.join(self.journal_name());
         write_atomic(&path, &bytes, previous.is_none(), || {
             folder.verify()?;
-            if self.load_journal()?.map(|j| j.token) == previous
-                && self.disk()?.matches_revision(&disk.revision)
-            {
+            if self.unchanged(&disk.revision, &previous)? {
                 Ok(())
             } else {
                 Err("The chronology journal changed during the edit. Reopen it and retry.".into())
@@ -430,7 +439,7 @@ impl ChronologyStore<'_> {
         })?;
         Snapshot {
             disk,
-            raw_token: Some(journal.token.clone()),
+            journal_revision: Some(digest(&bytes)),
             journal: Some(journal),
         }
         .view()

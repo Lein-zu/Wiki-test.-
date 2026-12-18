@@ -1007,3 +1007,72 @@ fn clean_history_expires_on_a_whitespace_only_external_rewrite() {
         .is_err());
     assert_eq!(fs::read(path).unwrap(), compact);
 }
+
+#[test]
+fn rewriting_the_journal_without_changing_its_embedded_token_invalidates_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _) = Workspaces::open(dir.path()).unwrap();
+    let draft = app
+        .chronology_edit("empty", upsert_event("founding"))
+        .unwrap();
+    let path = fs::read_dir(dir.path().join("chronology-drafts"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.push(b'\n');
+    fs::write(&path, &bytes).unwrap();
+    for action in [ChronologyAction::Save, ChronologyAction::Discard] {
+        assert!(app.chronology_action(&draft.token, action).is_err());
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+    let reopened = app.chronology_open().unwrap();
+    assert_eq!(reopened.document, draft.document);
+    assert_ne!(reopened.token, draft.token);
+}
+
+#[test]
+fn dependencies_cycles_exceptions_and_parent_links_survive_rejected_deletion() {
+    let mut a = event("a", Occurrence::Instant { at: exact(5) });
+    let mut b = event("b", Occurrence::Instant { at: exact(5) });
+    a.parent = Some("b".into());
+    b.parent = Some("a".into());
+    for (item, id) in [(&mut a, "b"), (&mut b, "a")] {
+        item.relations.push(Relation {
+            kind: RelationKind::CausedBy,
+            event: id.into(),
+            requires_precedence: true,
+            exception: String::new(),
+        });
+    }
+    let mut doc = Chronology {
+        events: vec![a, b],
+        ..Default::default()
+    };
+    let engine = ChronologyEngine::new(&doc).unwrap();
+    assert_eq!(engine.overlap("a", "b").unwrap(), Overlap::Definite);
+    let issues = engine.diagnostics();
+    assert_eq!(issues.len(), 2);
+    assert!(issues.iter().all(|i| i.severity == Severity::Contradiction));
+    doc.events[0].relations[0].exception = "Time loop".into();
+    let issues = ChronologyEngine::new(&doc).unwrap().diagnostics();
+    assert_eq!(issues.len(), 2);
+    assert!(issues.iter().any(|i| i.severity == Severity::Exception));
+    assert!(issues.iter().any(|i| i.severity == Severity::Contradiction));
+
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _) = Workspaces::open(dir.path()).unwrap();
+    let path = dir.path().join("world").join(FILE);
+    let bytes = serde_json::to_vec(&doc).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let initial = app.chronology_open().unwrap();
+    let remove = ChronologyEdit::Remove {
+        collection: Collection::Event,
+        id: "a".into(),
+    };
+    assert!(app.chronology_edit(&initial.token, remove).is_err());
+    assert_eq!(app.chronology_open().unwrap(), initial);
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
