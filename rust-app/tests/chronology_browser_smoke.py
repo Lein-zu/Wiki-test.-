@@ -23,7 +23,12 @@ const event = (id, title, tick, extra = {}) => ({
     occurrence:{kind:"instant",at:{kind:"exact",date:ref(tick)}}, ...extra
 });
 const doc = {
-    version:1, events:[
+    version:1,
+    calendars:[{id:"coast",name:"Coastal",axis:"world",year_zero:false,rules:[{
+        id:"original",anchor:"0",anchor_year:0,anchor_day:1,ticks_per_day:60,
+        patterns:[[{name:"Tides",kind:"month",days:90,advances_week:true}]],cycle:[0]
+    }]}],
+    events:[
         event("harbor-founding","Harbor founded",30,{articles:[stable],atlas:[{kind:"feature",map:mapId,era:"present",feature:"harbor"}]}),
         event("old-dock","Old dock reported",28,{occurrence:{kind:"instant", at:{kind:"approximate", earliest:ref(25),latest:ref(29),label:"After the flood"}}}),
         event("unplaced","An undated charter",0,{occurrence:{kind:"instant",at:{kind:"unknown"}}}),
@@ -92,6 +97,17 @@ with sync_playwright() as playwright:
     timeline = page.get_by_role("region", name="Chronology", exact=True)
     expect(timeline.locator(".timeline-event")).to_have_count(80)
     expect(timeline.locator(".timeline-event.uncertain")).to_have_count(1)
+    timeline.get_by_text("Tracks", exact=True).click()
+    timeline.get_by_role("checkbox", name="Simultaneous", exact=True).uncheck()
+    expect(timeline.locator(".timeline-event")).to_have_count(2)
+    timeline.get_by_role("checkbox", name="Simultaneous", exact=True).check()
+    timeline.get_by_text("Tracks", exact=True).click()
+    timeline.get_by_role("button", name="Zoom in", exact=True).click()
+    expect(timeline.get_by_label("From tick", exact=True)).to_have_value("-400")
+    track = timeline.get_by_role("region", name=re.compile("^Timeline. Drag"))
+    track.focus()
+    page.keyboard.press("ArrowRight")
+    expect(timeline.get_by_label("From tick", exact=True)).to_have_value("-134")
     timeline.get_by_role("button", name="More events").click()
     expect(timeline.locator(".timeline-event")).to_have_count(80)
     timeline.get_by_label("Search events").fill("Harbor founded")
@@ -118,6 +134,14 @@ with sync_playwright() as playwright:
     expect(timeline.get_by_role("button", name="An undated charter")).to_be_visible()
     timeline.get_by_label("Timeline view", exact=True).select_option("table")
     expect(timeline.locator("tbody tr")).to_have_count(80)
+    timeline.get_by_text("Date conversion, elapsed time and age", exact=True).click()
+    calendar = timeline.locator("details").filter(has=page.get_by_text("Date conversion, elapsed time and age", exact=True))
+    calendar.get_by_label("Date", exact=True).fill("coast/original/1/1/1")
+    calendar.get_by_label("Second date (optional)", exact=True).fill("world@61")
+    calendar.get_by_label("Convert to calendar ID (optional)", exact=True).fill("coast")
+    calendar.get_by_role("button", name="Calculate", exact=True).click()
+    expect(calendar.locator("output")).to_contain_text("60 elapsed ticks")
+    expect(calendar.locator("output")).to_contain_text("0 completed years")
 
     timeline.get_by_role("button", name="New event", exact=True).click()
     timeline.get_by_label("Title", exact=True).fill("Far reopening")
