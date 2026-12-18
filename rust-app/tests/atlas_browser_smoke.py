@@ -31,6 +31,7 @@ window.__TAURI__ = { core: { invoke: async (cmd, args) => {
       case "workspace": return [{generation:1,path:"/synthetic/atlas",is_default:true,is_git:false,git:null,git_note:null},null];
       case "chronology_open": return {document:{version:1},token:"empty",dirty:false,conflict:false,can_undo:false,can_redo:false};
       case "list_articles": return ["capital", "dock"];
+      case "metadata_index": return JSON.stringify({registry:{version:1,tags:{"geography/ports":{path:"geography/ports",color:"#123abc",removed:false}},templates:{"Settlement":{properties:{"Population":{type:"number",value:0}}}}},expected:null,issue:null,articles:[],calendars:[]});
       case "article_catalog": return [{id:"capital",title:"Capital",aliases:[],stable,excerpt:"Capital"}, {id:"dock",title:"Dock",aliases:[],stable:null,excerpt:"The harbor dock."}];
       case "backlinks": return args.id === "dock" ? ["capital"] : [];
       case "open_article": return args.id === "dock" ? {id:"dock",body:"# Dock\n\nThe harbor dock."} : {id:"capital",body:article};
@@ -169,6 +170,17 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Discard edits", exact=True).click()
     page.get_by_role("button", name="Back", exact=True).click()
     expect(page.get_by_label("Article slug", exact=True)).to_have_value("capital")
+    # Structured metadata remains a draft and never leaks into the prose preview.
+    page.locator(".metadata-panel summary").click()
+    page.get_by_label("Assign tag", exact=True).fill("ports")
+    page.locator(".metadata-suggestions").get_by_role("button", name="geography/ports", exact=True).click()
+    expect(editor_body).to_have_value(re.compile("geography/ports"))
+    page.get_by_label("Template", exact=True).select_option("Settlement")
+    page.get_by_role("button", name="Apply missing properties", exact=True).click()
+    expect(editor_body).to_have_value(re.compile("Population"))
+    expect(page.locator(".preview")).not_to_contain_text("loreforge-metadata")
+    page.get_by_role("button", name="Discard edits", exact=True).click()
+    page.locator(".metadata-panel summary").click()
     page.get_by_role("button", name="Find on maps", exact=True).click()
     page.get_by_role("button", name="Synthetic world · Present · Harbor", exact=True).click()
     expect(page.get_by_role("heading", name="Harbor", exact=True)).to_be_visible()

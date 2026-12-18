@@ -271,3 +271,25 @@ small { color: #bbc5cd; }
 .preview a.wiki-link.unresolved, .preview a.wiki-link.ambiguous { color: #ff9696; text-decoration-style: dashed; }
 .wiki-suggestions { display: grid; gap: .25rem; margin: -.65rem 0 .65rem; max-height: 13rem; overflow-y: auto; }
 .wiki-suggestions button { text-align: left; }
+
+.metadata-controls { border-top: 1px solid #38404a; padding: .55rem 0; }
+.metadata-controls summary, .metadata-panel summary { cursor: pointer; font-weight: 600; }
+.metadata-controls label, .metadata-panel label { display: grid; gap: .3rem; margin: .4rem 0; min-width: 0; }
+.metadata-controls label:has(input[type=checkbox]) { display: flex; align-items: baseline; }
+.metadata-controls button { width: 100%; margin: .15rem 0; overflow-wrap: anywhere; }
+.metadata-controls input, .metadata-controls select, .metadata-panel select { max-width: 100%; min-width: 0; }
+.metadata-note { font-size: .8rem; color: #bbc5cd; }
+.metadata-error { color: #ff9696; }
+.tag-index { max-height: 12rem; overflow: auto; }
+.metadata-tag-row { overflow-wrap: anywhere; font-size: .88rem; }
+.metadata-article-row { display: flex; align-items: baseline; gap: .3rem; }
+.metadata-article-row button { flex: 1; min-width: 0; }
+.metadata-panel { border: 1px solid #38404a; border-radius: .4rem; padding: .65rem; margin: .6rem 0; }
+.metadata-group { border-top: 1px solid #38404a; margin-top: .65rem; padding-top: .4rem; }
+.metadata-group h3 { margin: .3rem 0; font-size: 1rem; }
+.metadata-chips, .metadata-suggestions { display: flex; gap: .3rem; flex-wrap: wrap; max-height: 11rem; overflow: auto; }
+.metadata-chip { border-radius: 1rem; }
+.metadata-property { display: flex; justify-content: space-between; align-items: start; gap: .5rem; margin: .35rem 0; border-bottom: 1px solid #38404a; }
+.metadata-property pre { margin: .3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.metadata-panel textarea.metadata-value { min-height: 4rem; margin: .3rem 0; }
+.metadata-panel input, .metadata-panel select { max-width: 100%; }

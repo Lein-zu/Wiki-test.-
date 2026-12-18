@@ -37,6 +37,7 @@ impl Git {
             (Direction::Push, false, true) => {
                 self.validate_atlas(remote, &local)?;
                 self.validate_chronology(remote, &local)?;
+                self.validate_metadata(remote, &local)?;
                 self.verify_snapshot(expected, &local)?;
                 let refspec = format!("{local}:{remote_ref}");
                 self.network(
@@ -92,6 +93,7 @@ impl Git {
     pub(super) fn validate_incoming(&self, local: &str, remote: &str) -> Result<(), String> {
         self.validate_atlas(local, remote)?;
         self.validate_chronology(local, remote)?;
+        self.validate_metadata(local, remote)?;
         // Inspect the prospective tree before a checkout can materialize links or bad articles.
         let root = self.run(["ls-tree", "-z", remote])?;
         let mut found = false;
@@ -140,6 +142,44 @@ impl Git {
             let path = std::str::from_utf8(path).map_err(|_| "Non-UTF-8 article path.")?;
             self.text(["cat-file", "blob", &format!("{remote}:{path}")])
                 .map_err(|_| "Cannot read incoming article as UTF-8. Review it in Git.")?;
+        }
+        Ok(())
+    }
+
+    fn validate_metadata(&self, old: &str, target: &str) -> Result<(), String> {
+        use crate::metadata::{Registry, FILE, MAX_BYTES};
+        let listing = self.run(["ls-tree", "-l", "-z", target])?;
+        let mut present = false;
+        for entry in listing.split(|b| *b == 0) {
+            let Some(tab) = entry.iter().position(|&b| b == b'\t') else {
+                continue;
+            };
+            let (header, name) = (&entry[..tab], &entry[tab + 1..]);
+            if !name.eq_ignore_ascii_case(FILE.as_bytes()) {
+                continue;
+            }
+            let fields = std::str::from_utf8(header)
+                .map_err(|_| "Invalid metadata tree entry.")?
+                .split_ascii_whitespace()
+                .collect::<Vec<_>>();
+            match fields.as_slice() {
+                ["100644", "blob", oid, size]
+                    if name == FILE.as_bytes()
+                        && valid_oid(oid)
+                        && size.parse::<usize>().is_ok_and(|n| n <= MAX_BYTES) =>
+                {
+                    present = true;
+                    Registry::parse(&self.text(["cat-file", "blob", oid])?)?;
+                }
+                _ => {
+                    return Err(
+                        "Metadata registry must be a regular lowercase file within 4 MiB.".into(),
+                    )
+                }
+            }
+        }
+        if !present && !self.run(["ls-tree", "-z", old, "--", FILE])?.is_empty() {
+            return Err("This would delete the metadata registry. Review it in Git.".into());
         }
         Ok(())
     }
@@ -331,6 +371,7 @@ impl Git {
         self.ensure_no_ignored_articles()?;
         self.ensure_no_ignored_atlas()?;
         self.ensure_no_ignored_chronology()?;
+        self.ensure_no_ignored_metadata()?;
         let status = self.run([
             "status",
             "--porcelain=v1",

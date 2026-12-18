@@ -158,6 +158,42 @@ impl Workspaces {
         self.store.catalog()
     }
 
+    pub fn metadata_index(&mut self) -> Result<crate::metadata::Index, String> {
+        let mut index = self.store.metadata_index()?;
+        // Use only the authoritative saved chronology, not its recoverable draft.
+        if let Ok(Some(bytes)) = atlas::storage::read(
+            &self.store.root().join(crate::chronology::storage::FILE),
+            crate::chronology::storage::MAX_BYTES,
+        ) {
+            if let Ok(doc) = crate::chronology::storage::parse(&bytes) {
+                index.calendars = doc.calendars;
+            }
+        }
+        Ok(index)
+    }
+
+    pub fn edit_metadata_registry(
+        &self,
+        expected: Option<String>,
+        edit: crate::metadata::RegistryEdit,
+    ) -> Result<Outcome, String> {
+        self.store.edit_registry(expected, edit)?;
+        Ok(Outcome {
+            message: "Metadata registry saved.".into(),
+            index_warning: None,
+        })
+    }
+
+    pub fn bulk_tags(
+        &mut self,
+        ids: Vec<String>,
+        tag: &str,
+        add: bool,
+        expected: Option<String>,
+    ) -> Result<Outcome, String> {
+        self.store.bulk_tags(ids, tag, add, expected)
+    }
+
     pub fn rename_article(
         &mut self,
         from: &str,
@@ -307,6 +343,7 @@ impl Workspaces {
         let _writer = self.store.begin_write()?;
         self.store.invalidate();
         self.store.validate_articles()?;
+        self.store.metadata_registry()?;
         let git = Git::open(self.store.root())?;
         let message = git.commit_articles(message)?;
         Ok(self.refresh_after_git(message))
@@ -317,6 +354,7 @@ impl Workspaces {
         self.store.invalidate();
         let git = Git::open(self.store.root())?;
         self.store.validate_articles()?;
+        self.store.metadata_registry()?;
         self.atlas().validate_tree(false)?;
         self.chronology().validate_clean()?;
         let message = git.sync(direction, target)?;

@@ -133,6 +133,45 @@ pub async fn article_catalog(
 }
 
 #[tauri::command]
+pub async fn metadata_index(generation: u32, state: State<'_, Shared>) -> Result<String, String> {
+    work(state, Some(generation), |desktop| {
+        serde_json::to_string(&desktop.workspaces.metadata_index()?).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn edit_metadata_registry(
+    generation: u32,
+    state: State<'_, Shared>,
+    expected: Option<String>,
+    edit: String,
+) -> Result<Outcome, String> {
+    work(state, Some(generation), move |desktop| {
+        desktop.workspaces.edit_metadata_registry(
+            expected,
+            serde_json::from_str(&edit).map_err(|e| e.to_string())?,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn bulk_tags(
+    generation: u32,
+    state: State<'_, Shared>,
+    ids: Vec<String>,
+    tag: String,
+    add: bool,
+    expected: Option<String>,
+) -> Result<Outcome, String> {
+    work(state, Some(generation), move |desktop| {
+        desktop.workspaces.bulk_tags(ids, &tag, add, expected)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn rename_article(
     generation: u32,
     state: State<'_, Shared>,
@@ -467,6 +506,9 @@ mod tests {
                 open_article,
                 backlinks,
                 article_catalog,
+                metadata_index,
+                edit_metadata_registry,
+                bulk_tags,
                 rename_article,
                 save_article,
                 commit_articles,
@@ -527,6 +569,16 @@ mod tests {
             .unwrap()[0]["title"],
             "Vafige"
         );
+        let registry: Value = serde_json::from_str(
+            invoke(&window, "metadata_index", json!({"generation":generation}))
+                .unwrap()
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(registry["articles"][0]["id"], "vafige");
+        assert!(invoke(&window,"edit_metadata_registry",json!({"generation":generation,"expected":null,"edit":json!({"op":"create","path":"countries","color":"#123456"}).to_string()})).is_ok());
+        assert!(invoke(&window,"edit_metadata_registry",json!({"generation":generation,"expected":null,"edit":json!({"op":"remove","id":"countries"}).to_string()})).is_err());
         assert!(invoke(&window, "rename_article", json!({
             "generation": generation, "from": "vafige", "to": "kingdom", "expected": "# Vafige\n[[uon]]"
         })).is_ok());

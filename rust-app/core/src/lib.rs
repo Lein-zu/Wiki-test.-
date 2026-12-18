@@ -6,6 +6,7 @@ pub mod chronology;
 pub mod git;
 pub mod links;
 pub mod markdown;
+pub mod metadata;
 #[cfg(feature = "storage")]
 mod store;
 #[cfg(feature = "storage")]

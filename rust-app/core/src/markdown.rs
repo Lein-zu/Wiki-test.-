@@ -125,6 +125,7 @@ pub(crate) fn targets(source: &str) -> BTreeSet<String> {
 }
 
 fn parse(source: &str) -> (Vec<Event<'_>>, BTreeSet<String>) {
+    let source = crate::metadata::split(source).map_or(source, |(_, prose)| prose);
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS

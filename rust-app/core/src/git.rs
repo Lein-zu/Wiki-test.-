@@ -91,16 +91,20 @@ impl Git {
         self.branch()?;
         self.ensure_idle()?;
         self.ensure_visible_index()?;
-        let outside_articles = [
-            "diff",
-            "--cached",
-            "--quiet",
-            "--",
-            ".",
-            ":(exclude,glob)articles/*.md",
-        ];
-        if !self.output(outside_articles)?.status.success() {
-            return Err("The Git index has staged changes outside articles/*.md. Finish that commit in Git first.".into());
+        if !self
+            .output([
+                "diff",
+                "--cached",
+                "--quiet",
+                "--",
+                ".",
+                ":(exclude,glob)articles/*.md",
+                ":(exclude)metadata.loreforge.json",
+            ])?
+            .status
+            .success()
+        {
+            return Err("The Git index has staged changes outside articles and the metadata registry. Finish that commit in Git first.".into());
         }
         // A staged version may exist only in the index. Never replace it with the worktree.
         if !self
@@ -126,41 +130,51 @@ impl Git {
                 "The entire articles directory is missing. Review deletions in Git.".into(),
             );
         }
-        if self
-            .text([
-                "status",
-                "--porcelain=v1",
-                "--untracked-files=all",
-                "--",
-                ARTICLE_PATHSPEC,
-            ])?
-            .is_empty()
-        {
-            return Ok("No article changes to commit.".into());
+        self.ensure_no_ignored_metadata()?;
+        let file = crate::metadata::FILE;
+        let tracked_registry = !self.run(["ls-files", "-z", "--", file])?.is_empty();
+        let registry_present = self
+            .root
+            .join(file)
+            .try_exists()
+            .map_err(crate::store::error)?;
+        if tracked_registry && !registry_present {
+            return Err("Metadata registry is missing. Review deletion in Git.".into());
         }
-        // Make new paths known to commit --only without staging their contents.
-        if !self
-            .run([
-                "ls-files",
-                "--others",
-                "--exclude-standard",
-                "-z",
-                "--",
-                ARTICLE_PATHSPEC,
-            ])?
-            .is_empty()
-        {
-            self.run(["add", "--intent-to-add", "--", ARTICLE_PATHSPEC])?;
+        let mut paths = vec![ARTICLE_PATHSPEC];
+        // Git commit --only rejects a nonexistent exact pathspec, and some Git
+        // versions reject a glob without a match. Include only relevant scopes.
+        if registry_present {
+            paths.push(file);
         }
-        self.run([
-            "commit",
-            "--only",
-            "-m",
-            message.trim(),
-            "--",
-            ARTICLE_PATHSPEC,
-        ])
-        .map_err(|e| {
+        let mut status = vec!["status", "--porcelain=v1", "--untracked-files=all", "--"];
+        status.extend(paths.iter().copied());
+        if self.text(status)?.is_empty() {
+            return Ok("No article or metadata changes to commit.".into());
+        }
+        for path in &paths {
+            if !self
+                .run([
+                    "ls-files",
+                    "--others",
+                    "--exclude-standard",
+                    "-z",
+                    "--",
+                    path,
+                ])?
+                .is_empty()
+            {
+                self.run(["add", "--intent-to-add", "--", path])?;
+            }
+        }
+        let mut commit = vec!["commit", "--only", "-m", message.trim(), "--"];
+        // Include a scope only if it is tracked after intent-to-add.
+        for path in paths {
+            if !self.run(["ls-files", "-z", "--", path])?.is_empty() {
+                commit.push(path);
+            }
+        }
+        self.run(commit).map_err(|e| {
             format!(
                 "{e} Review git status before retrying. New paths may have intent-to-add entries."
             )
@@ -262,6 +276,25 @@ impl Git {
         self.run(["add", "--intent-to-add", "--", FILE])?;
         self.run(["commit", "--only", "-m", message.trim(), "--", FILE])?;
         Ok("Committed chronology changes locally.".into())
+    }
+
+    fn ensure_no_ignored_metadata(&self) -> Result<(), String> {
+        if self
+            .run([
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "-z",
+                "--",
+                crate::metadata::FILE,
+            ])?
+            .is_empty()
+        {
+            Ok(())
+        } else {
+            Err("Git ignores the metadata registry. Review ignore rules before continuing.".into())
+        }
     }
 
     fn ensure_no_ignored_chronology(&self) -> Result<(), String> {

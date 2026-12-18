@@ -10,7 +10,7 @@ use same_file::Handle;
 
 use crate::{
     links::{self, ArticleSummary, Resolution},
-    markdown, valid_id, Article, Outcome,
+    markdown, metadata, valid_id, Article, Outcome,
 };
 
 pub(crate) struct Store {
@@ -28,7 +28,7 @@ impl Store {
             .execute_batch(
                 "PRAGMA temp_store = MEMORY;
                  CREATE VIRTUAL TABLE articles USING fts5(id, body);
-                 CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, atlas_id TEXT, summary TEXT NOT NULL);
+                 CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, atlas_id TEXT, summary TEXT NOT NULL, metadata TEXT NOT NULL);
                  CREATE INDEX article_atlas_id ON documents(atlas_id);
                  CREATE TABLE links (
                      source TEXT NOT NULL, target TEXT NOT NULL,
@@ -129,6 +129,126 @@ impl Store {
             .map_err(error)?;
         rows.map(|row| serde_json::from_str(&row.map_err(error)?).map_err(error))
             .collect()
+    }
+
+    pub(crate) fn metadata_registry(&self) -> Result<(metadata::Registry, Option<String>), String> {
+        self.verify_root()?;
+        let path = self.root.join(metadata::FILE);
+        let raw = crate::atlas::storage::read(&path, metadata::MAX_BYTES)?
+            .map(|bytes| String::from_utf8(bytes).map_err(error))
+            .transpose()?;
+        let registry = match raw.as_deref() {
+            Some(raw) => metadata::Registry::parse(raw)?,
+            None => metadata::Registry::default(),
+        };
+        Ok((registry, raw))
+    }
+
+    pub(crate) fn metadata_index(&mut self) -> Result<metadata::Index, String> {
+        self.ensure_index()?;
+        let mut stmt = self
+            .index
+            .prepare("SELECT metadata FROM documents ORDER BY id")
+            .map_err(error)?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(error)?;
+        let articles = rows
+            .map(|row| serde_json::from_str(&row.map_err(error)?).map_err(error))
+            .collect::<Result<Vec<_>, String>>()?;
+        let mut index = metadata::Index {
+            articles,
+            ..Default::default()
+        };
+        match self.metadata_registry() {
+            Ok((registry, expected)) => {
+                index.registry = registry;
+                index.expected = expected;
+            }
+            Err(issue) => index.issue = Some(issue),
+        }
+        Ok(index)
+    }
+
+    pub(crate) fn edit_registry(
+        &self,
+        expected: Option<String>,
+        edit: metadata::RegistryEdit,
+    ) -> Result<(), String> {
+        let _writer = self.begin_write()?;
+        let (mut registry, raw) = self.metadata_registry()?;
+        if raw != expected {
+            return Err("Metadata registry changed on disk. Refresh and retry.".into());
+        }
+        registry.edit(edit)?;
+        let path = self.root.join(metadata::FILE);
+        let body = registry.serialize()?;
+        write_atomic(&path, body.as_bytes(), raw.is_none(), || {
+            self.verify_root()?;
+            if self.metadata_registry()?.1 != expected {
+                return Err("Metadata registry changed during save.".into());
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn bulk_tags(
+        &mut self,
+        ids: Vec<String>,
+        tag: &str,
+        add: bool,
+        expected_registry: Option<String>,
+    ) -> Result<Outcome, String> {
+        let _writer = self.begin_write()?;
+        let (registry, raw) = self.metadata_registry()?;
+        if raw != expected_registry {
+            return Err("Metadata registry changed on disk. Refresh and retry.".into());
+        }
+        if add
+            && !registry
+                .tags
+                .get(tag)
+                .is_some_and(|t| !t.removed && t.redirect.is_none())
+        {
+            return Err("Choose an existing active tag.".into());
+        }
+        // Preflight all selected files before any mutation; then use the ordinary
+        // per-article optimistic write. On I/O failure report the exact prefix saved.
+        let mut plan = Vec::new();
+        for id in ids.into_iter().collect::<BTreeSet<_>>() {
+            let old = self.article(&id)?;
+            let mut data = metadata::read(&old.body)?;
+            let before = data.clone();
+            if add {
+                data.add_tag(&registry, tag)?;
+            } else {
+                data.remove_tag(&registry, tag);
+            }
+            if before == data {
+                continue;
+            }
+            let body = metadata::write(&old.body, &data)?;
+            plan.push((Article { id, body }, old.body));
+        }
+        let total = plan.len();
+        let mut warning = None;
+        for (i, (article, previous)) in plan.into_iter().enumerate() {
+            match self.save_locked(article, Some(previous)) {
+                Ok(outcome) => {
+                    if outcome.index_warning.is_some() {
+                        warning = outcome.index_warning;
+                    }
+                }
+                Err(e) => {
+                    self.invalidate();
+                    return Ok(Outcome {message:format!("Bulk edit stopped after {i} of {total} changes: {e}. Refresh and retry the remaining selection."), index_warning:None});
+                }
+            }
+        }
+        Ok(Outcome {
+            message: format!("Updated tags on {total} articles."),
+            index_warning: warning,
+        })
     }
 
     pub(crate) fn backlinks(&mut self, id: &str) -> Result<Vec<String>, String> {
@@ -290,6 +410,22 @@ impl Store {
         let path = dir.join(format!("{}.md", article.id));
         let previous = read_article(&path)?;
         check_expected(&previous, &expected)?;
+        // A prose-only replacement from a client must not discard metadata.
+        if let Some(old) = previous.as_deref() {
+            if let Ok((Some(_), prose)) = metadata::split(old) {
+                if metadata::split(&article.body)?.0.is_none() {
+                    article.body = format!("{}{}", &old[..old.len() - prose.len()], article.body);
+                }
+            }
+        }
+        let old_header = previous
+            .as_deref()
+            .and_then(|body| metadata::split(body).ok())
+            .and_then(|(header, _)| header);
+        let new_header = metadata::split(&article.body)?.0;
+        if old_header != new_header {
+            metadata::read(&article.body)?;
+        }
         if let Some(stable) = previous.as_deref().and_then(crate::atlas::article_id) {
             if crate::atlas::article_id(&article.body) != Some(stable) {
                 return Err(
@@ -420,18 +556,31 @@ fn collect_ids(
 
 fn index_article(tx: &Transaction<'_>, id: &str, body: &str) -> Result<(), String> {
     let summary = serde_json::to_string(&ArticleSummary::from_markdown(id, body)).map_err(error)?;
-    tx.prepare_cached("INSERT INTO documents(id,atlas_id,summary) VALUES (?1,?2,?3)")
+    let metadata = serde_json::to_string(&metadata::Entry::from_body(id, body)).map_err(error)?;
+    tx.prepare_cached("INSERT INTO documents(id,atlas_id,summary,metadata) VALUES (?1,?2,?3,?4)")
         .map_err(error)?
-        .execute(params![id, crate::atlas::article_id(body), summary])
+        .execute(params![
+            id,
+            crate::atlas::article_id(body),
+            summary,
+            metadata
+        ])
         .map_err(error)?;
     tx.prepare_cached("INSERT INTO articles(rowid, id, body) VALUES (last_insert_rowid(), ?1, ?2)")
         .map_err(error)?
-        .execute(params![id, body])
+        .execute(params![
+            id,
+            metadata::split(body).map_or(body, |(_, prose)| prose)
+        ])
         .map_err(error)?;
     let mut statement = tx
         .prepare_cached("INSERT INTO links(source, target) VALUES (?1, ?2)")
         .map_err(error)?;
-    for target in markdown::targets(body) {
+    let mut targets = markdown::targets(body);
+    if let Ok(data) = metadata::read(body) {
+        targets.extend(data.article_targets());
+    }
+    for target in targets {
         statement.execute(params![id, target]).map_err(error)?;
     }
     Ok(())

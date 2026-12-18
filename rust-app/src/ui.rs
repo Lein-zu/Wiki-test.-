@@ -1,9 +1,12 @@
-use std::future::Future;
+use std::{collections::BTreeSet, future::Future};
+
+mod metadata_panel;
+use metadata_panel::{MetadataBrowser, MetadataPanel};
 
 use leptos::prelude::*;
 use loreforge_core::{
     links::{self, ArticleSummary, Resolution},
-    markdown, Article, GitTarget, Outcome, Revision, WorkspaceInfo,
+    markdown, metadata, Article, GitTarget, Outcome, Revision, WorkspaceInfo,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use wasm_bindgen::JsCast;
@@ -40,6 +43,9 @@ pub(crate) struct Editor {
     articles: RwSignal<Vec<String>>,
     backlinks: RwSignal<Vec<String>>,
     catalog: RwSignal<Vec<ArticleSummary>>,
+    metadata: RwSignal<metadata::Index>,
+    filter: RwSignal<metadata::Filter>,
+    selected: RwSignal<BTreeSet<String>>,
     back: RwSignal<Vec<String>>,
     forward: RwSignal<Vec<String>>,
     history: RwSignal<Option<Vec<Revision>>>,
@@ -62,6 +68,9 @@ impl Editor {
             articles: RwSignal::new(Vec::new()),
             backlinks: RwSignal::new(Vec::new()),
             catalog: RwSignal::new(Vec::new()),
+            metadata: RwSignal::new(metadata::Index::default()),
+            filter: RwSignal::new(metadata::Filter::default()),
+            selected: RwSignal::new(BTreeSet::new()),
             back: RwSignal::new(Vec::new()),
             forward: RwSignal::new(Vec::new()),
             history: RwSignal::new(None),
@@ -122,6 +131,12 @@ impl Editor {
         self.catalog.set(self.empty("article_catalog").await?);
         self.articles
             .set(self.call("list_articles", Query { query }).await?);
+        let raw: String = self.empty("metadata_index").await?;
+        let index: metadata::Index = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        self.selected.update(|selected| {
+            selected.retain(|id| index.articles.iter().any(|item| &item.id == id))
+        });
+        self.metadata.set(index);
         Ok(())
     }
 
@@ -137,6 +152,9 @@ impl Editor {
         self.private_confirmed.set(false);
         self.articles.set(Vec::new());
         self.catalog.set(Vec::new());
+        self.metadata.set(metadata::Index::default());
+        self.filter.set(metadata::Filter::default());
+        self.selected.set(BTreeSet::new());
         self.back.set(Vec::new());
         self.forward.set(Vec::new());
         self.reset_draft();
@@ -373,6 +391,9 @@ impl Editor {
                 self.atlas_epoch.update(|n| *n = n.wrapping_add(1));
                 self.articles.set(Vec::new());
                 self.catalog.set(Vec::new());
+                self.metadata.set(metadata::Index::default());
+                self.filter.set(metadata::Filter::default());
+                self.selected.set(BTreeSet::new());
                 self.back.set(Vec::new());
                 self.forward.set(Vec::new());
                 self.reset_draft();
@@ -435,6 +456,15 @@ pub fn App() -> impl IntoView {
     let editor = Editor::new();
     let chronology = ChronologyState::new(editor);
     let atlas = AtlasState::new(editor, chronology);
+    let visible_articles = Memo::new(move |_| {
+        editor.articles.with(|ids| {
+            editor.metadata.with(|index| {
+                editor
+                    .filter
+                    .with(|filter| metadata::filtered(ids, index, filter))
+            })
+        })
+    });
     let pending = Memo::new(move |_| editor.locked());
     Effect::new(move |_| {
         let pending = pending.get();
@@ -499,14 +529,24 @@ pub fn App() -> impl IntoView {
                 </form>
                 <button class="new" disabled=move || editor.locked()
                     on:click=move |_| editor.reset_draft()>"New article"</button>
+                <MetadataBrowser editor visible=visible_articles/>
                 <nav aria-label="Articles">
-                    <For each=move || editor.articles.get() key=|id| id.clone() children=move |id| {
+                    <For each=move || visible_articles.get() key=|id| id.clone() children=move |id| {
                         let key = id.clone();
                         let selected = id.clone();
+                        let checked = id.clone();
+                        let toggle = id.clone();
+                        let checkbox_label = format!("Select {id} for bulk edit");
                         view! {
-                            <button class:active=move || editor.draft.with(|draft| draft.id == selected)
-                                disabled=move || editor.locked()
-                                on:click=move |_| editor.open(key.clone())>{id}</button>
+                            <div class="metadata-article-row">
+                                <input type="checkbox" aria-label=checkbox_label
+                                    disabled=move || editor.locked()
+                                    prop:checked=move || editor.selected.with(|s| s.contains(&checked))
+                                    on:change=move |event| editor.selected.update(|s| {if event_target_checked(&event) {s.insert(toggle.clone());} else {s.remove(&toggle);}})/>
+                                <button class:active=move || editor.draft.with(|draft| draft.id == selected)
+                                    disabled=move || editor.locked()
+                                    on:click=move |_| editor.open(key.clone())>{id}</button>
+                            </div>
                         }
                     }/>
                 </nav>
@@ -699,6 +739,7 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                     <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
                 </form>
             </Show>
+            <MetadataPanel editor atlas/>
             <div class="panes">
                 <div>
                     <label for="article-body">"Markdown"</label>
