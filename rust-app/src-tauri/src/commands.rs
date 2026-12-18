@@ -122,6 +122,31 @@ pub async fn backlinks(
 }
 
 #[tauri::command]
+pub async fn article_catalog(
+    generation: u32,
+    state: State<'_, Shared>,
+) -> Result<Vec<loreforge_core::links::ArticleSummary>, String> {
+    work(state, Some(generation), |desktop| {
+        desktop.workspaces.article_catalog()
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rename_article(
+    generation: u32,
+    state: State<'_, Shared>,
+    from: String,
+    to: String,
+    expected: String,
+) -> Result<Outcome, String> {
+    work(state, Some(generation), move |desktop| {
+        desktop.workspaces.rename_article(&from, &to, expected)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn save_article(
     generation: u32,
     state: State<'_, Shared>,
@@ -441,6 +466,8 @@ mod tests {
                 list_articles,
                 open_article,
                 backlinks,
+                article_catalog,
+                rename_article,
                 save_article,
                 commit_articles,
                 sync,
@@ -490,6 +517,27 @@ mod tests {
             )
             .unwrap(),
             json!(["vafige"])
+        );
+        assert_eq!(
+            invoke(
+                &window,
+                "article_catalog",
+                json!({"generation": generation})
+            )
+            .unwrap()[0]["title"],
+            "Vafige"
+        );
+        assert!(invoke(&window, "rename_article", json!({
+            "generation": generation, "from": "vafige", "to": "kingdom", "expected": "# Vafige\n[[uon]]"
+        })).is_ok());
+        assert_eq!(
+            invoke(
+                &window,
+                "backlinks",
+                json!({"generation": generation, "id": "uon"})
+            )
+            .unwrap(),
+            json!(["kingdom"])
         );
         assert!(invoke(
             &window,

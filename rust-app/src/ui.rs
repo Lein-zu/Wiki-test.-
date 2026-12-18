@@ -1,7 +1,10 @@
 use std::future::Future;
 
 use leptos::prelude::*;
-use loreforge_core::{markdown, Article, GitTarget, Outcome, Revision, WorkspaceInfo};
+use loreforge_core::{
+    links::{self, ArticleSummary, Resolution},
+    markdown, Article, GitTarget, Outcome, Revision, WorkspaceInfo,
+};
 use serde::{de::DeserializeOwned, Serialize};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
@@ -36,6 +39,9 @@ pub(crate) struct Editor {
     search: RwSignal<String>,
     articles: RwSignal<Vec<String>>,
     backlinks: RwSignal<Vec<String>>,
+    catalog: RwSignal<Vec<ArticleSummary>>,
+    back: RwSignal<Vec<String>>,
+    forward: RwSignal<Vec<String>>,
     history: RwSignal<Option<Vec<Revision>>>,
     pub(crate) message: RwSignal<String>,
     pub(crate) busy: RwSignal<bool>,
@@ -55,6 +61,9 @@ impl Editor {
             search: RwSignal::new(String::new()),
             articles: RwSignal::new(Vec::new()),
             backlinks: RwSignal::new(Vec::new()),
+            catalog: RwSignal::new(Vec::new()),
+            back: RwSignal::new(Vec::new()),
+            forward: RwSignal::new(Vec::new()),
             history: RwSignal::new(None),
             message: RwSignal::new(String::new()),
             busy: RwSignal::new(false),
@@ -110,6 +119,7 @@ impl Editor {
 
     async fn list(self) -> Result<(), String> {
         let query = self.search.get_untracked();
+        self.catalog.set(self.empty("article_catalog").await?);
         self.articles
             .set(self.call("list_articles", Query { query }).await?);
         Ok(())
@@ -126,6 +136,9 @@ impl Editor {
         self.atlas_epoch.update(|n| *n = n.wrapping_add(1));
         self.private_confirmed.set(false);
         self.articles.set(Vec::new());
+        self.catalog.set(Vec::new());
+        self.back.set(Vec::new());
+        self.forward.set(Vec::new());
         self.reset_draft();
     }
 
@@ -141,7 +154,126 @@ impl Editor {
         });
     }
 
+    fn current_route(self) -> Option<String> {
+        self.draft.with_untracked(|draft| {
+            draft
+                .expected
+                .as_ref()
+                .map(|body| ArticleSummary::from_markdown(&draft.id, body).reference())
+        })
+    }
+
     pub(crate) async fn open_now(self, id: String) -> Result<(), String> {
+        let previous = self.current_route();
+        let same = self.draft.with_untracked(|draft| draft.id == id);
+        self.load_article(id).await?;
+        if !same {
+            if let Some(previous) = previous {
+                self.back.update(|items| items.push(previous));
+            }
+            self.forward.set(Vec::new());
+        }
+        Ok(())
+    }
+
+    fn navigate(self, backwards: bool) {
+        if self.locked() {
+            return;
+        }
+        let (from, to) = if backwards {
+            (self.back, self.forward)
+        } else {
+            (self.forward, self.back)
+        };
+        let Some(target) = from.with_untracked(|items| items.last().cloned()) else {
+            return;
+        };
+        self.run(async move {
+            self.catalog.set(self.empty("article_catalog").await?);
+            let id =
+                self.catalog
+                    .with_untracked(|catalog| match links::resolve(&target, catalog) {
+                        Resolution::Found(article) => Ok(article.id.clone()),
+                        _ => Err(
+                            "History target no longer resolves. Refresh disk to reset history."
+                                .to_owned(),
+                        ),
+                    })?;
+            let previous = self.current_route();
+            self.load_article(id).await?;
+            from.update(|items| {
+                items.pop();
+            });
+            if let Some(previous) = previous {
+                to.update(|items| items.push(previous));
+            }
+            Ok(String::new())
+        });
+    }
+
+    fn follow(self, target: String) {
+        if self.locked() {
+            self.message
+                .set("Save or discard edits before following a link.".into());
+            return;
+        }
+        self.run(async move {
+            self.catalog.set(self.empty("article_catalog").await?);
+            let resolved = self.catalog.with_untracked(|catalog| match links::resolve(&target, catalog) {
+                Resolution::Found(article) => Ok(Some(article.id.clone())),
+                Resolution::Missing => Ok(None),
+                Resolution::Ambiguous => Err("Ambiguous link. Use autocomplete to select a specific article by slug or identity.".to_owned()),
+            })?;
+            if let Some(id) = resolved {
+                self.open_now(id).await?;
+                return Ok(String::new());
+            }
+            if target.starts_with("id:") {
+                return Err("This stable article identity is missing. Restore the original Markdown or repair the link.".into());
+            }
+            let name = target.strip_prefix("slug:").unwrap_or(&target);
+            let mut id = links::suggested_slug(&target).unwrap_or_default();
+            if self.catalog.with_untracked(|catalog| catalog.iter().any(|a| a.id == id)) {
+                id.clear();
+            }
+            let body = links::with_alias(&format!("# {name}\n"), name);
+            if let Some(previous) = self.current_route() {
+                self.back.update(|items| items.push(previous));
+            }
+            self.forward.set(Vec::new());
+            self.reset_draft();
+            self.draft.set(Draft { id, body, expected: None });
+            Ok("New article draft. Choose a unique slug and save to resolve the link.".into())
+        });
+    }
+
+    fn rename(self, to: String) {
+        if self.locked() {
+            return;
+        }
+        let draft = self.draft.get_untracked();
+        let Some(expected) = draft.expected else {
+            return;
+        };
+        self.run(async move {
+            let outcome: Outcome = self
+                .call(
+                    "rename_article",
+                    Rename {
+                        from: draft.id,
+                        to: to.clone(),
+                        expected,
+                    },
+                )
+                .await?;
+            self.reset_draft();
+            self.list().await?;
+            self.load_article(to).await?;
+            Ok(outcome.index_warning.unwrap_or(outcome.message))
+        });
+    }
+
+    async fn load_article(self, id: String) -> Result<(), String> {
         let article: Article = self.call("open_article", Id { id: &id }).await?;
         self.draft.set(Draft {
             id,
@@ -150,6 +282,7 @@ impl Editor {
         });
         self.history.set(None);
         self.backlinks.set(Vec::new());
+        self.catalog.set(self.empty("article_catalog").await?);
         self.atlas_active.set(false);
         self.chronology_active.set(false);
         self.load_backlinks().await
@@ -171,21 +304,41 @@ impl Editor {
     fn save(self) {
         let draft = self.draft.get_untracked();
         self.run(async move {
+            let mut body = links::with_alias(&draft.body, &draft.id);
+            if let Some(previous) = &draft.expected {
+                let old = ArticleSummary::from_markdown(&draft.id, previous);
+                let new = ArticleSummary::from_markdown(&draft.id, &draft.body);
+                if old.title != new.title {
+                    body = links::with_alias(&body, &old.title);
+                }
+                for alias in old.aliases {
+                    body = links::with_alias(&body, &alias);
+                }
+            }
+            let id = draft.id.clone();
             let outcome: Outcome = self
                 .call(
                     "save_article",
                     Save {
                         article: Article {
                             id: draft.id,
-                            body: draft.body.clone(),
+                            body: body.clone(),
                         },
                         expected: draft.expected,
                     },
                 )
                 .await?;
-            self.draft
-                .update(|current| current.expected = Some(draft.body));
+            self.draft.update(|current| {
+                current.body = body.clone();
+                current.expected = Some(body);
+            });
             self.history.set(None);
+            // Read the persisted article, including metadata added by storage.
+            let saved: Article = self.call("open_article", Id { id: &id }).await?;
+            self.draft.update(|draft| {
+                draft.expected = Some(saved.body.clone());
+                draft.body = saved.body;
+            });
             if let Some(warning) = outcome.index_warning {
                 return Ok(warning);
             }
@@ -219,6 +372,9 @@ impl Editor {
             if direction == "pull" {
                 self.atlas_epoch.update(|n| *n = n.wrapping_add(1));
                 self.articles.set(Vec::new());
+                self.catalog.set(Vec::new());
+                self.back.set(Vec::new());
+                self.forward.set(Vec::new());
                 self.reset_draft();
             }
             if let Some(warning) = outcome.index_warning {
@@ -241,6 +397,13 @@ struct Id<'a> {
 struct RevisionRequest<'a> {
     id: &'a str,
     commit: &'a str,
+}
+
+#[derive(Serialize)]
+struct Rename {
+    from: String,
+    to: String,
+    expected: String,
 }
 
 #[derive(Serialize)]
@@ -429,27 +592,152 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
     }
 }
 
+// The DOM selection is in UTF-16 code units; Rust strings use UTF-8 bytes.
+fn utf16_byte(value: &str, cursor: usize) -> usize {
+    let mut units = 0;
+    for (index, c) in value.char_indices() {
+        if units >= cursor || units + c.len_utf16() > cursor {
+            return index;
+        }
+        units += c.len_utf16();
+    }
+    value.len()
+}
+
+fn completion_range(value: &str, cursor: usize) -> Option<(usize, usize, String)> {
+    let before = value.get(..cursor)?;
+    let start = before.rfind("[[")?;
+    let query = &before[start + 2..];
+    if query.contains(['[', ']', '|', '\n', '\r']) {
+        return None;
+    }
+    let tail = &value[cursor..];
+    let end = tail
+        .find("]]")
+        .filter(|offset| !tail[..*offset].contains(['[', ']', '\n', '\r']))
+        .map_or(cursor, |offset| cursor + offset + 2);
+    Some((start, end, query.to_owned()))
+}
+
 #[component]
 fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState) -> impl IntoView {
     let preview = Memo::new(move |_| {
-        editor
-            .draft
-            .with(|draft| markdown::render(&draft.body).html)
+        editor.catalog.with(|catalog| {
+            editor
+                .draft
+                .with(|draft| markdown::render_with_catalog(&draft.body, catalog).html)
+        })
+    });
+    let mentions = Memo::new(move |_| {
+        editor.catalog.with(|catalog| {
+            editor
+                .draft
+                .with(|draft| links::mentions(&markdown::prose(&draft.body), &draft.id, catalog))
+        })
+    });
+    let rename_to = RwSignal::new(String::new());
+    let textarea = NodeRef::<leptos::html::Textarea>::new();
+    let completion = RwSignal::new(None::<(usize, usize, String)>);
+    let selection = Memo::new(move |_| {
+        (
+            editor.draft.with(|d| d.id.clone()),
+            editor.workspace.with(|w| w.generation),
+        )
+    });
+    Effect::new(move |_| {
+        selection.get();
+        completion.set(None);
+        rename_to.set(String::new());
+    });
+    let update_completion = move || {
+        let Some(node) = textarea.get_untracked() else {
+            return;
+        };
+        let value = node.value();
+        let cursor = node.selection_start().ok().flatten().unwrap_or_default() as usize;
+        let end = utf16_byte(&value, cursor);
+        completion.set(completion_range(&value, end));
+    };
+    let suggestions = Memo::new(move |_| {
+        completion.with(|current| {
+            current
+                .as_ref()
+                .map(|(_, _, query)| {
+                    editor.catalog.with(|catalog| {
+                        catalog
+                            .iter()
+                            .filter(|a| a.matches(query))
+                            .take(12)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .unwrap_or_default()
+        })
     });
     view! {
         <section class="editor" aria-label="Article editor">
+            <div class="controls">
+                <button disabled=move || editor.locked() || editor.back.with(Vec::is_empty)
+                    on:click=move |_| editor.navigate(true)>"Back"</button>
+                <button disabled=move || editor.locked() || editor.forward.with(Vec::is_empty)
+                    on:click=move |_| editor.navigate(false)>"Forward"</button>
+            </div>
             <label for="article-slug">"Article slug"</label>
             <input id="article-slug" placeholder="article-slug"
                 prop:value=move || editor.draft.with(|draft| draft.id.clone())
                 disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
                 on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
+            <Show when=move || editor.draft.with(|draft| draft.expected.is_some())>
+                <form class="controls" on:submit=move |event| {
+                    event.prevent_default();
+                    editor.rename(rename_to.get_untracked());
+                    rename_to.set(String::new());
+                }>
+                    <input aria-label="New article slug" placeholder="New slug" prop:value=move || rename_to.get()
+                        disabled=move || editor.locked() on:input=move |event| rename_to.set(event_target_value(&event))/>
+                    <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
+                </form>
+            </Show>
             <div class="panes">
                 <div>
                     <label for="article-body">"Markdown"</label>
-                    <textarea id="article-body" placeholder="# Article title"
+                    <textarea id="article-body" node_ref=textarea placeholder="# Article title"
                         prop:value=move || editor.draft.with(|draft| draft.body.clone())
                         disabled=move || editor.busy.get()
-                        on:input=move |event| editor.draft.update(|draft| draft.body = event_target_value(&event))/>
+                        on:input=move |event| {
+                            editor.draft.update(|draft| draft.body = event_target_value(&event));
+                            update_completion();
+                        }
+                        on:click=move |_| update_completion()
+                        on:keyup=move |event: web_sys::KeyboardEvent| {
+                            if event.key() == "Escape" { completion.set(None); }
+                            else { update_completion(); }
+                        }/>
+                    <Show when=move || !suggestions.with(Vec::is_empty) && !editor.busy.get()>
+                        <div class="wiki-suggestions" aria-label="Article autocomplete">
+                            <For each=move || suggestions.get() key=|a| a.id.clone() children=move |article| {
+                                let label = format!("{} ({})", article.title, article.id);
+                                view! {
+                                    <button type="button" on:click=move |_| {
+                                        let Some(node) = textarea.get_untracked() else { return };
+                                        let mut body = node.value();
+                                        let cursor = node.selection_start().ok().flatten().unwrap_or_default() as usize;
+                                        let Some((start, end, _)) = completion_range(&body, utf16_byte(&body, cursor)) else { return };
+                                        let title = if links::valid_target(&article.title) { &article.title } else { &article.id };
+                                        let reference = format!("[[{}|{}]]", article.reference(), title);
+                                        body.replace_range(start..end, &reference);
+                                        let caret = body[..start + reference.len()].encode_utf16().count() as u32;
+                                        editor.draft.update(|draft| draft.body = body.clone());
+                                        node.set_value(&body);
+                                        let _ = node.focus();
+                                        let _ = node.set_selection_range(caret, caret);
+                                        completion.set(None);
+                                    }>{label}</button>
+                                }
+                            }/>
+                        </div>
+                    </Show>
                 </div>
                 <div>
                     <h2>"Preview"</h2>
@@ -458,9 +746,9 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                             .and_then(|target| target.dyn_into::<Element>().ok())
                             .and_then(|element| element.closest("a").ok().flatten())
                             .and_then(|anchor| anchor.get_attribute("href"));
-                        if let Some(id) = href.as_deref().and_then(markdown::article_link) {
+                        if let Some(target) = href.as_deref().and_then(markdown::target_from_href) {
                             event.prevent_default();
-                            editor.open(id.to_owned());
+                            editor.follow(target);
                         }
                     }/>
                 </div>
@@ -472,7 +760,7 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                     on:click=move |_| {
                         editor.draft.update(|draft| {
                             draft.id.clear();
-                            draft.body = loreforge_core::atlas::without_article_id(&draft.body);
+                            draft.body = links::without_aliases(&loreforge_core::atlas::without_article_id(&draft.body));
                             draft.expected = None;
                         });
                         editor.history.set(None);
@@ -496,6 +784,17 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                         let key = id.clone();
                         view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(key.clone())>{id}</button> }
                     }/>
+                </div>
+            </Show>
+            <Show when=move || !mentions.with(|items| items.is_empty())>
+                <h2>"Unlinked mentions"</h2>
+                <p class="hint">"Existing articles mentioned in the current draft outside explicit links."</p>
+                <div class="controls">
+                    <For each=move || mentions.get() key=|id| id.clone()
+                        children=move |id| {
+                            let target = id.clone();
+                            view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(target.clone())>{id}</button> }
+                        }/>
                 </div>
             </Show>
             <ArticleMapLinks atlas stable=Signal::derive(move || editor.draft.with(|draft| {

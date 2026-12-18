@@ -21,7 +21,7 @@ const fresh = {map:{version:1,id,asset:id,title:"Synthetic world",raster:{width:
     token:"original",dirty:false,conflict:false,can_undo:false,can_redo:false};
 let current = JSON.parse(localStorage.getItem("mock-map") || JSON.stringify(fresh));
 let undo = null, redo = null;
-let article = "# Capital\n\n<!-- loreforge-id: " + stable + " -->\n";
+let article = "# Capital\n\n[[Dock]] and [[Missing Place]].\n\n<!-- loreforge-id: " + stable + " -->\n";
 const save = () => {localStorage.setItem("mock-map",JSON.stringify(current)); return structuredClone(current);};
 window.__ATLAS_CALLS = [];
 window.__TAURI__ = { core: { invoke: async (cmd, args) => {
@@ -30,9 +30,10 @@ window.__TAURI__ = { core: { invoke: async (cmd, args) => {
       case "editor_pending": return null;
       case "workspace": return [{generation:1,path:"/synthetic/atlas",is_default:true,is_git:false,git:null,git_note:null},null];
       case "chronology_open": return {document:{version:1},token:"empty",dirty:false,conflict:false,can_undo:false,can_redo:false};
-      case "list_articles": return ["capital"];
-      case "backlinks": return [];
-      case "open_article": return {id:"capital",body:article};
+      case "list_articles": return ["capital", "dock"];
+      case "article_catalog": return [{id:"capital",title:"Capital",aliases:[],stable,excerpt:"Capital"}, {id:"dock",title:"Dock",aliases:[],stable:null,excerpt:"The harbor dock."}];
+      case "backlinks": return args.id === "dock" ? ["capital"] : [];
+      case "open_article": return args.id === "dock" ? {id:"dock",body:"# Dock\n\nThe harbor dock."} : {id:"capital",body:article};
       case "atlas_maps": return [{id,title:current.map.title,recovery:current.dirty,saved:true}];
       case "atlas_open": case "atlas_import": return structuredClone(current);
       case "atlas_tile": return Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ZrxsAAAAASUVORK5CYII="), t => t.charCodeAt(0)).buffer;
@@ -144,6 +145,29 @@ with sync_playwright() as playwright:
     expect(page.get_by_text("1 matching features", exact=True)).to_be_visible()
     page.get_by_role("button", name="Harbor", exact=True).click()
     page.get_by_role("button", name="Open linked article", exact=True).click()
+    expect(page.get_by_label("Article slug", exact=True)).to_have_value("capital")
+    # Exercise wiki navigation and draft-safe autocomplete after the Atlas jump.
+    expect(page.locator(".preview a.resolved")).to_have_count(1)
+    expect(page.locator(".preview a.unresolved")).to_have_count(1)
+    expect(page.locator(".preview a.resolved")).to_have_attribute("title", re.compile("The harbor dock"))
+    editor_body = page.get_by_label("Markdown", exact=True)
+    editor_body.fill(editor_body.input_value() + "\n[[Doc")
+    page.locator(".wiki-suggestions").get_by_role("button", name="Dock (dock)", exact=True).click()
+    expect(editor_body).to_have_value(re.compile(r"\[\[slug:dock\|Dock\]\]"))
+    page.get_by_role("button", name="Discard edits", exact=True).click()
+    page.locator(".preview a.resolved").click()
+    expect(page.get_by_label("Article slug", exact=True)).to_have_value("dock")
+    expect(page.get_by_role("heading", name="Backlinks", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Back", exact=True).click()
+    expect(page.get_by_label("Article slug", exact=True)).to_have_value("capital")
+    page.get_by_role("button", name="Forward", exact=True).click()
+    expect(page.get_by_label("Article slug", exact=True)).to_have_value("dock")
+    page.get_by_role("button", name="Back", exact=True).click()
+    page.locator(".preview a.unresolved").click()
+    expect(page.get_by_label("Article slug", exact=True)).to_have_value("missing-place")
+    expect(editor_body).to_have_value(re.compile("Missing Place"))
+    page.get_by_role("button", name="Discard edits", exact=True).click()
+    page.get_by_role("button", name="Back", exact=True).click()
     expect(page.get_by_label("Article slug", exact=True)).to_have_value("capital")
     page.get_by_role("button", name="Find on maps", exact=True).click()
     page.get_by_role("button", name="Synthetic world · Present · Harbor", exact=True).click()

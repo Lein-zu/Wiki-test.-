@@ -9,7 +9,7 @@ Use **Choose workspace** to open an existing folder or the root of a Git clone. 
 Articles are UTF-8 files named `articles/<slug>.md`. Slugs use lowercase ASCII letters, digits, hyphens and underscores. The article folder is created on the first save if it is absent. Other lore files such as `world.toml`, maps, timelines and assets can coexist in the same workspace. **Refresh disk** reloads the index after an external edit, rename or deletion.
 
 - Search matches a literal phrase against indexed article slugs and text using SQLite FTS5. Search folds case and Latin diacritics. An empty search lists all articles.
-- The live preview supports CommonMark, tables, task lists and strikethrough. Use `[[slug]]`, `[[slug|label]]` or `[label](slug.md)` to link to an article. Backlinks list the saved articles that refer to the current article. External links appear as text, images show their alt text and raw HTML is escaped.
+- The live preview supports CommonMark, tables, task lists and strikethrough. Use `[[Article title]]`, `[[Article title|label]]` or `[label](slug.md)` to link to an article. Autocomplete, colored links, hover previews, backlinks, unlinked mentions and navigation history are described in the [internal linking guide](LINKS.md). External links appear as text, images show their alt text and raw HTML is escaped.
 - **Show revisions** lists up to 100 Git commits that changed the current article path. **Load as draft** puts a historical body in the editor. Review and save it to restore that text as a new local edit.
 - Save writes Markdown with an atomic replacement and checks the editor's original text against the disk copy. If the file changed, save reports a conflict and keeps the draft in the editor. Use **Keep as new draft** to give the draft an unused slug and save a separate copy. Then reopen the original to compare. Closing the window while the editor reports unsaved edits or a pending operation prompts for confirmation. Drafts live in memory until saved. A crash or forced quit can still lose them.
 
@@ -40,7 +40,7 @@ Sync operates on matching branch names at both ends and requires an existing rem
 | `core/src/workspace.rs` | Owns workspace selection, the app-data lock and atomic preference updates. Selection and the process lock live outside the lore checkout. |
 | `core/src/git.rs` | Uses the installed Git executable for article commits, history and transport. Git calls use argument arrays and suppress interactive credential prompts. |
 | `core/src/git/sync.rs` | Pins the advertised commit, verifies branch and checkout state, validates incoming articles and enforces fast-forward sync. |
-| `core/src/markdown.rs` | Shares Markdown parsing and link interpretation between the preview and backlink indexing. The WASM dependency excludes storage and Git. |
+| `core/src/markdown.rs` and `core/src/links.rs` | Share Markdown parsing, article catalog and link resolution between the preview and backlink indexing. The WASM dependency excludes storage and Git. |
 | `core/src/atlas/` and `core/src/atlas.rs` | Define the atlas schema, planar geometry, PNG tiling, authoritative file storage and recovery. |
 | `core/src/chronology/` | Implements exact calendar conversion, event validation, range indexes, atlas validity and recovery. |
 | `src-tauri/` | Runs filesystem and Git operations outside the WebView thread. The native folder picker exposes only the selected folder to the workspace service. |
@@ -77,4 +77,4 @@ See the [engineering audit](AUDIT.md) for the tested revisions, limits, recovery
 
 In addition to the build commands above, run `cargo audit` with an up-to-date RustSec database before cutting a release. The WebAssembly UI builds without the storage feature. Use `cargo tree --locked -p loreforge-ui --target wasm32-unknown-unknown` to check its dependencies.
 
-In-app article renames and deletes, history across renames, conflict merging, macOS installers and the MCP adapter remain open.
+In-app article deletion, Git revision history across renames, conflict merging, macOS installers and the MCP adapter remain open.

@@ -266,3 +266,8 @@ small { color: #bbc5cd; }
   padding: 0.45rem;
   border-bottom: 1px solid var(--line, #394451);
 }
+
+.preview a.wiki-link.resolved { color: #84baff; }
+.preview a.wiki-link.unresolved, .preview a.wiki-link.ambiguous { color: #ff9696; text-decoration-style: dashed; }
+.wiki-suggestions { display: grid; gap: .25rem; margin: -.65rem 0 .65rem; max-height: 13rem; overflow-y: auto; }
+.wiki-suggestions button { text-align: left; }

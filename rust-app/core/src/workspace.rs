@@ -154,6 +154,19 @@ impl Workspaces {
         self.store.backlinks(id)
     }
 
+    pub fn article_catalog(&mut self) -> Result<Vec<crate::links::ArticleSummary>, String> {
+        self.store.catalog()
+    }
+
+    pub fn rename_article(
+        &mut self,
+        from: &str,
+        to: &str,
+        expected: String,
+    ) -> Result<Outcome, String> {
+        self.store.rename(from, to, expected)
+    }
+
     pub fn save(&mut self, article: Article, expected: Option<String>) -> Result<Outcome, String> {
         self.store.save(article, expected)
     }

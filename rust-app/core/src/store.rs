@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs::{self, Metadata},
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
@@ -7,7 +8,10 @@ use std::{
 use rusqlite::{params, Connection, Transaction};
 use same_file::Handle;
 
-use crate::{markdown, valid_id, Article, Outcome};
+use crate::{
+    links::{self, ArticleSummary, Resolution},
+    markdown, valid_id, Article, Outcome,
+};
 
 pub(crate) struct Store {
     root: PathBuf,
@@ -24,7 +28,7 @@ impl Store {
             .execute_batch(
                 "PRAGMA temp_store = MEMORY;
                  CREATE VIRTUAL TABLE articles USING fts5(id, body);
-                 CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, atlas_id TEXT);
+                 CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, atlas_id TEXT, summary TEXT NOT NULL);
                  CREATE INDEX article_atlas_id ON documents(atlas_id);
                  CREATE TABLE links (
                      source TEXT NOT NULL, target TEXT NOT NULL,
@@ -114,14 +118,106 @@ impl Store {
         }
     }
 
-    pub(crate) fn backlinks(&mut self, id: &str) -> Result<Vec<String>, String> {
-        check_id(id)?;
+    pub(crate) fn catalog(&mut self) -> Result<Vec<ArticleSummary>, String> {
         self.ensure_index()?;
         let mut stmt = self
             .index
-            .prepare("SELECT source FROM links WHERE target=?1 AND source<>?1 ORDER BY source")
+            .prepare("SELECT summary FROM documents ORDER BY id")
             .map_err(error)?;
-        collect_ids(&mut stmt, [id])
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(error)?;
+        rows.map(|row| serde_json::from_str(&row.map_err(error)?).map_err(error))
+            .collect()
+    }
+
+    pub(crate) fn backlinks(&mut self, id: &str) -> Result<Vec<String>, String> {
+        check_id(id)?;
+        let catalog = self.catalog()?;
+        let resolver = links::Resolver::new(&catalog);
+        let mut stmt = self
+            .index
+            .prepare("SELECT source, target FROM links WHERE source<>?1 ORDER BY source")
+            .map_err(error)?;
+        let rows = stmt
+            .query_map([id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(error)?;
+        let mut sources = BTreeSet::new();
+        for row in rows {
+            let (source, target) = row.map_err(error)?;
+            let matched = match resolver.resolve(&target) {
+                Resolution::Found(article) => article.id == id,
+                Resolution::Missing => target == id || target.strip_prefix("slug:") == Some(id), // Preserve queries for missing legacy slugs.
+                Resolution::Ambiguous => false,
+            };
+            if matched {
+                sources.insert(source);
+            }
+        }
+        Ok(sources.into_iter().collect())
+    }
+
+    pub(crate) fn rename(
+        &mut self,
+        from: &str,
+        to: &str,
+        expected: String,
+    ) -> Result<Outcome, String> {
+        check_id(from)?;
+        check_id(to)?;
+        if from == to {
+            return Err("Choose a different article slug.".into());
+        }
+        let _writer = self.begin_write()?;
+        let result = self.rename_locked(from, to, expected);
+        self.invalidate();
+        let mut outcome = result?;
+        outcome.index_warning = self
+            .refresh()
+            .err()
+            .map(|e| format!("Article moved. Index needs refresh: {e}"));
+        Ok(outcome)
+    }
+
+    fn rename_locked(&self, from: &str, to: &str, expected: String) -> Result<Outcome, String> {
+        let dir = self.article_dir(false)?.ok_or("No articles directory.")?;
+        let directory = directory_handle(&dir)?;
+        let source = dir.join(format!("{from}.md"));
+        let destination = dir.join(format!("{to}.md"));
+        let previous = read_article(&source)?;
+        check_expected(&previous, &Some(expected.clone()))?;
+        if absent_or_metadata(&destination)?.is_some() {
+            return Err("The destination slug already exists.".into());
+        }
+        // Carry old names in the authoritative Markdown, together with any
+        // stable identity marker already used by Atlas and Chronology.
+        let body = links::with_alias(&expected, from);
+        let verify = || {
+            self.verify_root()?;
+            if directory_handle(&dir)? != directory {
+                return Err("The articles directory changed while moving.".into());
+            }
+            check_expected(&read_article(&source)?, &Some(expected.clone()))
+        };
+        if fs::metadata(&source)
+            .map_err(error)?
+            .permissions()
+            .readonly()
+        {
+            return Err("The source article is read-only.".into());
+        }
+        // Publish the destination without clobbering, then remove the original.
+        // If the second operation fails, keep both files rather than lose data.
+        write_atomic(&destination, body.as_bytes(), true, verify)?;
+        if let Err(e) = verify().and_then(|()| fs::remove_file(&source).map_err(error)) {
+            return Err(format!("Destination written but original retained. Review both files and resolve the duplicate before continuing: {e}"));
+        }
+        Ok(Outcome {
+            message: format!("Moved {from} to {to}; old links remain valid."),
+            index_warning: None,
+        })
     }
 
     pub(crate) fn article(&self, id: &str) -> Result<Article, String> {
@@ -183,7 +279,7 @@ impl Store {
 
     fn save_locked(
         &mut self,
-        article: Article,
+        mut article: Article,
         expected: Option<String>,
     ) -> Result<Outcome, String> {
         check_id(&article.id)?;
@@ -210,6 +306,18 @@ impl Store {
                 && self.owner(id)?.is_some()
             {
                 return Err("Another article owns this atlas ID. Remove the copied marker.".into());
+            }
+        }
+        drop(ids);
+        // Preserve previous names for links authored by other clients as well.
+        if let Some(previous) = previous.as_deref() {
+            let old = ArticleSummary::from_markdown(&article.id, previous);
+            let new = ArticleSummary::from_markdown(&article.id, &article.body);
+            if old.title != new.title {
+                article.body = links::with_alias(&article.body, &old.title);
+            }
+            for alias in old.aliases {
+                article.body = links::with_alias(&article.body, &alias);
             }
         }
         if previous.as_ref() != Some(&article.body) {
@@ -311,9 +419,10 @@ fn collect_ids(
 }
 
 fn index_article(tx: &Transaction<'_>, id: &str, body: &str) -> Result<(), String> {
-    tx.prepare_cached("INSERT INTO documents(id,atlas_id) VALUES (?1,?2)")
+    let summary = serde_json::to_string(&ArticleSummary::from_markdown(id, body)).map_err(error)?;
+    tx.prepare_cached("INSERT INTO documents(id,atlas_id,summary) VALUES (?1,?2,?3)")
         .map_err(error)?
-        .execute(params![id, crate::atlas::article_id(body)])
+        .execute(params![id, crate::atlas::article_id(body), summary])
         .map_err(error)?;
     tx.prepare_cached("INSERT INTO articles(rowid, id, body) VALUES (last_insert_rowid(), ?1, ?2)")
         .map_err(error)?

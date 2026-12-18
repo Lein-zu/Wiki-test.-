@@ -59,6 +59,7 @@ window.__TAURI__ = {core:{invoke:async (cmd,args) => {
       case "editor_pending": return null;
       case "workspace": return [{generation:1,path:"/synthetic/chronology",is_default:true,is_git:false,git:null},null];
       case "list_articles": return ["harbor"];
+      case "article_catalog": return [{id:"harbor",title:"Harbor",aliases:[],stable,excerpt:"Harbor"}];
       case "open_article": return {id:"harbor",body:"# Harbor\n\n<!-- loreforge-id: "+stable+" -->\n"};
       case "backlinks": case "atlas_links": return [];
       case "atlas_article_slug": return "harbor";

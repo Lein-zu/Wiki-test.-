@@ -68,6 +68,8 @@ fn main() {
             commands::list_articles,
             commands::open_article,
             commands::backlinks,
+            commands::article_catalog,
+            commands::rename_article,
             commands::save_article,
             commands::history,
             commands::revision,

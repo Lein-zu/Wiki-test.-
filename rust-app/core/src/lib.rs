@@ -4,6 +4,7 @@ pub mod atlas;
 pub mod chronology;
 #[cfg(feature = "storage")]
 pub mod git;
+pub mod links;
 pub mod markdown;
 #[cfg(feature = "storage")]
 mod store;
