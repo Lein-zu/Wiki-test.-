@@ -57,6 +57,20 @@ impl Default for ArticleMetadata {
     }
 }
 
+/// Traverse only known typed lists. Opaque future payloads are not references.
+pub(crate) fn properties(fields: &BTreeMap<String, Value>) -> impl Iterator<Item = &Value> {
+    let mut pending: Vec<_> = fields.values().collect();
+    std::iter::from_fn(move || {
+        let item = pending.pop()?;
+        if item["type"] == "list" {
+            if let Some(items) = item["value"].as_array() {
+                pending.extend(items);
+            }
+        }
+        Some(item)
+    })
+}
+
 impl ArticleMetadata {
     pub fn validate(&self) -> Result<(), String> {
         check_version(self.version)?;
@@ -75,28 +89,10 @@ impl ArticleMetadata {
         Ok(())
     }
     pub fn article_targets(&self) -> BTreeSet<String> {
-        fn visit(property: &Value, result: &mut BTreeSet<String>) {
-            match property.get("type").and_then(Value::as_str) {
-                Some("article") => {
-                    if let Some(target) = property.get("value").and_then(Value::as_str) {
-                        result.insert(target.to_owned());
-                    }
-                }
-                Some("list") => {
-                    if let Some(items) = property.get("value").and_then(Value::as_array) {
-                        for item in items {
-                            visit(item, result);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        let mut result = BTreeSet::new();
-        for property in self.properties.values() {
-            visit(property, &mut result);
-        }
-        result
+        properties(&self.properties)
+            .filter(|p| p["type"] == "article")
+            .filter_map(|p| p["value"].as_str().map(str::to_owned))
+            .collect()
     }
 
     pub fn apply_template(&mut self, template: &Template) {
@@ -122,6 +118,7 @@ impl ArticleMetadata {
 
 /// A single leading, namespaced comment. Never interpret examples later in the document.
 pub fn split(body: &str) -> Result<(Option<&str>, &str), String> {
+    let body = body.strip_prefix('\u{feff}').unwrap_or(body);
     // Accommodate CRLF from external Markdown editors without touching prose line endings.
     let (header, inner) = if let Some(inner) = body.strip_prefix(START) {
         (START, inner)
@@ -147,9 +144,8 @@ pub fn split(body: &str) -> Result<(Option<&str>, &str), String> {
 pub fn read(body: &str) -> Result<ArticleMetadata, String> {
     let (raw, _) = split(body)?;
     let data = match raw {
-        Some(raw) => {
-            serde_json::from_str(raw).map_err(|e| format!("Invalid article metadata: {e}"))?
-        }
+        Some(raw) => crate::metadata_json::parse(raw)
+            .map_err(|e| format!("Invalid article metadata: {e}"))?,
         None => ArticleMetadata::default(),
     };
     data.validate()?;
@@ -169,7 +165,12 @@ pub fn write(body: &str, data: &ArticleMetadata) -> Result<String, String> {
     if value.len() > MAX_BYTES {
         return Err("Article metadata exceeds 4 MiB.".into());
     }
-    Ok(format!("{START}{value}{END}\n{prose}"))
+    let bom = if body.starts_with('\u{feff}') {
+        "\u{feff}"
+    } else {
+        ""
+    };
+    Ok(format!("{bom}{START}{value}{END}\n{prose}"))
 }
 
 fn valid_label(s: &str) -> bool {
@@ -328,8 +329,8 @@ impl Registry {
         if raw.len() > MAX_BYTES {
             return Err("Metadata registry exceeds 4 MiB.".into());
         }
-        let registry: Self =
-            serde_json::from_str(raw).map_err(|e| format!("Invalid metadata registry: {e}"))?;
+        let registry: Self = crate::metadata_json::parse(raw)
+            .map_err(|e| format!("Invalid metadata registry: {e}"))?;
         registry.validate()?;
         Ok(registry)
     }
@@ -347,6 +348,7 @@ impl Registry {
     pub fn validate(&self) -> Result<(), String> {
         check_version(self.version)?;
         let mut paths = BTreeSet::new();
+        let mut checked = BTreeSet::new();
         for (id, tag) in &self.tags {
             validate_path(id)?;
             validate_path(&tag.path)?;
@@ -362,11 +364,15 @@ impl Registry {
             let mut visited = BTreeSet::new();
             let mut current = id;
             while let Some(next) = self.tags.get(current).and_then(|t| t.redirect.as_ref()) {
+                if checked.contains(current) {
+                    break;
+                }
                 if !visited.insert(current) || !self.tags.contains_key(next) {
                     return Err("Cyclic or dangling tag redirect.".into());
                 }
                 current = next;
             }
+            checked.extend(visited);
         }
         for (name, template) in &self.templates {
             if !valid_label(name) {
@@ -446,6 +452,9 @@ impl Registry {
                     .path
                     .clone();
                 let prefix = format!("{old}/");
+                if path.starts_with(&prefix) {
+                    return Err("Cannot move a tag beneath itself.".into());
+                }
                 for tag in next
                     .tags
                     .values_mut()
@@ -565,7 +574,8 @@ pub fn property_from_input(kind: &str, text: &str) -> Result<Value, String> {
     }
     let value = match kind {
         "text" | "article" | "calendar" => json!(text),
-        _ => serde_json::from_str(text).map_err(|e| format!("Expected JSON for {kind}: {e}"))?,
+        _ => crate::metadata_json::parse(text)
+            .map_err(|e| format!("Expected JSON for {kind}: {e}"))?,
     };
     let property = json!({"type": kind, "value": value});
     validate_property(&property, 0)?;
@@ -718,6 +728,22 @@ fn num_order(a: &Value, b: &Value) -> Option<Ordering> {
         _ => a.as_f64()?.partial_cmp(&b.as_f64()?),
     }
 }
+pub fn anchor_date(calendar: &crate::chronology::Calendar) -> Option<Value> {
+    let moment = Moment {
+        axis: calendar.axis.clone(),
+        tick: calendar.rules.first()?.anchor,
+    };
+    let date = crate::chronology::CalendarEngine::new(calendar)
+        .ok()?
+        .civil_at(&moment, None)
+        .ok()?;
+    serde_json::to_value(DateRef::Civil {
+        calendar: calendar.id.clone(),
+        date,
+    })
+    .ok()
+}
+
 pub fn date_moment(value: &Value, calendars: &[crate::chronology::Calendar]) -> Option<Moment> {
     match serde_json::from_value::<DateRef>(value.clone()).ok()? {
         DateRef::Moment { moment } => Some(moment),
@@ -761,6 +787,7 @@ fn matches_property(
     data: &ArticleMetadata,
     f: &Filter,
     calendars: &[crate::chronology::Calendar],
+    operands: &mut BTreeMap<String, Option<Value>>,
 ) -> bool {
     if f.property.is_empty() {
         return true;
@@ -779,28 +806,40 @@ fn matches_property(
             let Some(kind) = value.get("type").and_then(Value::as_str) else {
                 return false;
             };
-            let Ok(other) = property_from_input(kind, &f.value) else {
+            let Some(other) = operands
+                .entry(kind.into())
+                .or_insert_with(|| property_from_input(kind, &f.value).ok())
+                .as_ref()
+            else {
                 return false;
             };
             match op {
-                "eq" => compare(value, &other, calendars)
+                "eq" => compare(value, other, calendars)
                     .map_or(value.get("value") == other.get("value"), |o| {
                         o == Ordering::Equal
                     }),
-                "lt" => compare(value, &other, calendars) == Some(Ordering::Less),
-                "gt" => compare(value, &other, calendars) == Some(Ordering::Greater),
+                "lt" => compare(value, other, calendars) == Some(Ordering::Less),
+                "gt" => compare(value, other, calendars) == Some(Ordering::Greater),
                 _ => false,
             }
         }
     }
 }
 pub fn filtered(ids: &[String], index: &Index, filter: &Filter) -> Vec<String> {
+    if filter.tags.is_empty()
+        && filter.canon.is_empty()
+        && filter.property.is_empty()
+        && filter.sort.is_empty()
+    {
+        return ids.to_vec();
+    }
     let entries: BTreeMap<_, _> = index
         .articles
         .iter()
         .map(|e| (e.id.as_str(), e.data.as_ref()))
         .collect();
     let data = |id: &str| entries.get(id).copied().flatten();
+    let mut operands = BTreeMap::new();
     let mut result: Vec<_> = ids
         .iter()
         .filter(|id| {
@@ -820,7 +859,7 @@ pub fn filtered(ids: &[String], index: &Index, filter: &Filter) -> Vec<String> {
                                 .is_some_and(|s| s.starts_with('/'))
                     })
             }) && (filter.canon.is_empty() || data.canon.as_deref() == Some(filter.canon.as_str()))
-                && matches_property(data, filter, &index.calendars)
+                && matches_property(data, filter, &index.calendars, &mut operands)
         })
         .cloned()
         .collect();

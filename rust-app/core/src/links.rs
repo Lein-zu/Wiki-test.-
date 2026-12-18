@@ -19,6 +19,8 @@ pub struct ArticleSummary {
 
 pub fn valid_target(name: &str) -> bool {
     !name.trim().is_empty()
+        && name.trim().strip_prefix("id:").is_none_or(atlas::stable_id)
+        && name.trim().strip_prefix("slug:").is_none_or(valid_id)
         && name.len() <= 512
         && !name.contains("-->")
         && !name
@@ -31,17 +33,58 @@ pub fn alias(line: &str) -> Option<&str> {
     valid_target(name).then_some(name)
 }
 
+// Only standalone HTML comments can carry identity. Fenced examples,
+// indented code, inline code and quoted Markdown stay part of the prose.
+fn marker_ranges(body: &str, prefix: &str) -> Vec<std::ops::Range<usize>> {
+    if !body.contains(prefix) {
+        return Vec::new();
+    }
+    Parser::new(body)
+        .into_offset_iter()
+        .filter_map(|(event, range)| {
+            if !matches!(event, Event::Html(_))
+                || (range.start != 0 && body.as_bytes()[range.start - 1] != b'\n')
+            {
+                return None;
+            }
+            let line = body[range.clone()].trim_end_matches(['\r', '\n']);
+            (line.starts_with(prefix) && !line.contains('\n')).then_some(range)
+        })
+        .collect()
+}
+
+pub(crate) fn markers<'a>(body: &'a str, prefix: &str) -> impl DoubleEndedIterator<Item = &'a str> {
+    marker_ranges(body, prefix)
+        .into_iter()
+        .map(|range| body[range].trim_end_matches(['\r', '\n']))
+}
+
+pub(crate) fn strip_markers(body: &str, prefix: &str, parse: fn(&str) -> Option<&str>) -> String {
+    let mut result = String::with_capacity(body.len());
+    let mut previous = 0;
+    for range in marker_ranges(body, prefix) {
+        if parse(body[range.clone()].trim_end_matches(['\r', '\n'])).is_some() {
+            result.push_str(&body[previous..range.start]);
+            previous = range.end;
+        }
+    }
+    result.push_str(&body[previous..]);
+    result
+}
+
+pub fn has_alias(body: &str, name: &str) -> bool {
+    markers(body, ALIAS_PREFIX).any(|line| alias(line) == Some(name))
+}
+
 pub fn with_alias(body: &str, name: &str) -> String {
-    if !valid_target(name) || body.lines().any(|line| alias(line) == Some(name)) {
+    if !valid_target(name) || has_alias(body, name) {
         return body.to_owned();
     }
     format!("{body}\n\n{ALIAS_PREFIX}{name} -->\n")
 }
 
 pub fn without_aliases(body: &str) -> String {
-    body.split_inclusive('\n')
-        .filter(|line| alias(line.trim_end_matches(['\r', '\n'])).is_none())
-        .collect()
+    strip_markers(body, ALIAS_PREFIX, alias)
 }
 
 impl ArticleSummary {
@@ -49,7 +92,8 @@ impl ArticleSummary {
         let mut title = String::new();
         let mut in_heading = false;
         let mut excerpt = String::new();
-        for event in Parser::new(body) {
+        let prose = crate::metadata::split(body).map_or(body, |(_, prose)| prose);
+        for event in Parser::new(prose) {
             match event {
                 Event::Start(Tag::Heading {
                     level: HeadingLevel::H1,
@@ -73,6 +117,11 @@ impl ArticleSummary {
             }
         }
         let title = title.trim();
+        let mut ids = atlas::article_ids(body);
+        let stable = ids
+            .next()
+            .filter(|_| ids.next().is_none())
+            .map(str::to_owned);
         Self {
             id: id.to_owned(),
             title: if title.is_empty() {
@@ -80,12 +129,11 @@ impl ArticleSummary {
             } else {
                 title.to_owned()
             },
-            aliases: body.lines().filter_map(alias).map(str::to_owned).collect(),
-            stable: if atlas::article_ids(body).count() == 1 {
-                atlas::article_id(body).map(str::to_owned)
-            } else {
-                None
-            },
+            aliases: markers(body, ALIAS_PREFIX)
+                .filter_map(alias)
+                .map(str::to_owned)
+                .collect(),
+            stable,
             excerpt: excerpt.chars().take(240).collect(),
         }
     }
@@ -99,11 +147,14 @@ impl ArticleSummary {
     }
 
     pub fn matches(&self, query: &str) -> bool {
-        let query = query.to_lowercase();
+        self.matches_lowercase(&query.to_lowercase())
+    }
+
+    fn matches_lowercase(&self, query: &str) -> bool {
         std::iter::once(&self.id)
             .chain(std::iter::once(&self.title))
             .chain(&self.aliases)
-            .any(|name| name.to_lowercase().contains(&query))
+            .any(|name| name.to_lowercase().contains(query))
     }
 }
 
@@ -114,54 +165,92 @@ pub enum Resolution<'a> {
     Ambiguous,
 }
 
-/// A disposable lookup derived from the catalog. None means multiple distinct
-/// articles claim a key, never that the first one wins.
-pub struct Resolver<'a> {
-    names: BTreeMap<(u8, String), Option<&'a ArticleSummary>>,
+// Names fold case, while explicit slugs and stable IDs are exact. Use the
+// same keys for preview resolution and the reverse SQLite projection.
+pub(crate) fn lookup_key(target: &str) -> String {
+    let target = target.trim();
+    if target.starts_with("id:") || target.starts_with("slug:") {
+        target.to_owned()
+    } else {
+        format!("name:{}", target.to_lowercase())
+    }
 }
 
-impl<'a> Resolver<'a> {
-    pub fn new(articles: &'a [ArticleSummary]) -> Self {
-        let mut names = BTreeMap::<(u8, String), Option<&ArticleSummary>>::new();
-        for article in articles {
-            let mut insert = |kind, key: String| {
+impl ArticleSummary {
+    pub(crate) fn keys(&self) -> impl Iterator<Item = String> + '_ {
+        std::iter::once(&self.id)
+            .chain(&self.aliases)
+            .map(|id| format!("slug:{id}"))
+            .chain(self.stable.iter().map(|id| format!("id:{id}")))
+            .chain(
+                std::iter::once(&self.id)
+                    .chain(std::iter::once(&self.title))
+                    .chain(&self.aliases)
+                    .map(|name| format!("name:{}", name.to_lowercase())),
+            )
+    }
+}
+
+/// An owned lookup for repeated previews. Rebuild only when the catalog changes.
+#[derive(Default, PartialEq)]
+pub struct Lookup {
+    articles: Vec<ArticleSummary>,
+    names: BTreeMap<String, Option<usize>>,
+}
+impl Lookup {
+    pub fn suggestions(&self, query: &str) -> impl Iterator<Item = &ArticleSummary> {
+        let lower = query.to_lowercase();
+        self.iter()
+            .filter(move |a| a.matches_lowercase(&lower))
+            .take(12)
+    }
+    pub fn iter(&self) -> std::slice::Iter<'_, ArticleSummary> {
+        self.articles.iter()
+    }
+    pub fn new(articles: Vec<ArticleSummary>) -> Self {
+        Self {
+            names: Self::index(&articles),
+            articles,
+        }
+    }
+    fn index(articles: &[ArticleSummary]) -> BTreeMap<String, Option<usize>> {
+        let mut names = BTreeMap::<String, Option<usize>>::new();
+        for (i, article) in articles.iter().enumerate() {
+            for key in article.keys() {
                 names
-                    .entry((kind, key))
-                    .and_modify(|value| {
-                        if value.is_some_and(|old| old.id != article.id) {
-                            *value = None;
+                    .entry(key)
+                    .and_modify(|old| {
+                        if old.is_some_and(|n| articles[n].id != article.id) {
+                            *old = None
                         }
                     })
-                    .or_insert(Some(article));
-            };
-            insert(1, article.id.clone());
-            if let Some(stable) = &article.stable {
-                insert(2, stable.clone());
-            }
-            for alias in &article.aliases {
-                insert(1, alias.clone());
-            }
-            for name in std::iter::once(&article.id)
-                .chain(std::iter::once(&article.title))
-                .chain(&article.aliases)
-            {
-                insert(0, name.to_lowercase());
+                    .or_insert(Some(i));
             }
         }
-        Self { names }
+        names
     }
+    pub fn resolver(&self) -> Resolver<'_> {
+        Resolver {
+            articles: &self.articles,
+            names: std::borrow::Cow::Borrowed(&self.names),
+        }
+    }
+}
 
+pub struct Resolver<'a> {
+    articles: &'a [ArticleSummary],
+    names: std::borrow::Cow<'a, BTreeMap<String, Option<usize>>>,
+}
+impl<'a> Resolver<'a> {
+    pub fn new(articles: &'a [ArticleSummary]) -> Self {
+        Self {
+            articles,
+            names: std::borrow::Cow::Owned(Lookup::index(articles)),
+        }
+    }
     pub fn resolve(&self, target: &str) -> Resolution<'a> {
-        let target = target.trim();
-        let key = if let Some(stable) = target.strip_prefix("id:") {
-            (2, stable.to_owned())
-        } else if let Some(slug) = target.strip_prefix("slug:") {
-            (1, slug.to_owned())
-        } else {
-            (0, target.to_lowercase())
-        };
-        match self.names.get(&key) {
-            Some(Some(article)) => Resolution::Found(article),
+        match self.names.get(&lookup_key(target)) {
+            Some(Some(i)) => Resolution::Found(&self.articles[*i]),
             Some(None) => Resolution::Ambiguous,
             None => Resolution::Missing,
         }
@@ -193,8 +282,15 @@ pub fn suggested_slug(target: &str) -> Option<String> {
 /// Return unambiguous mentions, excluding explicit links and code (parser supplies
 /// only ordinary prose). A word boundary avoids matching "Uon" inside "Uonish".
 pub fn mentions(prose: &str, source: &str, articles: &[ArticleSummary]) -> BTreeSet<String> {
+    mentions_with_resolver(prose, source, &Resolver::new(articles))
+}
+pub fn mentions_with_resolver(
+    prose: &str,
+    source: &str,
+    resolver: &Resolver<'_>,
+) -> BTreeSet<String> {
+    let articles = resolver.articles;
     let prose = prose.to_lowercase();
-    let resolver = Resolver::new(articles);
     let word = |c: char| c.is_alphanumeric() || c == '_';
     articles
         .iter()

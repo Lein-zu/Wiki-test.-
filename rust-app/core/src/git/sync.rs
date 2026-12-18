@@ -35,9 +35,7 @@ impl Git {
             (Direction::Pull, false, true) => Ok("Local branch is ahead. Push to publish its commits.".into()),
             (Direction::Push, true, _) => Err("The remote branch is ahead. Pull before pushing.".into()),
             (Direction::Push, false, true) => {
-                self.validate_atlas(remote, &local)?;
-                self.validate_chronology(remote, &local)?;
-                self.validate_metadata(remote, &local)?;
+                self.validate_incoming(remote,&local)?;
                 self.verify_snapshot(expected, &local)?;
                 let refspec = format!("{local}:{remote_ref}");
                 self.network(
@@ -108,10 +106,12 @@ impl Git {
                 found = true;
             }
         }
-        if !found {
-            return Ok(());
-        }
-        let tree = self.run(["ls-tree", "-z", &format!("{remote}:articles")])?;
+        let tree = if found {
+            self.run(["ls-tree", "-z", &format!("{remote}:articles")])?
+        } else {
+            Vec::new()
+        };
+        let mut has_articles = false;
         for entry in tree.split(|b| *b == 0).filter(|e| !e.is_empty()) {
             let (header, name) = std::str::from_utf8(entry)
                 .map_err(|_| "Non-UTF-8 article path.")?
@@ -120,11 +120,30 @@ impl Git {
             if !name.to_ascii_lowercase().ends_with(".md") {
                 continue;
             }
+            has_articles = true;
             if !name.strip_suffix(".md").is_some_and(valid_id)
                 || !(header.starts_with("100644 blob ") || header.starts_with("100755 blob "))
             {
                 return Err("Incoming Markdown must use regular files and portable article slugs. Review the remote tree in Git.".into());
             }
+        }
+        if !has_articles
+            && self
+                .run([
+                    "ls-tree",
+                    "-r",
+                    "-z",
+                    "--name-only",
+                    local,
+                    "--",
+                    "articles",
+                ])?
+                .split(|c| *c == 0)
+                .any(|path| path.ends_with(b".md"))
+        {
+            return Err(
+                "Sync would remove all Markdown articles. Review this deletion in Git.".into(),
+            );
         }
         let changes = self.run([
             "diff",
@@ -138,10 +157,75 @@ impl Git {
             "--",
             ARTICLE_PATHSPEC,
         ])?;
+        let mut incoming = std::collections::BTreeSet::new();
         for path in changes.split(|b| *b == 0).filter(|p| !p.is_empty()) {
             let path = std::str::from_utf8(path).map_err(|_| "Non-UTF-8 article path.")?;
-            self.text(["cat-file", "blob", &format!("{remote}:{path}")])
+            let body = self
+                .text(["cat-file", "blob", &format!("{remote}:{path}")])
                 .map_err(|_| "Cannot read incoming article as UTF-8. Review it in Git.")?;
+            crate::metadata::read(&body).map_err(|e| format!("Invalid metadata in {path}: {e}"))?;
+            let mut markers = crate::atlas::article_ids(&body);
+            if let Some(id) = markers.next() {
+                if markers.next().is_some() || !incoming.insert(id.to_owned()) {
+                    return Err(format!("Duplicate article identities in {path}."));
+                }
+            }
+        }
+        // A move transfers the old marker to an added/modified blob. Reject
+        // removals and replacements without a destination before checkout.
+        let prior = self.run([
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--name-only",
+            "--diff-filter=DMT",
+            "-z",
+            local,
+            remote,
+            "--",
+            ARTICLE_PATHSPEC,
+        ])?;
+        for path in prior.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+            let path = std::str::from_utf8(path).map_err(|_| "Non-UTF-8 article path.")?;
+            let old = self.text(["cat-file", "blob", &format!("{local}:{path}")])?;
+            for marker in crate::atlas::article_ids(&old) {
+                if !incoming.remove(marker) {
+                    return Err(format!("Sync would drop the stable article ID from {path}. Review the deletion in Git."));
+                }
+            }
+        }
+        if !incoming.is_empty() {
+            // Only genuinely new claims can collide with an unchanged article.
+            // Git narrows candidates. The Markdown parser excludes code samples.
+            let candidates = self.output([
+                "grep",
+                "--no-textconv",
+                "-a",
+                "-F",
+                "-l",
+                "-z",
+                "-e",
+                "<!-- loreforge-id: ",
+                local,
+                "--",
+                ARTICLE_PATHSPEC,
+            ])?;
+            match candidates.status.code() {
+                Some(1) => return Ok(()),
+                Some(0) => (),
+                _ => return Err("Could not check existing article identities in Git.".into()),
+            }
+            for path in candidates
+                .stdout
+                .split(|b| *b == 0)
+                .filter(|p| !p.is_empty())
+            {
+                let spec = std::str::from_utf8(path).map_err(|_| "Non-UTF-8 article path.")?;
+                let body = self.text(["cat-file", "blob", spec])?;
+                if crate::atlas::article_ids(&body).any(|id| incoming.contains(id)) {
+                    return Err("Sync would duplicate an existing article identity. Review the copied marker in Git.".into());
+                }
+            }
         }
         Ok(())
     }
@@ -237,6 +321,11 @@ impl Git {
             }
         }
         if !present {
+            if !self.run(["ls-tree", "-z", old, "--", ATLAS])?.is_empty() {
+                return Err(
+                    "Sync would remove the entire Atlas. Review this deletion in Git.".into(),
+                );
+            }
             return Ok(());
         }
         let listing = self.run(["ls-tree", "-r", "-t", "-l", "-z", target, "--", ATLAS])?;

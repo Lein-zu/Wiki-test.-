@@ -7,6 +7,7 @@ pub mod git;
 pub mod links;
 pub mod markdown;
 pub mod metadata;
+mod metadata_json;
 #[cfg(feature = "storage")]
 mod sample;
 #[cfg(feature = "storage")]

@@ -30,7 +30,10 @@ fn edit_registry(editor: Editor, edit: RegistryEdit) {
         let outcome: Outcome = editor
             .call("edit_metadata_registry", RegistryRequest { expected, edit })
             .await?;
-        editor.list().await?;
+        editor
+            .list()
+            .await
+            .map_err(|e| format!("{} Refresh failed: {e}", outcome.message))?;
         Ok(outcome.message)
     });
 }
@@ -68,12 +71,18 @@ fn bulk(editor: Editor, tag: String, add: bool) {
                 },
             )
             .await?;
-        editor.list().await?;
+        editor
+            .list()
+            .await
+            .map_err(|e| format!("{} Refresh failed: {e}", outcome.message))?;
         let current = editor
             .draft
             .with_untracked(|d| d.expected.as_ref().map(|_| d.id.clone()));
         if let Some(id) = current {
-            editor.load_article(id).await?;
+            editor
+                .load_article(id)
+                .await
+                .map_err(|e| format!("{} Reload failed: {e}", outcome.message))?;
         }
         Ok(outcome.index_warning.unwrap_or(outcome.message))
     });
@@ -81,6 +90,18 @@ fn bulk(editor: Editor, tag: String, add: bool) {
 
 #[component]
 fn TagSelect(editor: Editor, value: RwSignal<String>, label: &'static str) -> impl IntoView {
+    Effect::new(move |_| {
+        let selected = value.get_untracked();
+        let active = editor.metadata.with(|i| {
+            i.registry
+                .tags
+                .get(&selected)
+                .is_some_and(|t| !t.removed && t.redirect.is_none())
+        });
+        if !selected.is_empty() && !active {
+            value.set(String::new());
+        }
+    });
     view! {
         <label>{label}
             <select aria-label=label prop:value=move || value.get()
@@ -250,6 +271,7 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
         kind.set("text".into());
         value.set(String::new());
         template.set(String::new());
+        template_name.set(String::new());
         atlas_choices.set(Vec::new());
         map_id.set(String::new());
         maps.set(Vec::new());
@@ -333,7 +355,7 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                                     let kind=check_property["type"].as_str().unwrap_or("");
                                     let value=&check_property["value"];
                                     match kind {
-                                        "article" if !editor.catalog.with(|items| matches!(loreforge_core::links::resolve(value.as_str().unwrap_or(""),items),loreforge_core::links::Resolution::Found(_))) => "Unresolved article reference",
+                                        "article" if !editor.catalog.with(|items| matches!(items.resolver().resolve(value.as_str().unwrap_or("")),loreforge_core::links::Resolution::Found(_))) => "Unresolved article reference",
                                         "calendar" if !editor.metadata.with(|i| i.calendars.iter().any(|c| Some(c.id.as_str())==value.as_str())) => "Unresolved saved calendar",
                                         "date" if !editor.metadata.with(|i| metadata::date_moment(value,&i.calendars).is_some()) => "Date does not resolve in saved calendars",
                                         _ => "",
@@ -376,8 +398,8 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                 }}</small>
                 <Show when=move || kind.get()=="article">
                     <div class="metadata-suggestions">
-                        <For each=move || editor.catalog.with(|items| items.iter().filter(|a| a.matches(&value.get())).take(12).cloned().collect::<Vec<_>>())
-                            key=|a| a.id.clone() children=move |a| {
+                        <For each=move || editor.catalog.with(|items| items.suggestions(&value.get()).cloned().collect::<Vec<_>>())
+                            key=|a| (a.id.clone(),a.title.clone(),a.stable.clone()) children=move |a| {
                                 let target=a.reference();let label=format!("{} ({})",a.title,a.id);
                                 view! {<button type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}
                             }/>
@@ -385,14 +407,14 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                 </Show>
                 <Show when=move || kind.get()=="calendar" || kind.get()=="date">
                     <div class="metadata-suggestions">
-                        <For each=move || editor.metadata.with(|i| i.calendars.clone()) key=|c| c.id.clone()
+                        <For each=move || editor.metadata.with(|i| i.calendars.clone()) key=|c| serde_json::to_string(c).unwrap_or_default()
                             children=move |calendar| {
                                 let id=calendar.id.clone();
-                                let rule=calendar.rules.first().map(|r|r.id.clone()).unwrap_or_default();
-                                let year=calendar.rules.first().map_or(1, |r|r.anchor_year);
+                                let date=metadata::anchor_date(&calendar);
                                 view! {<button type="button" disabled=disabled on:click=move |_| {
                                     if kind.get_untracked()=="calendar" {value.set(id.clone());}
-                                    else {value.set(serde_json::json!({"kind":"civil","calendar":id,"date":{"rule":rule,"year":year,"day":1,"time":0}}).to_string());}
+                                    else if let Some(date)=&date {value.set(date.to_string());}
+                                    else {editor.message.set("This calendar has no valid anchor date.".into());}
                                 }>{calendar.name}</button>}
                             }/>
                     </div>

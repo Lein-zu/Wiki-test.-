@@ -61,8 +61,10 @@ fn escape_attribute(value: &str) -> String {
 }
 
 pub fn render_with_catalog(source: &str, catalog: &[ArticleSummary]) -> Markdown {
+    render_with_resolver(source, &links::Resolver::new(catalog))
+}
+pub fn render_with_resolver(source: &str, resolver: &links::Resolver<'_>) -> Markdown {
     let (events, targets) = parse(source);
-    let resolver = links::Resolver::new(catalog);
     let events = events.into_iter().map(|event| {
         if let Event::Start(Tag::Link { ref dest_url, .. }) = event {
             if let Some(target) = target_from_href(dest_url) {
@@ -124,6 +126,48 @@ pub(crate) fn targets(source: &str) -> BTreeSet<String> {
     parse(source).1
 }
 
+/// Byte offsets refer to the textarea string, including any metadata prefix.
+pub fn completion_range(value: &str, cursor: usize) -> Option<(usize, usize, String)> {
+    let before = value.get(..cursor)?;
+    let start = before.rfind("[[")?;
+    let query = &before[start + 2..];
+    if query.contains(['[', ']', '|', '\n', '\r'])
+        || before[..start]
+            .bytes()
+            .rev()
+            .take_while(|b| *b == b'\\')
+            .count()
+            % 2
+            == 1
+    {
+        return None;
+    }
+    let (_, prose) = crate::metadata::split(value).ok()?;
+    let offset = start.checked_sub(value.len() - prose.len())?;
+    for (event, range) in Parser::new(prose).into_offset_iter() {
+        if range.start > offset {
+            break;
+        }
+        if range.contains(&offset)
+            && matches!(
+                event,
+                Event::Code(_)
+                    | Event::Html(_)
+                    | Event::InlineHtml(_)
+                    | Event::Start(Tag::CodeBlock(_) | Tag::Image { .. } | Tag::Link { .. })
+            )
+        {
+            return None;
+        }
+    }
+    let tail = &value[cursor..];
+    let end = tail
+        .find("]]")
+        .filter(|pos| !tail[..*pos].contains(['[', ']', '\n', '\r']))
+        .map_or(cursor, |pos| cursor + pos + 2);
+    Some((start, end, query.to_owned()))
+}
+
 fn parse(source: &str) -> (Vec<Event<'_>>, BTreeSet<String>) {
     let source = crate::metadata::split(source).map_or(source, |(_, prose)| prose);
     let options = Options::ENABLE_TABLES
@@ -183,7 +227,7 @@ fn parse(source: &str) -> (Vec<Event<'_>>, BTreeSet<String>) {
                 }
             }
             Event::Html(raw) | Event::InlineHtml(raw) => {
-                if (crate::atlas::article_id(raw.trim()).is_none()
+                if (crate::atlas::marker_id(raw.trim()).is_none()
                     && links::alias(raw.trim()).is_none())
                     || raw.trim().lines().count() != 1
                 {

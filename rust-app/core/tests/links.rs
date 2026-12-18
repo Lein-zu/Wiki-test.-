@@ -150,3 +150,120 @@ fn title_changes_preserve_the_old_name_and_escaped_links_are_not_indexed() {
         .targets
         .contains("Not a link"));
 }
+
+#[test]
+fn code_examples_and_malformed_links_are_not_identities() {
+    use loreforge_core::{atlas, links};
+    let stable = "a".repeat(32);
+    let example=format!("\u{feff}# Notes\n\n```md\n<!-- loreforge-id: {stable} -->\n<!-- loreforge-alias: Hidden -->\n```\n");
+    let body = links::with_alias(&atlas::attach_article_id(&example, &stable), "Real");
+    let summary = ArticleSummary::from_markdown("notes", &body);
+    assert_eq!(summary.aliases, ["Real"]);
+    assert_eq!(summary.stable.as_deref(), Some(stable.as_str()));
+    let copy = links::without_aliases(&atlas::without_article_id(&body));
+    assert!(copy.starts_with(&example));
+    assert_eq!(atlas::article_id(&copy), None);
+    assert!(
+        markdown::render("[[id:broken]] [[slug:BAD]] [[slug:con]] [[unfinished")
+            .targets
+            .is_empty()
+    );
+    for input in [
+        "\\[[Foo",
+        "\n```\n[[Foo",
+        "<!-- loreforge-metadata\n{\"a\":\"[[Foo\"}\n-->",
+        "`[[Foo`",
+    ] {
+        assert!(
+            markdown::completion_range(input, input.find("Foo").unwrap() + 3).is_none(),
+            "{input}"
+        );
+    }
+    let input = "🐚 [[Fén|a ferry]]";
+    let (start, end, query) = markdown::completion_range(input, input.find('|').unwrap()).unwrap();
+    assert_eq!(
+        (&input[start..end], query.as_str()),
+        ("[[Fén|a ferry]]", "Fén")
+    );
+}
+
+#[test]
+fn incremental_reverse_index_agrees_with_resolver_across_collisions() {
+    let data = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(data.path()).unwrap();
+    w.save(
+        article("source", "[[UÖN]] [[uön]] [[slug:a]] [[source]]"),
+        None,
+    )
+    .unwrap();
+    w.save(article("a", "# Uön"), None).unwrap();
+    w.save(article("b", "# uön"), None).unwrap();
+    w.rename_article("a", "new-a", "# Uön".into()).unwrap();
+    for (id, expected) in [("new-a", vec!["source"]), ("b", vec![]), ("source", vec![])] {
+        assert_eq!(w.backlinks(id).unwrap(), expected);
+    }
+    w.save(article("a", "# Reused"), None).unwrap();
+    assert!(w.backlinks("new-a").unwrap().is_empty());
+    assert!(w.backlinks("a").unwrap().is_empty());
+    w.refresh().unwrap();
+    assert!(w.backlinks("new-a").unwrap().is_empty());
+    assert!(w.backlinks("a").unwrap().is_empty());
+}
+
+#[test]
+fn generated_backlinks_match_preview_resolution_before_and_after_rebuild() {
+    use loreforge_core::links::Resolver;
+    use std::collections::{BTreeMap, BTreeSet};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = Workspaces::open(dir.path()).unwrap();
+    // Uneven moduli create a mixture of collisions, unique names, missing
+    // targets, self links, cycles and repeated sources without a random seed.
+    for n in 0..48 {
+        let slug = format!("port-{n}");
+        let body=format!("# Île {}\n\n[[ÎLE {}]] [[slug:port-{}]] [[湾{}]] [[port-{n}]]\n\n<!-- loreforge-alias: 湾{} -->\n",n%31,(n*7)%37,(n+1)%48,(n*13)%47,n%41);
+        app.save(article(&slug, &body), None).unwrap();
+    }
+    for n in (0..48).step_by(5) {
+        let slug = format!("port-{n}");
+        app.rename_article(
+            &slug,
+            &format!("port-new-{n}"),
+            app.article(&slug).unwrap().body,
+        )
+        .unwrap();
+    }
+    let catalog = app.article_catalog().unwrap();
+    let resolver = Resolver::new(&catalog);
+    let mut expected = BTreeMap::new();
+    for source in &catalog {
+        let body = app.article(&source.id).unwrap().body;
+        for target in markdown::render_with_resolver(&body, &resolver).targets {
+            if let Resolution::Found(dest) = resolver.resolve(&target) {
+                if dest.id != source.id {
+                    expected
+                        .entry(&dest.id)
+                        .or_insert_with(BTreeSet::new)
+                        .insert(source.id.clone());
+                }
+            }
+        }
+    }
+    for rebuild in [false, true] {
+        if rebuild {
+            app.refresh().unwrap();
+        }
+        for item in &catalog {
+            let found = app
+                .backlinks(&item.id)
+                .unwrap()
+                .into_iter()
+                .collect::<BTreeSet<_>>();
+            assert_eq!(
+                &found,
+                expected.get(&item.id).unwrap_or(&BTreeSet::new()),
+                "{}",
+                item.id
+            );
+        }
+    }
+}

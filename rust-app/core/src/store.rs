@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, Metadata},
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
@@ -9,7 +9,7 @@ use rusqlite::{params, Connection, Transaction};
 use same_file::Handle;
 
 use crate::{
-    links::{self, ArticleSummary, Resolution},
+    links::{self, ArticleSummary},
     markdown, metadata, valid_id, Article, Outcome,
 };
 
@@ -30,6 +30,8 @@ impl Store {
                  CREATE VIRTUAL TABLE articles USING fts5(id, body);
                  CREATE TABLE documents (rowid INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, atlas_id TEXT, summary TEXT NOT NULL, metadata TEXT NOT NULL);
                  CREATE INDEX article_atlas_id ON documents(atlas_id);
+                 CREATE TABLE names (key TEXT NOT NULL, article TEXT NOT NULL, PRIMARY KEY(key,article)) WITHOUT ROWID;
+                 CREATE INDEX names_by_article ON names(article);
                  CREATE TABLE links (
                      source TEXT NOT NULL, target TEXT NOT NULL,
                      PRIMARY KEY (target, source)
@@ -79,8 +81,10 @@ impl Store {
         self.index_dirty = true;
         let directory = self.article_dir(false)?;
         let tx = self.index.transaction().map_err(error)?;
-        tx.execute_batch("DELETE FROM articles; DELETE FROM documents; DELETE FROM links;")
-            .map_err(error)?;
+        tx.execute_batch(
+            "DELETE FROM articles; DELETE FROM documents; DELETE FROM links; DELETE FROM names;",
+        )
+        .map_err(error)?;
         if let Some(dir) = directory {
             for entry in fs::read_dir(dir).map_err(error)? {
                 let path = entry.map_err(error)?.path();
@@ -227,6 +231,17 @@ impl Store {
             if before == data {
                 continue;
             }
+            let path = self
+                .article_dir(false)?
+                .ok_or("Missing articles directory.")?
+                .join(format!("{id}.md"));
+            if fs::symlink_metadata(path)
+                .map_err(error)?
+                .permissions()
+                .readonly()
+            {
+                return Err(format!("Article {id} is read-only. No tags changed."));
+            }
             let body = metadata::write(&old.body, &data)?;
             plan.push((Article { id, body }, old.body));
         }
@@ -253,30 +268,24 @@ impl Store {
 
     pub(crate) fn backlinks(&mut self, id: &str) -> Result<Vec<String>, String> {
         check_id(id)?;
-        let catalog = self.catalog()?;
-        let resolver = links::Resolver::new(&catalog);
+        self.ensure_index()?;
+        // Only consider keys uniquely owned by this article. Missing slugs
+        // retain their legacy incoming links, unless an alias now owns them.
         let mut stmt = self
             .index
-            .prepare("SELECT source, target FROM links WHERE source<>?1 ORDER BY source")
+            .prepare(
+                "WITH candidates(key) AS (
+                SELECT key FROM names WHERE article=?1
+                UNION ALL SELECT 'slug:'||?1
+                UNION ALL SELECT 'name:'||?1
+            )
+            SELECT DISTINCT l.source FROM candidates c JOIN links l ON l.target=c.key
+            WHERE l.source<>?1 AND NOT EXISTS
+              (SELECT 1 FROM names n WHERE n.key=c.key AND n.article<>?1)
+            ORDER BY l.source",
+            )
             .map_err(error)?;
-        let rows = stmt
-            .query_map([id], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })
-            .map_err(error)?;
-        let mut sources = BTreeSet::new();
-        for row in rows {
-            let (source, target) = row.map_err(error)?;
-            let matched = match resolver.resolve(&target) {
-                Resolution::Found(article) => article.id == id,
-                Resolution::Missing => target == id || target.strip_prefix("slug:") == Some(id), // Preserve queries for missing legacy slugs.
-                Resolution::Ambiguous => false,
-            };
-            if matched {
-                sources.insert(source);
-            }
-        }
-        Ok(sources.into_iter().collect())
+        collect_ids(&mut stmt, [id])
     }
 
     pub(crate) fn rename(
@@ -292,10 +301,11 @@ impl Store {
         }
         let _writer = self.begin_write()?;
         let result = self.rename_locked(from, to, expected);
-        self.invalidate();
-        let mut outcome = result?;
+        let mut outcome = result.inspect_err(|_| self.invalidate())?;
         outcome.index_warning = self
-            .refresh()
+            .article(to)
+            .and_then(|article| self.update_index(from, &article))
+            .inspect_err(|_| self.invalidate())
             .err()
             .map(|e| format!("Article moved. Index needs refresh: {e}"));
         Ok(outcome)
@@ -314,6 +324,9 @@ impl Store {
         // Carry old names in the authoritative Markdown, together with any
         // stable identity marker already used by Atlas and Chronology.
         let body = links::with_alias(&expected, from);
+        if !links::has_alias(&body, from) {
+            return Err("Close unfinished Markdown blocks before moving this article.".into());
+        }
         let verify = || {
             self.verify_root()?;
             if directory_handle(&dir)? != directory {
@@ -357,7 +370,19 @@ impl Store {
     // A successful index hit cannot detect an external copy. Verify identities
     // against Markdown without rebuilding the full-text index on each navigation.
     fn owner(&self, id: &str) -> Result<Option<String>, String> {
-        let mut owner = None;
+        Ok(self.owners(&BTreeSet::from([id]))?.remove(id))
+    }
+
+    // Recheck identities introduced by a draft in one pass before publishing.
+    pub(crate) fn check_article_links(&self, ids: BTreeSet<&str>) -> Result<(), String> {
+        if !ids.is_empty() && self.owners(&ids)?.len() != ids.len() {
+            return Err("A linked article disappeared before save. Restore the Markdown or update the draft.".into());
+        }
+        Ok(())
+    }
+
+    fn owners(&self, ids: &BTreeSet<&str>) -> Result<BTreeMap<String, String>, String> {
+        let mut owners = BTreeMap::new();
         if let Some(dir) = self.article_dir(false)? {
             for entry in fs::read_dir(dir).map_err(error)? {
                 let path = entry.map_err(error)?.path();
@@ -367,15 +392,18 @@ impl Store {
                 let Some(body) = read_article(&path)? else {
                     continue;
                 };
-                if crate::atlas::article_ids(&body).any(|value| value == id) {
-                    if owner.is_some() || crate::atlas::article_ids(&body).count() != 1 {
+                let markers = crate::atlas::article_ids(&body).collect::<Vec<_>>();
+                for &id in &markers {
+                    if ids.contains(id)
+                        && (markers.len() != 1
+                            || owners.insert(id.to_owned(), slug.to_owned()).is_some())
+                    {
                         return Err("Multiple article markers match this atlas ID. Resolve duplicate Markdown identities.".into());
                     }
-                    owner = Some(slug.to_owned());
                 }
             }
         }
-        Ok(owner)
+        Ok(owners)
     }
 
     pub(crate) fn article_for_atlas_id(&self, id: &str) -> Result<String, String> {
@@ -412,8 +440,8 @@ impl Store {
         check_expected(&previous, &expected)?;
         // A prose-only replacement from a client must not discard metadata.
         if let Some(old) = previous.as_deref() {
-            if let Ok((Some(_), prose)) = metadata::split(old) {
-                if metadata::split(&article.body)?.0.is_none() {
+            if metadata::split(&article.body)?.0.is_none() {
+                if let (Some(_), prose) = metadata::split(old)? {
                     article.body = format!("{}{}", &old[..old.len() - prose.len()], article.body);
                 }
             }
@@ -449,11 +477,21 @@ impl Store {
         if let Some(previous) = previous.as_deref() {
             let old = ArticleSummary::from_markdown(&article.id, previous);
             let new = ArticleSummary::from_markdown(&article.id, &article.body);
-            if old.title != new.title {
-                article.body = links::with_alias(&article.body, &old.title);
-            }
-            for alias in old.aliases {
+            let title =
+                (old.title != new.title && links::valid_target(&old.title)).then_some(old.title);
+            let current: BTreeSet<_> = new.aliases.into_iter().collect();
+            for alias in old
+                .aliases
+                .into_iter()
+                .chain(title)
+                .filter(|a| !current.contains(a))
+            {
                 article.body = links::with_alias(&article.body, &alias);
+                if !links::has_alias(&article.body, &alias) {
+                    return Err(
+                        "Close unfinished Markdown blocks to preserve prior aliases.".into(),
+                    );
+                }
             }
         }
         if previous.as_ref() != Some(&article.body) {
@@ -467,7 +505,7 @@ impl Store {
         }
 
         let index_warning = self
-            .update_index(&article)
+            .update_index(&article.id, &article)
             .err()
             .map(|e| format!("Markdown saved. Index needs refresh: {e}"));
         self.index_dirty |= index_warning.is_some();
@@ -477,7 +515,40 @@ impl Store {
         })
     }
 
+    // Before destructive changes consult the authoritative headers, including
+    // external edits that have not reached the disposable index.
+    pub(crate) fn check_properties(
+        &self,
+        invalid: impl Fn(&serde_json::Value) -> bool,
+    ) -> Result<(), String> {
+        if let Some(dir) = self.article_dir(false)? {
+            for entry in fs::read_dir(dir).map_err(error)? {
+                let path = entry.map_err(error)?.path();
+                let Some(id) = markdown_id(&path) else {
+                    continue;
+                };
+                let Some(body) = read_article(&path)? else {
+                    continue;
+                };
+                let data =
+                    metadata::read(&body).map_err(|e| format!("Check metadata in {id}: {e}"))?;
+                if metadata::properties(&data.properties).any(&invalid) {
+                    return Err(format!("Update the linked property in article {id} before removing or changing this target."));
+                }
+            }
+        }
+        for (name, template) in self.metadata_registry()?.0.templates {
+            if metadata::properties(&template.properties).any(&invalid) {
+                return Err(format!(
+                    "Update the linked property in template {name} first."
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn validate_articles(&self) -> Result<(), String> {
+        let mut identities = BTreeSet::new();
         if let Some(dir) = self.article_dir(false)? {
             for entry in fs::read_dir(dir).map_err(error)? {
                 let path = entry.map_err(error)?.path();
@@ -491,14 +562,26 @@ impl Store {
                             path.display()
                         ));
                     }
-                    read_article(&path)?;
+                    let body =
+                        read_article(&path)?.ok_or("Article disappeared during validation.")?;
+                    metadata::read(&body)
+                        .map_err(|e| format!("Invalid metadata in {}: {e}", path.display()))?;
+                    let mut markers = crate::atlas::article_ids(&body);
+                    if let Some(id) = markers.next() {
+                        if markers.next().is_some() || !identities.insert(id.to_owned()) {
+                            return Err(format!(
+                                "Resolve duplicate Markdown identities in {} before syncing.",
+                                path.display()
+                            ));
+                        }
+                    }
                 }
             }
         }
         Ok(())
     }
 
-    fn update_index(&mut self, article: &Article) -> Result<(), String> {
+    fn update_index(&mut self, previous_id: &str, article: &Article) -> Result<(), String> {
         self.verify_root()?;
         if self.index_dirty {
             // The atomic write has already committed, so the rebuild includes this article.
@@ -507,12 +590,14 @@ impl Store {
         let tx = self.index.transaction().map_err(error)?;
         tx.execute(
             "DELETE FROM articles WHERE rowid=(SELECT rowid FROM documents WHERE id=?1)",
-            [&article.id],
+            [previous_id],
         )
         .map_err(error)?;
-        tx.execute("DELETE FROM documents WHERE id=?1", [&article.id])
+        tx.execute("DELETE FROM documents WHERE id=?1", [previous_id])
             .map_err(error)?;
-        tx.execute("DELETE FROM links WHERE source=?1", [&article.id])
+        tx.execute("DELETE FROM links WHERE source=?1", [previous_id])
+            .map_err(error)?;
+        tx.execute("DELETE FROM names WHERE article=?1", [previous_id])
             .map_err(error)?;
         index_article(&tx, &article.id, &article.body)?;
         tx.commit().map_err(error)
@@ -555,16 +640,19 @@ fn collect_ids(
 }
 
 fn index_article(tx: &Transaction<'_>, id: &str, body: &str) -> Result<(), String> {
-    let summary = serde_json::to_string(&ArticleSummary::from_markdown(id, body)).map_err(error)?;
-    let metadata = serde_json::to_string(&metadata::Entry::from_body(id, body)).map_err(error)?;
+    let article = ArticleSummary::from_markdown(id, body);
+    let mut insert = tx
+        .prepare_cached("INSERT OR IGNORE INTO names(key,article) VALUES (?1,?2)")
+        .map_err(error)?;
+    for key in article.keys() {
+        insert.execute(params![key, id]).map_err(error)?;
+    }
+    let summary = serde_json::to_string(&article).map_err(error)?;
+    let entry = metadata::Entry::from_body(id, body);
+    let metadata = serde_json::to_string(&entry).map_err(error)?;
     tx.prepare_cached("INSERT INTO documents(id,atlas_id,summary,metadata) VALUES (?1,?2,?3,?4)")
         .map_err(error)?
-        .execute(params![
-            id,
-            crate::atlas::article_id(body),
-            summary,
-            metadata
-        ])
+        .execute(params![id, article.stable, summary, metadata])
         .map_err(error)?;
     tx.prepare_cached("INSERT INTO articles(rowid, id, body) VALUES (last_insert_rowid(), ?1, ?2)")
         .map_err(error)?
@@ -574,14 +662,16 @@ fn index_article(tx: &Transaction<'_>, id: &str, body: &str) -> Result<(), Strin
         ])
         .map_err(error)?;
     let mut statement = tx
-        .prepare_cached("INSERT INTO links(source, target) VALUES (?1, ?2)")
+        .prepare_cached("INSERT OR IGNORE INTO links(source, target) VALUES (?1, ?2)")
         .map_err(error)?;
     let mut targets = markdown::targets(body);
-    if let Ok(data) = metadata::read(body) {
+    if let Some(data) = entry.data {
         targets.extend(data.article_targets());
     }
     for target in targets {
-        statement.execute(params![id, target]).map_err(error)?;
+        statement
+            .execute(params![id, links::lookup_key(&target)])
+            .map_err(error)?;
     }
     Ok(())
 }

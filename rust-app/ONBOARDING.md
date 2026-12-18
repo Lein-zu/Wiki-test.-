@@ -63,3 +63,18 @@ both rasters through the same tiler used by Atlas import. The output uses ordina
 workspace files. Core integration tests open the real sample with the regular
 workspace service and check links, references, map geometry, raster tiles,
 calendar conversion, overlaps, and reset isolation. Test copies are temporary.
+
+## Resume a walkthrough
+
+The WebView stores the last topic number alongside the welcome preference.
+Reopen **Tutorials** from Wiki after restarting to resume it. Atlas and
+Timeline open their own topics when invoked from those tools. **Restart
+tutorial** selects Workspaces without resetting the sample or changing the
+active folder. If local storage is unavailable, the controls still work for
+the current session. Tutorial progress contains no workspace path or prose.
+
+**Reset sample workspace** installs a fresh directory and changes the sample
+selection. It leaves the previous copy and its recovery journals intact.
+There is no automatic cleanup or in-app recursive deletion. If the previous
+regular workspace path is missing or redirects elsewhere, choose the intended
+folder explicitly. The sample stays open after a failed return.

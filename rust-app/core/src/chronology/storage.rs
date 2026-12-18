@@ -247,7 +247,85 @@ impl ChronologyStore<'_> {
                 }
             }
         }
+        self.store.check_properties(|p| {
+            p["type"] == "atlas"
+                && serde_json::from_value::<super::AtlasTarget>(p["value"].clone()).is_ok_and(
+                    |target| {
+                        target.exists_in(saved)
+                            && replacement.is_none_or(|map| !target.exists_in(map))
+                    },
+                )
+        })
+    }
+
+    fn check_new_links(&self, old: &Chronology, new: &Chronology) -> Result<(), String> {
+        let events: BTreeMap<_, _> = old.events.iter().map(|e| (&e.id, e)).collect();
+        let mut articles = std::collections::BTreeSet::new();
+        let mut targets = std::collections::BTreeSet::new();
+        for event in &new.events {
+            let previous = events.get(&event.id);
+            for id in &event.articles {
+                if previous.is_none_or(|e| !e.articles.contains(id)) {
+                    articles.insert(id.as_str());
+                }
+            }
+            for target in &event.atlas {
+                if previous.is_none_or(|e| !e.atlas.contains(target)) {
+                    targets.insert(target);
+                }
+            }
+        }
+        let history: BTreeMap<_, _> = old.geography.iter().map(|s| (&s.id, &s.target)).collect();
+        for state in &new.geography {
+            if history.get(&state.id).copied() != Some(&state.target) {
+                targets.insert(&state.target);
+            }
+        }
+        self.store.check_article_links(articles)?;
+        let atlas = Atlas {
+            store: self.store,
+            data: self.data,
+        };
+        let mut maps = BTreeMap::new();
+        for target in targets {
+            let entry = maps.entry(target.map_id());
+            let map = match entry {
+                std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                std::collections::btree_map::Entry::Vacant(e) => e.insert(
+                    atlas
+                        .disk(target.map_id())?
+                        .ok_or("A linked atlas map disappeared before save.")?
+                        .1,
+                ),
+            };
+            if !target.exists_in(map) {
+                return Err(
+                    "A linked atlas target disappeared before save. Update the draft.".into(),
+                );
+            }
+        }
         Ok(())
+    }
+
+    fn check_calendars(&self, old: &Chronology, new: &Chronology) -> Result<(), String> {
+        if old
+            .calendars
+            .iter()
+            .all(|calendar| new.calendars.contains(calendar))
+        {
+            return Ok(());
+        }
+        self.store.check_properties(|p| match p["type"].as_str() {
+            Some("calendar") => {
+                old.calendars.iter().any(|c| p["value"] == c.id)
+                    && !new.calendars.iter().any(|c| p["value"] == c.id)
+            }
+            Some("date") => {
+                crate::metadata::date_moment(&p["value"], &old.calendars).is_some()
+                    && crate::metadata::date_moment(&p["value"], &new.calendars).is_none()
+            }
+            _ => false,
+        })
     }
 
     pub(crate) fn validate_clean(&self) -> Result<(), String> {
@@ -366,6 +444,9 @@ impl ChronologyStore<'_> {
             }
             ChronologyAction::Save => {
                 if !journal.clean {
+                    let prior_doc = snapshot.disk.document.as_ref().map_err(Clone::clone)?;
+                    self.check_calendars(prior_doc, &journal.current)?;
+                    self.check_new_links(prior_doc, &journal.current)?;
                     let bytes = serialize(&journal.current)?;
                     let path = self.store.root().join(FILE);
                     write_atomic(&path, &bytes, snapshot.disk.revision.is_none(), || {

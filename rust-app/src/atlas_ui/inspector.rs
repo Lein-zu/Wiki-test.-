@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use loreforge_core::atlas::{measure, Edit, Icon};
 
-use super::{sketch::Kind, viewport::matches_feature, AtlasState, Measurement, Stable, Topology};
+use super::{sketch::Kind, viewport::matches_feature, AtlasState, Measurement, Topology};
 
 const PAGE: usize = 50;
 
@@ -120,8 +120,7 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                                     <button disabled=move || editor.locked() on:click=move |_| {
                                         let id = id.clone();
                                         editor.run(async move {
-                                            let slug = editor.call("atlas_article_slug", Stable { stable: &id }).await?;
-                                            editor.open_now(slug).await?;
+                                            editor.open_stable(&id).await?;
                                             Ok(String::new())
                                         });
                                     }>"Open linked article"</button>

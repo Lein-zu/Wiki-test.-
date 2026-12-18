@@ -67,11 +67,6 @@ struct Id<'a> {
 }
 
 #[derive(Serialize)]
-struct Stable<'a> {
-    stable: &'a str,
-}
-
-#[derive(Serialize)]
 struct Expected<'a> {
     id: &'a str,
     expected: &'a str,

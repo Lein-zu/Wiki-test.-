@@ -1076,3 +1076,46 @@ fn dependencies_cycles_exceptions_and_parent_links_survive_rejected_deletion() {
     assert_eq!(app.chronology_open().unwrap(), initial);
     assert_eq!(fs::read(path).unwrap(), bytes);
 }
+
+#[test]
+fn new_article_reference_is_rechecked_before_publishing_a_recovered_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = Workspaces::open(dir.path()).unwrap();
+    app.save(
+        loreforge_core::Article {
+            id: "port".into(),
+            body: "# Port".into(),
+        },
+        None,
+    )
+    .unwrap();
+    let id = app.atlas_bind_article("port").unwrap();
+    let mut linked = event("opening", Occurrence::Instant { at: exact(7) });
+    linked.articles.push(id);
+    let initial = app.chronology_open().unwrap();
+    app.chronology_edit(
+        &initial.token,
+        ChronologyEdit::Event {
+            event: Box::new(linked),
+        },
+    )
+    .unwrap();
+    drop(app);
+    let path = dir.path().join("world/articles/port.md");
+    let original = fs::read(&path).unwrap();
+    fs::write(&path, "# Different port").unwrap();
+    let (app, _) = Workspaces::open(dir.path()).unwrap();
+    let draft = app.chronology_open().unwrap();
+    assert!(app
+        .chronology_action(&draft.token, ChronologyAction::Save)
+        .unwrap_err()
+        .contains("disappeared"));
+    assert!(app.chronology_open().unwrap().dirty);
+    assert!(!dir.path().join("world").join(FILE).exists());
+    fs::write(path, original).unwrap();
+    assert!(
+        !app.chronology_action(&draft.token, ChronologyAction::Save)
+            .unwrap()
+            .dirty
+    );
+}

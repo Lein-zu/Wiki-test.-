@@ -1,5 +1,117 @@
 # Loreforge desktop engineering audit
 
+## Wiki, metadata and onboarding audit · December 18, 2026
+
+**Decision — continue development on backed-up workspaces.** The corrected
+version passes the core and browser checks below. Hold stable distribution
+until desktop installers, real private-repository transport, interrupted
+writes and first-use workflows have been exercised on target machines.
+
+The baseline was [11fb57ce](https://github.com/Lein-zu/Wiki-test.-/commit/11fb57ce09aa137abdab67e46710ce9e544489f2).
+Review covered the repository inventory, contributor handoff, earlier audits,
+workspace specifications, Git history, core storage, Leptos views, Tauri
+commands, tests and bundled fixture. The legacy HTML reference is unchanged.
+All generated worlds, article edits and Git transport fixtures used temporary
+directories. No change to portable schema versions or runtime dependencies.
+
+### Defects and corrective actions
+
+| Severity | Failure and consequence | Correction and evidence |
+| --- | --- | --- |
+| High | A prose-only replacement could discard an unterminated header. Duplicate JSON keys and oversized integer literals could silently lose data during an unrelated structured edit. | Reject ambiguous or lossy JSON in article, template registry and typed input parsing. Preserve UTF-8 BOM and prose line endings. Test escaped duplicate keys inside arrays, integer boundaries, deep lists, external corruption, unknown fields and byte-preserving refusal. |
+| High | Marker-shaped lines in fenced examples could claim another article's identity or disappear when copying a draft. Cached slugs could open a replacement file. | Only recognize standalone Markdown HTML comments for IDs and aliases. Require valid explicit targets and verify a stable route against unique Markdown ownership and the body actually opened. Wiki, history, Atlas and Timeline share that check. Reject a move or binding when an unfinished block hides the new marker. |
+| High | Deleting a feature or changing a calendar could invalidate Wiki properties. A newly linked article could disappear between draft creation and publication. | Before destructive changes, inspect saved article and template properties recursively, even after external edits. Protect previously valid civil dates and calendar IDs. On Atlas and Timeline save, check newly introduced article IDs in one disk pass and recheck new Timeline map links. A failed save keeps the recovery journal. Tests cover a recovery across restart, external replacement, repair and retry. |
+| High | Returning from the sample could follow a redirected regular workspace. Git push omitted the incoming Markdown checks. A fast-forward could remove the last article, an entire Atlas or a bound ID. | Verify the original canonical return path. Apply tree preflight in both directions. Reject unreadable changed metadata, duplicate claims and lost IDs while allowing a transfer to a new path. Local commit validation also checks metadata and identity uniqueness. Git tests use real local repositories, including move, copy, deletion, dirty tree and divergent histories. |
+| Medium | Backlinks decoded every summary and resolved every edge per query. A one-file move rebuilt the entire workspace. Preview and mentions rebuilt separate maps while typing. | Share normalized lookup keys across preview and SQLite. Index owners and incoming sources, exclude conflicting keys, and update the moved article in one SQLite transaction. Reuse the UI lookup and avoid transferring the complete metadata index on each search. Compare a generated 48-article graph with the preview resolver before and after reconstruction. |
+| Medium | A known read-only file could cause a partial bulk edit. Renamed tags could leave invisible filters. Redirect validation repeated long chains. | Preflight changed files, preserve the operation outcome across reload errors, clear vanished selections and filters, reject moves beneath the same path, and reuse checked redirect paths. Filter operands are parsed once per type. Multi-file edits remain individually atomic and retryable. |
+| Medium | Completion could overwrite display text or appear in examples. The date picker exposed an internal year zero in Bell Reckoning. Calendar data could remain stale after save. | Preserve a completed link's label and handle escaped openings, UTF-16 offsets, metadata and code. Convert the actual rule anchor through the calendar engine, then refresh saved calendar choices. Tests include emoji, accents and Bell year 1. |
+| Medium | The tutorial remembered dismissal alone. On first implementing resume, Chromium exposed a mismatch between the restored content and selected option. | Persist and bound-check the topic number, initialize the selected option, retain contextual entry and test skip, reload, resume, restart, reset cancellation and return. The guide explains memory-only Wiki drafts and missing IDs. |
+
+### Persistence and scope
+
+Markdown, registry JSON, map documents and assets, and chronology JSON remain
+authoritative. The in-memory SQLite connection is recreated on open. Refresh
+rebuilds FTS, summaries, property entries, name claims and edges from files.
+An index failure after an atomic save marks the projection dirty. Recovery
+tests exercise malformed articles, stale expected contents and ignored disk
+database files. No disk SQLite migration or automatic rewrite is required.
+
+The sample's 37 articles were parsed and checked for resolved links, inbound
+sources, tags and typed references. Both map pyramids, distances and areas,
+article identities, two calendar epochs, overlap, alternative history and the
+lock transition at ticks 599/600 were exercised. Reset creates a separate
+copy with separate journals. Tests retain the real workspace, old copy and
+drafts. There is no recursive sample deletion operation.
+
+### Measurements
+
+Linux x86-64 sandbox, Xeon Platinum 8573C, Rust 1.100.1, release core.
+Reproduce from the Rust workspace with
+`cargo test --release --locked -p loreforge-core --test integrated_scale -- --ignored --nocapture`.
+The fixture extends Sere Basin to each total below. It adds 300 hierarchical
+tags, 2,000 markers and 2,000 events. Each generated dock has 12 prose links,
+two tags and three typed properties, including a stable country ID. The
+10,000-article case adds 119,556 prose links and 29,889 properties.
+The move from reed-compact to reed-union checks every generated source, the
+stable owner, both saved document values and equality after a full rebuild.
+
+| Core operation | 1,000 articles | 10,000 articles |
+| --- | ---: | ---: |
+| Reopen profile and sample, build fresh SQLite index, ms | 86.06 | 1,197.45 |
+| FTS phrase matching every dock, median / p95 ms | 1.708 / 2.174 | 20.248 / 22.450 |
+| Two tags and numeric predicate, median / p95 ms | 0.465 / 0.606 | 6.024 / 9.302 |
+| Dock 99 autocomplete, up to 12 matches, median / p95 ms | 0.055 / 0.095 | 0.659 / 1.019 |
+| Country backlinks, median / p95 ms | 1.228 / 1.510 | 13.469 / 15.977 |
+| Read, append, atomic save and index update, median / p95 ms | 1.425 / 2.599 | 1.749 / 10.798 |
+| Single country move with incremental index, ms | 1.40 | 2.52 |
+| Process high-water RSS, KiB | 24,784 | 120,260 |
+
+Queries and saves use 31 samples per size. Open and move are single observations
+with warm filesystem caches. RSS includes fixture generation, the catalog,
+maps, events and the metadata index, cumulative within one test process.
+These timings exclude WebView startup, IPC, UI layout and real transport.
+The baseline with the same workload took 114.519 ms median for 10,000-article
+backlinks and 1,011.84 ms for the move, with peak RSS 114,744 KiB. The reverse
+index costs memory. A concurrent build and browser run produced a 22.641 ms
+backlink median and 5.00 ms move on the corrected version. Use the isolated
+results above as observations, not performance guarantees.
+
+### Verification and open work
+
+- Passed 80 default core tests, 3 storage-disabled unit tests and all five
+  separately invoked release workloads. These include generated calendar
+  and range-query oracles, the integrated workload, 8,192 × 6,144 raster
+  import, geometry recovery and chronology up to 100,000 events.
+- Passed locked WASM compilation, workspace formatting, core all-target and
+  WASM Clippy with warnings denied. Both headless Chromium suites passed on
+  the debug WASM build with mocked Tauri IPC. The 10,003-event browser check
+  recorded 16.6 ms median and 16.9 ms p95 across 20 pans.
+- Cargo Audit 0.23.0 scanned 476 dependencies against 1,662 advisories.
+  No reported vulnerabilities. Two unmaintained dependencies remain,
+  paste 1.0.15 (RUSTSEC-2024-0436) and proc-macro-error2 2.0.1
+  (RUSTSEC-2026-0173). Rust also warns of future incompatibility in the latter.
+- Local desktop tests stopped at missing GLib/GIO development packages.
+  The local bundle command lacked the Tauri CLI. Check the desktop workflow
+  for native IPC, Debian and Windows bundles and release browser results for
+  this revision. A previous green run does not verify these changes.
+- External edits require Refresh disk. A deleted and reused name can change
+  the meaning of a title or slug without leaving evidence. Use stable IDs
+  where identity matters. A valid civil label can change its absolute tick
+  under a reform. Events link directly to articles. A dedicated event-valued
+  property is outside schema v1. Unknown types are opaque. Existing broken
+  links imported outside the app are not automatically repaired.
+- Remaining costs include disk scans for identity verification, per-blob Git
+  validation, full metadata transfer on refresh, linear mention matching,
+  sorting dates and large unvirtualized article lists. Profile native IPC
+  and rendering before changing the storage model.
+- Test on installed Windows and Linux with screen readers, IME composition,
+  actual private Git credentials, simultaneous editors, externally replaced
+  directories, low disk space and process termination between move steps.
+  Optimistic checks cannot prevent a non-cooperating writer racing the last
+  check. A move can leave two files and a bulk edit can save a prefix. Unsaved
+  Wiki text has no crash journal. Keep backups and verify recovery before
+  entrusting the only copy of a world to this build.
+
 ## Chronology and atlas audit · December 18, 2026
 
 [Reviewed revision](https://github.com/Lein-zu/Wiki-test.-/commit/cbd9d2d17b03e8a4e66a2bc3a146fd0a9207f57a) · [Calendar, history and UI changes](https://github.com/Lein-zu/Wiki-test.-/commit/3c272d1c4e30e8f5a51a7a12f6d5d4e62cff13c0) · [Map protection](https://github.com/Lein-zu/Wiki-test.-/commit/b0852c1474c3e979155d3219fc5f5f9e54efcf98) · [Tested code](https://github.com/Lein-zu/Wiki-test.-/commit/a535ee3f7fb79ef8a9ec8b0e655f385dae533ec2) · [Build and measurement logs](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50303937057)

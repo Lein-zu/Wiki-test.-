@@ -501,3 +501,51 @@ fn chronology_sync_checks_schema_and_refuses_divergent_histories() {
         "{\"version\":1,\"events\":[]}"
     );
 }
+
+#[test]
+fn prospective_sync_tree_must_preserve_articles_and_readable_metadata() {
+    let (_dir, app) = repository();
+    let first = app.head().unwrap();
+    edit(&app.root, "<!-- loreforge-metadata\n{\"x\":1,\"x\":2}\n-->");
+    commit(&app.root, "ambiguous metadata");
+    assert!(app
+        .validate_incoming(&first, &app.head().unwrap())
+        .unwrap_err()
+        .contains("metadata"));
+    git(&app.root, &["rm", "articles/vafige.md"]);
+    git(
+        &app.root,
+        &["commit", "-m", "accidentally removed the last article"],
+    );
+    assert!(app
+        .validate_incoming(&first, &app.head().unwrap())
+        .unwrap_err()
+        .contains("all Markdown"));
+}
+
+#[test]
+fn sync_distinguishes_moves_from_copied_or_lost_ids() {
+    let (_dir, app) = repository();
+    let original = app.head().unwrap();
+    let bound = crate::atlas::attach_article_id("Capital", &"a".repeat(32));
+    edit(&app.root, &bound);
+    commit(&app.root, "bind capital");
+    let first = app.head().unwrap();
+    app.validate_incoming(&original, &first).unwrap();
+    fs::write(app.root.join("articles/other.md"), &bound).unwrap();
+    commit(&app.root, "copied identity");
+    assert!(app
+        .validate_incoming(&first, &app.head().unwrap())
+        .unwrap_err()
+        .contains("duplicate"));
+    edit(&app.root, "a new article");
+    commit(&app.root, "moved identity");
+    let moved = app.head().unwrap();
+    app.validate_incoming(&first, &moved).unwrap();
+    fs::remove_file(app.root.join("articles/other.md")).unwrap();
+    commit(&app.root, "lost identity");
+    assert!(app
+        .validate_incoming(&moved, &app.head().unwrap())
+        .unwrap_err()
+        .contains("drop"));
+}

@@ -346,16 +346,16 @@ pub fn article_id(body: &str) -> Option<&str> {
 }
 
 pub(crate) fn article_ids(body: &str) -> impl DoubleEndedIterator<Item = &str> {
-    body.lines().filter_map(|line| {
-        let id = line.strip_prefix(ARTICLE_PREFIX)?.strip_suffix(" -->")?;
-        stable_id(id).then_some(id)
-    })
+    crate::links::markers(body, ARTICLE_PREFIX).filter_map(marker_id)
+}
+
+pub(crate) fn marker_id(line: &str) -> Option<&str> {
+    let id = line.strip_prefix(ARTICLE_PREFIX)?.strip_suffix(" -->")?;
+    stable_id(id).then_some(id)
 }
 
 pub fn without_article_id(body: &str) -> String {
-    body.split_inclusive('\n')
-        .filter(|line| article_id(line).is_none())
-        .collect()
+    crate::links::strip_markers(body, ARTICLE_PREFIX, marker_id)
 }
 
 pub fn attach_article_id(body: &str, id: &str) -> String {

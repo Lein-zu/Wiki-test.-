@@ -121,6 +121,12 @@ impl Workspaces {
         if !self.is_sample() {
             return Err("The sample workspace is not open.".into());
         }
+        if fs::canonicalize(&self.regular_root).map_err(error)? != self.regular_root {
+            return Err(
+                "The previous workspace path was redirected. Select the intended folder again."
+                    .into(),
+            );
+        }
         let store = open_selection(&self.regular_root, &self.data_dir, &self.default_root)?;
         Ok(self.activate(store))
     }
@@ -326,6 +332,11 @@ impl Workspaces {
         }
         let id = atlas::storage::new_id();
         let body = atlas::attach_article_id(&article.body, &id);
+        if atlas::article_id(&body) != Some(id.as_str()) {
+            return Err(
+                "Close unfinished Markdown code or HTML blocks before linking this article.".into(),
+            );
+        }
         self.store.save(
             Article {
                 id: article.id,

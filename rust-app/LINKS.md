@@ -13,6 +13,9 @@ without a heading the filename slug is used.
 
 Start typing `[[` in the Markdown editor and choose an autocomplete result.
 Suggestions show title and slug, and use the stable identity when available.
+Replacing a target inside a complete link keeps its display label. Code examples
+and escaped openings do not trigger completion. Write alias and ID comments on
+standalone lines outside code blocks. A fenced example cannot bind an article.
 Blue links open articles; hovering shows the title and a short plain-text
 excerpt. Red links are missing or ambiguous. A missing name opens a new,
 unsaved article draft with a suggested slug; save it to resolve the reference.
@@ -68,10 +71,25 @@ operation.
 
 ## Storage and synchronization
 
-No new authoritative data store: names, aliases, article identities and links
-are stored in Markdown. The in-memory SQLite index holds a disposable derived
-catalog and raw outgoing link targets, and resolves backlinks against current
-names on lookup, including aliases added after the source article was saved.
+Markdown stores names, aliases, article identities and links. The disposable
+SQLite index maps normalized name, slug and ID keys to claiming articles and
+incoming sources, including typed article properties inside lists. Conflicting
+keys resolve to no owner. Backlinks exclude the current article and collapse
+repeated links to one source. Saving or moving an article updates its rows in
+a transaction. A complete refresh derives the same rows from the files.
 Rebuild the index when files change externally. Use the existing article
 commit, pull and push workflow; aliases and moves are ordinary Markdown
 changes in Git. The legacy browser prototype is unchanged.
+
+
+Use stable IDs for durable references. A bare title, alias or slug names
+whoever currently owns that key. After an external deletion and reuse, no
+portable evidence ties the name to its former owner. Restore the original
+file and check history before reusing names. The app checks stable IDs on
+disk when following links, including Atlas, Timeline and Wiki history.
+Refresh after external changes to rebuild the name catalog and backlink counts.
+
+The app checks prospective Git trees for both pull and push. Repair broken
+metadata, duplicate IDs and missing transferred markers before retrying.
+Review intentional deletion of bound articles, the last Markdown file or
+the whole Atlas using system Git. These checks do not change Git history.

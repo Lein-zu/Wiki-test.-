@@ -343,3 +343,72 @@ fn custom_calendar_dates_use_actual_ticks_and_incomparable_axes() {
     let invalid = json!({"type":"date","value":{"kind":"civil","calendar":"moon","date":{"rule":"old","year":0,"day":91,"time":0}}});
     assert!(metadata::date_moment(&invalid["value"], &[calendar]).is_none());
 }
+
+#[test]
+fn malformed_or_lossy_metadata_cannot_be_silently_rewritten() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = Workspaces::open(dir.path()).unwrap();
+    app.save(article("story", "hello"), None).unwrap();
+    let path = dir.path().join("world/articles/story.md");
+    let bad = "<!-- loreforge-metadata\n{\"private\":1}";
+    fs::write(&path, bad).unwrap();
+    assert!(app
+        .save(article("story", "new prose"), Some(bad.into()))
+        .is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), bad);
+    for json in [
+        r#"{"x":[{"key":1,"\u006bey":2}]}"#,
+        r#"{"hidden":18446744073709551616}"#,
+        r#"{"hidden":-9223372036854775809}"#,
+    ] {
+        let raw = format!("<!-- loreforge-metadata\n{json}\n-->\nProse");
+        assert!(metadata::write(&raw, &ArticleMetadata::default()).is_err());
+        assert!(metadata::Registry::parse(json).is_err());
+    }
+    for n in [i64::MIN.to_string(), u64::MAX.to_string(), "0".into()] {
+        let raw=format!("\u{feff}<!-- loreforge-metadata\r\n{{\"x\":{n},\"text\":\"18446744073709551616\"}}\r\n-->\r\n# ⚓\r\n");
+        let data = metadata::read(&raw).unwrap();
+        assert_eq!(data.extra["x"].to_string(), n);
+        let saved = metadata::write(&raw, &data).unwrap();
+        assert!(saved.starts_with('\u{feff}'));
+        assert_eq!(saved.matches("loreforge-metadata").count(), 1);
+        assert_eq!(metadata::split(&saved).unwrap().1, "# ⚓\r\n");
+        assert_eq!(metadata::read(&saved).unwrap(), data);
+    }
+    let mut deep = json!({"type":"boolean","value":true});
+    for _ in 0..33 {
+        deep = json!({"type":"list","value":[deep]});
+    }
+    assert!(metadata::validate_property(&deep, 0).is_err());
+}
+
+#[test]
+fn preflight_skips_no_readonly_failure_or_recursive_move() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(dir.path()).unwrap();
+    w.edit_metadata_registry(None, new_tag("ports")).unwrap();
+    let expected = w.metadata_index().unwrap().expected;
+    assert!(w
+        .edit_metadata_registry(
+            expected.clone(),
+            RegistryEdit::Rename {
+                id: "ports".into(),
+                path: "ports/east".into()
+            }
+        )
+        .is_err());
+    for slug in ["a", "z"] {
+        w.save(article(slug, "prose"), None).unwrap();
+    }
+    let z = dir.path().join("world/articles/z.md");
+    let original = fs::metadata(&z).unwrap().permissions();
+    let mut permissions = original.clone();
+    permissions.set_readonly(true);
+    fs::set_permissions(&z, permissions).unwrap();
+    let result = w.bulk_tags(vec!["a".into(), "z".into()], "ports", true, expected);
+    fs::set_permissions(z, original).unwrap();
+    assert!(result.unwrap_err().contains("read-only"));
+    assert_eq!(w.article("a").unwrap().body, "prose");
+}

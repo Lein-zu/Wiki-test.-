@@ -471,6 +471,22 @@ impl Atlas<'_> {
                     let (_, saved) = snapshot.disk.as_ref().ok_or("Map no longer exists.")?;
                     self.chronology()
                         .check_map_change(saved, Some(&journal.current))?;
+                    let mut added = BTreeSet::new();
+                    for era in &journal.current.eras {
+                        let prior = saved.eras.iter().find(|old| old.id == era.id);
+                        for (key, feature) in &era.features {
+                            if let Some(article) = feature.article.as_deref() {
+                                if prior
+                                    .and_then(|old| old.features.get(key))
+                                    .and_then(|f| f.article.as_deref())
+                                    != Some(article)
+                                {
+                                    added.insert(article);
+                                }
+                            }
+                        }
+                    }
+                    self.store.check_article_links(added)?;
                     self.write_map(&journal.current, Some(&journal.base))?;
                     journal.clean = true;
                     journal.base = digest(&map_bytes(&journal.current)?);

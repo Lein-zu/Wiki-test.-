@@ -259,3 +259,107 @@ fn linked_sample_directory_is_refused_without_touching_its_target() {
     assert_eq!(fs::read_dir(&real).unwrap().count(), 1);
     assert!(app.info().is_default);
 }
+
+#[test]
+fn saved_properties_protect_atlas_and_calendar_targets_even_after_external_edits() {
+    use loreforge_core::{
+        atlas::DraftAction,
+        chronology::{ChronologyAction, Collection},
+    };
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = Workspaces::open(dir.path()).unwrap();
+    let sample = app.open_sample(false).unwrap();
+    let root = Path::new(&sample.path);
+    let map = "a0000000000000000000000000000001";
+    let history = app.chronology_open().unwrap();
+    let mut calendar = history
+        .document
+        .calendars
+        .iter()
+        .find(|c| c.id == "bell")
+        .unwrap()
+        .clone();
+    let anchor = metadata::anchor_date(&calendar).unwrap();
+    assert_eq!(anchor["date"]["year"], 1);
+    assert_eq!(
+        metadata::date_moment(&anchor, &history.document.calendars)
+            .unwrap()
+            .tick,
+        calendar.rules[0].anchor
+    );
+    calendar.id = "archive".into();
+    let draft = app
+        .chronology_edit(
+            &history.token,
+            ChronologyEdit::Calendar {
+                calendar: calendar.clone(),
+            },
+        )
+        .unwrap();
+    let saved = app
+        .chronology_action(&draft.token, ChronologyAction::Save)
+        .unwrap();
+    let mut fields = metadata::ArticleMetadata::default();
+    fields.properties.insert("Records".into(),json!({"type":"list","value":[
+        {"type":"date","value":metadata::anchor_date(&calendar).unwrap()},
+        {"type":"atlas","value":{"kind":"feature","map":map,"era":"present","feature":"amber-quay"}}]}));
+    fs::write(
+        root.join("articles/external.md"),
+        metadata::write("# Register", &fields).unwrap(),
+    )
+    .unwrap();
+    let removal = app
+        .chronology_edit(
+            &saved.token,
+            ChronologyEdit::Remove {
+                collection: Collection::Calendar,
+                id: "archive".into(),
+            },
+        )
+        .unwrap();
+    assert!(app
+        .chronology_action(&removal.token, ChronologyAction::Save)
+        .unwrap_err()
+        .contains("external"));
+    assert!(app.chronology_open().unwrap().dirty);
+    app.chronology_action(&removal.token, ChronologyAction::Discard)
+        .unwrap();
+    let open = app.atlas_open(map).unwrap();
+    let draft = app
+        .atlas_edit(
+            map,
+            &open.token,
+            Edit::DeleteFeature {
+                era: "present".into(),
+                id: "amber-quay".into(),
+            },
+        )
+        .unwrap();
+    let error = app
+        .atlas_action(map, &draft.token, DraftAction::Save)
+        .unwrap_err();
+    assert!(error.contains("linked property"), "{error}");
+    assert!(app.atlas_open(map).unwrap().dirty);
+    app.atlas_action(map, &draft.token, DraftAction::Discard)
+        .unwrap();
+    assert_eq!(app.atlas_open(map).unwrap().map, open.map);
+}
+
+#[cfg(unix)]
+#[test]
+fn returning_from_sample_rejects_redirected_regular_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = Workspaces::open(&dir.path().join("app")).unwrap();
+    let root = dir.path().join("regular");
+    let other = dir.path().join("elsewhere");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(&other).unwrap();
+    app.select(Some(&root)).unwrap();
+    let sample = app.open_sample(false).unwrap();
+    fs::rename(&root, dir.path().join("original")).unwrap();
+    std::os::unix::fs::symlink(&other, &root).unwrap();
+    assert!(app.leave_sample().is_err());
+    assert_eq!(app.info().path, sample.path);
+    assert_eq!(fs::read_dir(other).unwrap().count(), 0);
+}

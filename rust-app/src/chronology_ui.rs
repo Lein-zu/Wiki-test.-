@@ -190,7 +190,7 @@ impl ChronologyState {
             action: ChronologyAction,
         }
         self.editor.run(async move {
-            let next = self
+            let next: OpenChronology = self
                 .editor
                 .call(
                     "chronology_action",
@@ -200,6 +200,11 @@ impl ChronologyState {
                     },
                 )
                 .await?;
+            if !next.dirty {
+                self.editor
+                    .metadata
+                    .update(|index| index.calendars.clone_from(&next.document.calendars));
+            }
             self.install(next);
             Ok(match action {
                 ChronologyAction::Save => "Saved chronology.",
@@ -215,16 +220,8 @@ impl ChronologyState {
         if self.editor.locked() {
             return;
         }
-        #[derive(Serialize)]
-        struct Request {
-            stable: String,
-        }
         self.editor.run(async move {
-            let slug: String = self
-                .editor
-                .call("atlas_article_slug", Request { stable: id })
-                .await?;
-            self.editor.open_now(slug).await?;
+            self.editor.open_stable(&id).await?;
             Ok(String::new())
         });
     }

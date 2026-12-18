@@ -18,14 +18,14 @@ const TOPICS: &[(&str, &[&str])] = &[
         "Writing articles",
         &[
             "In Wiki, choose New article. Give it a unique slug like river-notes, then write a Markdown heading and a few lines. The preview updates while you type.",
-            "Save and search for a phrase from the article. Use the tag and property filters to organize related entries. Use Rename / move article to change a slug while keeping existing internal links resolvable.",
+            "Save before closing the app. Unsaved Wiki text is kept in memory only. Search for a phrase from the article. Use the tag and property filters to organize related entries. Use Rename / move article to change a slug while keeping existing internal links resolvable.",
         ],
     ),
     (
         "Links and backlinks",
         &[
             "In the sample, open Start Here and follow The Sere Basin. Hover a blue link for a preview. Open Fenward and look for Backlinks to find articles that point to it.",
-            "In a practice article, type [[Fen to find suggestions, or use [[Fenward|western ferry town]] for a custom label. A red link can start a new article after the current draft is saved.",
+            "In a practice article, type [[Fen to find suggestions, or use [[Fenward|western ferry town]] for a custom label. After saving, click a missing title to start a draft. A missing stable ID needs the original article restored. For an ambiguous title, choose a specific article with autocomplete.",
         ],
     ),
     (
@@ -111,7 +111,19 @@ pub(super) fn TutorialControls(
             .is_none(),
     );
     let open = RwSignal::new(false);
-    let topic = RwSignal::new(0_usize);
+    const LAST_TOPIC: &str = "loreforge.tutorial-topic.v1";
+    let resume = welcome_storage()
+        .and_then(|s| s.get_item(LAST_TOPIC).ok().flatten())
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|n| *n < TOPICS.len())
+        .unwrap_or_default();
+    let topic = RwSignal::new(resume);
+    Effect::new(move |_| {
+        let current = topic.get();
+        if let Some(storage) = welcome_storage() {
+            let _ = storage.set_item(LAST_TOPIC, &current.to_string());
+        }
+    });
     let confirm_reset = RwSignal::new(false);
     let dismiss_welcome = move || {
         welcome.set(false);
@@ -156,7 +168,7 @@ pub(super) fn TutorialControls(
                             }
                         }>
                         {TOPICS.iter().enumerate().map(|(index, (title, _))| {
-                            view! { <option value=index.to_string()>{*title}</option> }
+                            view! { <option value=index.to_string() selected=move || topic.get()==index>{*title}</option> }
                         }).collect_view()}
                     </select>
                     <button disabled=move || topic.get() == 0

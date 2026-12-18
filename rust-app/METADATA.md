@@ -152,3 +152,25 @@ There is no automatic migration from unrelated YAML/TOML frontmatter schemas,
 which remain ordinary Markdown; no existing data is rewritten to adopt this
 format. Incoming or externally authored unsupported article metadata remains
 readable as prose with an error in the metadata panel.
+
+
+## Integrity checks
+
+A duplicate JSON key at any depth or an integer literal outside the signed
+64-bit to unsigned 64-bit range prevents structured rewriting. Quoted text
+can hold larger exact integers. Fractions and exponent notation use binary64.
+A leading UTF-8 byte order mark survives structured edits. Repair a malformed
+header in the original file before replacing its prose. Keep a backup when
+repairing metadata from newer clients. A malformed header can block a
+destructive Atlas or calendar change whose safety cannot be checked.
+
+When removing a saved map target or changing an existing calendar, Loreforge
+checks saved article properties and reusable templates, including nested
+lists. Remove or redirect affected references first. The check prevents
+invalidating a previously resolvable civil date. A calendar reform that
+changes the tick of a still-valid civil date retains the civil label. Review
+the resulting placement before adopting a reform. The date picker starts
+at the calendar's actual anchor using the displayed year convention.
+
+Timeline event links use the event's article IDs. There is no standalone
+event property type in schema v1. Future property types remain opaque.
