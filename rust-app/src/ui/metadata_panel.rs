@@ -442,7 +442,7 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
             <div class="metadata-group">
                 <h3>"Property templates"</h3>
                 <label>"Template"
-                    <select prop:value=move || template.get() disabled=disabled on:change=move |e| template.set(event_target_value(&e))>
+                    <select aria-label="Template" prop:value=move || template.get() disabled=disabled on:change=move |e| template.set(event_target_value(&e))>
                         <option value="">"Choose template"</option>
                         <For each=move || editor.metadata.with(|i| i.registry.templates.keys().cloned().collect::<Vec<_>>())
                             key=|name| name.clone() children=move |name| view! {<option value=name.clone()>{name.clone()}</option>}/>

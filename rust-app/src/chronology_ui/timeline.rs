@@ -244,7 +244,8 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
         let window = state.window.get();
         let current = state.date.get().filter(|d| d.axis == state.axis.get());
         let mut groups = BTreeMap::<String, Vec<Row>>::new();
-        visible.with(|rows| {
+        // A queued render can run as the workspace switch disposes this panel.
+        let _ = visible.try_with(|rows| {
             for row in rows.iter().take(PAGE) {
                 groups
                     .entry(row.track.clone())
@@ -359,7 +360,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
             </label>
             <details class="timeline-groups">
                 <summary>"Tracks"</summary>
-                {move || index.with(|index| index.as_ref().map(|index| index.tracks.iter().map(|track| {
+                {move || index.try_with(|index| index.as_ref().map(|index| index.tracks.iter().map(|track| {
                     let name = track.clone();
                     let check = track.clone();
                     view! {
@@ -368,7 +369,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                                 if event_target_checked(&ev) { rows.remove(&name); } else { rows.insert(name.clone()); }
                             })/>{track.clone()}</label>
                     }
-                }).collect_view()))}
+                }).collect_view())).flatten()}
             </details>
         </div>
         <Show when=move || mode.with(|s| s == "chart")>
@@ -441,7 +442,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
         <Show when=move || mode.with(|s| s == "table")>
             <div class="chronology-table"><table>
                 <thead><tr><th>"Event"</th><th>"Earliest to latest start"</th><th>"Earliest to latest end"</th><th>"Track"</th><th>"Canon"</th></tr></thead>
-                <tbody>{move || visible.with(|rows| rows.iter().take(PAGE).map(|row| {
+                <tbody>{move || visible.try_with(|rows| rows.iter().take(PAGE).map(|row| {
                     let id = row.id.clone();
                     let start = describe(row.timing.and_then(|t| t.start));
                     let end = if row.timing.is_some_and(|t| t.instant) { "Instant".into() } else { describe(row.timing.and_then(|t| t.end)) };
@@ -455,7 +456,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
             </table></div>
         </Show>
         <Show when=move || mode.with(|s| s == "list" || s == "undated")>
-            <ul>{move || visible.with(|rows| rows.iter().take(PAGE).map(|row| {
+            <ul>{move || visible.try_with(|rows| rows.iter().take(PAGE).map(|row| {
                 let id = row.id.clone();
                 view! {
                     <li><button on:click=move |_| state.select(id.clone(), false)>{row.title.clone()}</button>
@@ -464,9 +465,9 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
             }).collect_view())}</ul>
         </Show>
         <div class="controls">
-            <p hidden=move || !visible.with(Vec::is_empty)>"No matching events in this view."</p>
+            <p hidden=move || !visible.try_with(Vec::is_empty).unwrap_or(true)>"No matching events in this view."</p>
             <button disabled=move || page.get() == 0 on:click=move |_| page.update(|p| *p = p.saturating_sub(1))>"Previous events"</button>
-            <button disabled=move || visible.with(Vec::len) <= PAGE on:click=move |_| page.update(|p| *p += 1)>"More events"</button>
+            <button disabled=move || visible.try_with(Vec::len).unwrap_or_default() <= PAGE on:click=move |_| page.update(|p| *p += 1)>"More events"</button>
         </div>
     }
 }
