@@ -1,6 +1,83 @@
 # Loreforge desktop engineering audit
 
-## Chronology and calendar verification
+## Chronology and atlas audit · December 18, 2026
+
+[Reviewed revision](https://github.com/Lein-zu/Wiki-test.-/commit/cbd9d2d17b03e8a4e66a2bc3a146fd0a9207f57a) · [Calendar, history and UI changes](https://github.com/Lein-zu/Wiki-test.-/commit/3c272d1c4e30e8f5a51a7a12f6d5d4e62cff13c0) · [Map protection](https://github.com/Lein-zu/Wiki-test.-/commit/b0852c1474c3e979155d3219fc5f5f9e54efcf98) · [Tested code](https://github.com/Lein-zu/Wiki-test.-/commit/a535ee3f7fb79ef8a9ec8b0e655f385dae533ec2) · [Build and measurement logs](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50303937057)
+
+**Release decision** — Continue testing on disposable workspaces. Hold stable distribution for native interaction, recovery and real transport testing. This review used the 54-file baseline, contributor instructions, specifications, previous audits and repository history. The corrections retain the v1 JSON and draft layouts, Markdown identity markers, disposable SQLite index and original prototype. No migration or new runtime dependency is required. All test lore was synthetic.
+
+### Findings and corrections
+
+| Finding | Correction and scope |
+| --- | --- |
+| Anniversary arithmetic rejected an era-valid year at the positive boundary because its default label exceeded the limit. | Calculate age from internal years, days and tick-of-day. Clamp the anniversary ordinal in short years and reject an age across different reforms. Elapsed ticks remain available. |
+| An instant with unknown placement lost its known zero duration. An uncertain parent instant could appear to contain a necessarily positive span. | Separate duration from placement and flag impossible containment. Report missing historical event links. Preserve sources and approximation labels in the selected event. Only an exact instant enables one-click inspection. |
+| Historical inspection could display ownership and article links for hidden geometry. Repeated date changes scanned every historical record for the map. | Apply era, layer, feature and filter visibility to the inspector. Index validity by axis and target, then binary-search the ordered intervals. A full-scan oracle covers gaps, adjacent transitions, other axes and the tick limits. Timeline and atlas share the selected axis and tick. |
+| Authoring could orphan linked events and map targets. | Block removal of referenced events. Check saved and locally pending chronology links before removing a saved map, era, layer or feature. Existing unrelated broken references do not force rewriting imported records. |
+| Clean undo history could survive an external rewrite. Rechecking a draft by its embedded token alone missed edits to the surrounding journal. | Invalidate clean history on any external byte change. Bind the editor token to the full journal and verify both file digests before replacement or discard. Retain dirty recovery on conflict. A completed replacement can still be recognized by document equality after interruption. |
+| Large saves repeatedly parsed identical files. Pretty printing could prevent a legal compact document from being saved. | Validate the snapshot once, then compare bounded file bytes by SHA-256. Fall back to compact JSON within 16 MiB and check the size of restored edits. The 34 MiB local journal trims distant history as needed. |
+| A valid fast-forward could remove the entire timeline. | Both sync directions check for disappearance of the reserved file. Intentional removal requires review in Git. A bare-remote regression covers refusal before checkout and subsequent recovery. |
+| Large navigation deltas risked overflow. Stale calculator results and stale pages could mislead authors. | Bound drag distance and split multiplication into quotient and remainder. Reset pages on document updates, clear obsolete calculator results and guard asynchronous reloads. Page diagnostics and history records, search by owner and serialize only the displayed record page. |
+
+### Mathematical scope and evidence
+
+* Ticks are canonical decimal strings in JSON and signed 128-bit integers in Rust. The bounds are ±10³⁰ ticks and ±10¹² years. Both apply. A year contains at most 128 × 10⁶ days with at most 10¹² ticks each. Even the largest civil offset across the supported years plus its anchor stays below 2.58 × 10³², within signed 128-bit range. Valid axis positions differ by at most 2 × 10³⁰ ticks. External deltas use checked arithmetic. CSS positions are rounded only for display.
+* Positive year lengths give strictly increasing day prefixes. Euclidean division gives a nonnegative within-day remainder at negative offsets. Repeating cycles use Euclidean year residues, and sparse corrections are relative to year zero. The active reform includes its anchor and excludes the next one. Invalid civil labels and cut-off days fail explicitly. Equal ticks on a common axis preserve the instant through conversion, including unnamed clock remainders. Unrelated axes have no defined ordering.
+* The deterministic property test walks every day in years −30 through 30 for 24 generated configurations. It independently accumulates ticks and weekdays, checks both day edges, reverse conversion, segment days and invalid ordinals. Additional cases cover skipped zero, eras, partial-day reforms, sparse overrides, subtraction at the integer limit and all 60 source phases on selected years through ±9 billion across 60- and 105-tick days. This samples the rules without exhaustively proving every calendar configuration.
+* Event evidence uses inclusive endpoints. Unknown endpoints remain unknown. Half-open map windows assign a shared boundary to the successor alone. Missing links, uncertain comparisons, contradictions and documented exceptions remain distinct. Parent cycles remain contradictions even when an edge in a separate causal cycle has an exception. Canon filters classify accounts. They do not infer which account is true or create an inherited timeline branch.
+
+### Synthetic measurements
+
+Ubuntu 22.04 GitHub Actions, Rust 1.100.1, locked dependencies. Single elapsed samples per profile on a shared runner, rounded to milliseconds. Run `cargo test --locked -p loreforge-core --test chronology chronology_scale -- --ignored --nocapture` in `rust-app` and repeat with `--release`. Validation includes calendar preparation and sorting history. Index time covers timeline construction. Query time totals 1,000 overlapping windows returning 80 rows each. Historical selection totals 200 dates on 500 targets with 20 ownership periods each. It excludes geography index construction, tiles, IPC and rendering.
+
+| Build | Events / documents | Validation (ms) | Timeline index (ms) | 1,000 queries (ms) | 200 atlas dates (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Debug | 10,000 / 1 | 59.87 | 10.21 | 6.15 | 137.66 |
+| Debug | 50,000 / 1 | 202.44 | 56.63 | 6.82 | 141.97 |
+| Debug | 100,000 / 2 | 383.44 | 108.50 | 7.12 | 139.36 |
+| Release | 10,000 / 1 | 10.04 | 2.97 | 1.35 | 21.89 |
+| Release | 50,000 / 1 | 32.10 | 14.97 | 1.38 | 22.14 |
+| Release | 100,000 / 2 | 57.27 | 29.94 | 1.27 | 21.99 |
+
+One in ten events uses a civil date on one of two calendars. The largest fixture spans roughly −12 to +18 billion years. Other events include simultaneous instants and uncertain or partially known spans. The 100,000-event test first checks rejection as a single document, then builds two independent 50,000-event indexes and alternates queries. Only one document carries the 10,000 historical states. The count test uses in-memory fixtures. The portable file remains limited to 50,000 events, 50,000 states and 16 MiB, whichever binds first.
+
+The storage test opens the 10,000-event plus 10,000-state file, journals one addition and saves it. Linux VmHWM is the cumulative peak for the entire test process, including fixture generation, indexes, journal and all three sizes. These figures exclude the desktop shell and WebView.
+
+| Build | Open (ms) | Journal edit (ms) | Save (ms) | Peak RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Debug | 523 | 2,217 | 4,075 | 202,312 |
+| Release | 73 | 195 | 398 | 200,468 |
+
+Before removing repeated validation, [run one](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50303097822) and [run two](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50303404446) measured release saves of 950 and 1,042 ms, with peaks of 258,340 and 258,328 KiB. The first workflow also exposed formatting differences corrected in the second revision. Different runners and filesystem caches limit comparisons. These results establish neither a latency guarantee nor a native frame rate.
+
+### Automated verification
+
+GitHub Actions built and tested `a535ee3`. The review environment had no local Rust toolchain. The no-default-features run repeats library tests under a second configuration.
+
+| Check | Ubuntu 22.04 | Windows Server 2022 |
+| --- | --- | --- |
+| Formatting, native and wasm32 Clippy with warnings denied | Passed | Passed |
+| Default core suites | 55 passed, 4 ignored | 50 passed, 4 ignored |
+| Core library without default features | 2 passed | 2 passed |
+| Tauri IPC tests with mock runtime | 3 passed | 3 passed |
+| Locked release WASM, native build and uploaded installer | [Debian amd64](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50303937057/artifacts/17232480364) | [NSIS x64](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50303937057/artifacts/17234236578) |
+| Release browser tests | Both passed | Linux job only |
+
+The five additional Linux cases cover symlinks, hardlinks, concurrent writes and replaced workspace paths. Exercise Windows-specific equivalents on NTFS. Both installer artifacts identify the same tested commit. The mixed workload above ran separately in both profiles. The three older opt-in timing tests and optional dense atlas browser mode were excluded from this run. Prior atlas measurements below describe older code. The active suite includes a 12,000-event brute-force index comparison, generated calendar properties, journal rewrites, interrupted saves, ownership transitions, protected references, Git divergence and stale IPC generations.
+
+Headless Chromium 160, Playwright 1.66, 1280 × 920, release WASM and synthetic Tauri bridge. The page held 10,003 events including 10,000 simultaneous instants and mounted 80 chart rows. Over 20 alternating key pans the median and nearest-rank p95 were both 16.7 ms from dispatch to the next animation callback. That metric includes scheduling and does not measure compositor presentation. The tests checked the approximate label, disabled exact-date shortcut, owner switch at tick 40, layer expiry at 50, shared inspection, article navigation, search, large tick serialization, calculator invalidation, sketch recovery and undo. The native Tauri WebViews were not exercised.
+
+Cargo Audit 0.23.0 scanned 476 locked dependencies against 1,662 RustSec advisories. It succeeded with two unmaintained dependencies, [paste](https://rustsec.org/advisories/RUSTSEC-2024-0436) and [proc-macro-error2](https://rustsec.org/advisories/RUSTSEC-2026-0173). Rust also reported future incompatibility for proc-macro-error2. Separate locked installs of Trunk 0.21.14 and tauri-cli 2.13.1 warned about yanked transitive versions of pin-project-lite, crossbeam-channel and the serde family. Review toolchain updates and retest installers. The application lockfile is unchanged.
+
+### Remaining release gates
+
+* Exercise keyboard navigation, high-DPI dragging, text input, clipboard recovery, cold startup, native tile streaming and large-document edits on WebKitGTK and WebView2. Install, launch, upgrade and uninstall both bundles. Test unsigned installer prompts and signing separately.
+* Verify Windows file sharing, full disks, forced process termination between replacements, and two live profiles with simultaneous external edits. The last file check and rename are separate. The workspace lock coordinates participating writers only. Directory durability across power loss remains filesystem-dependent. A form enters recovery only after Apply.
+* Test real private-remote authentication, interrupted transfers and divergent edits on a disposable clone. Imported Git trees, other profiles, older undo entries and external article changes can still leave missing cross-file links. Schema validation cannot certify the entire reference graph. Distinct historical shapes need distinct IDs. Changing shared geometry affects every date pointing to it.
+* Journal snapshots, document validation and IPC remain proportional to document size. Search over sparse matches, deep pagination and many distinct tracks can still cost a full scan. Timeline paging bounds event rows, while atlas SVG work still depends on visible features and labels. Measure native memory and high-percentile edit latency before increasing limits.
+* Structured calendar and relationship editing still uses JSON. A future structured entity or MCP adapter should call the same validated workspace mutations, scope access to the selected workspace and require fresh generation and revision tokens. No adapter or automatic merge is enabled.
+
+## Earlier chronology and calendar verification
 
 The chronology uses checked, signed integer axis ticks and explicit links between calendars. Repeating year layouts are compiled into prefix tables and sparse year exceptions adjust those prefixes. Events retain their authored civil dates or axis coordinates. Unknown bounds stay unknown. The atlas consumes half-open validity records against the same date selector, with existing feature and layer identifiers carrying history independently of raster tiles.
 
