@@ -8,6 +8,8 @@ pub mod links;
 pub mod markdown;
 pub mod metadata;
 #[cfg(feature = "storage")]
+mod sample;
+#[cfg(feature = "storage")]
 mod store;
 #[cfg(feature = "storage")]
 pub mod workspace;
@@ -37,6 +39,8 @@ pub struct WorkspaceInfo {
     pub generation: u32,
     pub path: String,
     pub is_default: bool,
+    #[serde(default)]
+    pub is_sample: bool,
     pub is_git: bool,
     pub git: Option<GitTarget>,
     pub git_note: Option<String>,

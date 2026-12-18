@@ -293,3 +293,9 @@ small { color: #bbc5cd; }
 .metadata-property pre { margin: .3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .metadata-panel textarea.metadata-value { min-height: 4rem; margin: .3rem 0; }
 .metadata-panel input, .metadata-panel select { max-width: 100%; }
+
+.tutorials { padding: .45rem 1.25rem; border-bottom: 1px solid #38404a; }
+#tutorial-content { margin-top: .65rem; max-width: 70rem; }
+#tutorial-content ol { padding-inline-start: 1.65rem; }
+#tutorial-content li + li { margin-top: .35rem; }
+.sample-label { color: #e9c382; font-size: .9rem; font-weight: 600; }

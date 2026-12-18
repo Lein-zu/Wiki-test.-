@@ -22,19 +22,28 @@ const fresh = {map:{version:1,id,asset:id,title:"Synthetic world",raster:{width:
 let current = JSON.parse(localStorage.getItem("mock-map") || JSON.stringify(fresh));
 let undo = null, redo = null;
 let article = "# Capital\n\n[[Dock]] and [[Missing Place]].\n\n<!-- loreforge-id: " + stable + " -->\n";
+let workspace = {generation:1,path:"/synthetic/atlas",is_default:true,is_git:false,git:null,git_note:null};
 const save = () => {localStorage.setItem("mock-map",JSON.stringify(current)); return structuredClone(current);};
 window.__ATLAS_CALLS = [];
 window.__TAURI__ = { core: { invoke: async (cmd, args) => {
     window.__ATLAS_CALLS.push([cmd,args]);
     switch(cmd) {
       case "editor_pending": return null;
-      case "workspace": return [{generation:1,path:"/synthetic/atlas",is_default:true,is_git:false,git:null,git_note:null},null];
+      case "workspace": return [workspace,null];
+      case "sample_workspace":
+        if (args.generation !== workspace.generation) throw "stale workspace";
+        return workspace = {...workspace,generation:workspace.generation+1,path:args.reset?"/sample/fresh":"/sample/current",is_default:false,is_sample:true};
+      case "leave_sample":
+        if (args.generation !== workspace.generation || !workspace.is_sample) throw "stale workspace";
+        return workspace = {...workspace,generation:workspace.generation+1,path:"/synthetic/atlas",is_default:true,is_sample:false};
       case "chronology_open": return {document:{version:1},token:"empty",dirty:false,conflict:false,can_undo:false,can_redo:false};
-      case "list_articles": return ["capital", "dock"];
+      case "list_articles": return workspace.is_sample ? ["start-here"] : ["capital", "dock"];
       case "metadata_index": return JSON.stringify({registry:{version:1,tags:{"geography/ports":{path:"geography/ports",color:"#123abc",removed:false}},templates:{"Settlement":{properties:{"Population":{type:"number",value:0}}}}},expected:null,issue:null,articles:[],calendars:[]});
-      case "article_catalog": return [{id:"capital",title:"Capital",aliases:[],stable,excerpt:"Capital"}, {id:"dock",title:"Dock",aliases:[],stable:null,excerpt:"The harbor dock."}];
+      case "article_catalog": return workspace.is_sample ? [{id:"start-here",title:"Start Here",aliases:[],stable:null,excerpt:"Sample"}] :
+        [{id:"capital",title:"Capital",aliases:[],stable,excerpt:"Capital"}, {id:"dock",title:"Dock",aliases:[],stable:null,excerpt:"The harbor dock."}];
       case "backlinks": return args.id === "dock" ? ["capital"] : [];
-      case "open_article": return args.id === "dock" ? {id:"dock",body:"# Dock\n\nThe harbor dock."} : {id:"capital",body:article};
+      case "open_article": return args.id === "start-here" ? {id:"start-here",body:"# Start Here"} :
+        args.id === "dock" ? {id:"dock",body:"# Dock\n\nThe harbor dock."} : {id:"capital",body:article};
       case "atlas_maps": return [{id,title:current.map.title,recovery:current.dirty,saved:true}];
       case "atlas_open": case "atlas_import": return structuredClone(current);
       case "atlas_tile": return Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ZrxsAAAAASUVORK5CYII="), t => t.charCodeAt(0)).buffer;
@@ -93,6 +102,26 @@ with sync_playwright() as playwright:
     page.on("pageerror", lambda error: exceptions.append(str(error)))
     page.add_init_script(bridge)
     page.goto(f"http://127.0.0.1:{server.server_port}")
+    page.get_by_role("button", name="Skip onboarding", exact=True).click()
+    expect(page.get_by_role("button", name="Skip onboarding", exact=True)).to_have_count(0)
+    assert not page.evaluate("window.__ATLAS_CALLS.some(([cmd]) => cmd === 'sample_workspace')")
+    page.get_by_role("button", name="Tutorials", exact=True).click()
+    page.get_by_label("Topic", exact=True).select_option(label="Git sync and recovery")
+    expect(page.get_by_text("Use a separate private GitHub lore repository.", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Restart tutorial", exact=True).click()
+    expect(page.get_by_label("Topic", exact=True)).to_have_value("0")
+    page.get_by_role("button", name="Open sample workspace", exact=True).click()
+    expect(page.get_by_label("Article slug", exact=True)).to_have_value("start-here")
+    expect(page.get_by_text("Sample · Sere Basin", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Reset sample workspace…", exact=True).click()
+    page.get_by_role("button", name="Cancel reset", exact=True).click()
+    assert not page.evaluate("window.__ATLAS_CALLS.some(([cmd,args]) => cmd === 'sample_workspace' && args.reset)")
+    page.get_by_role("button", name="Reset sample workspace…", exact=True).click()
+    page.get_by_role("button", name="Open fresh copy", exact=True).click()
+    expect(page.get_by_text("/sample/fresh", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Return to my workspace", exact=True).click()
+    expect(page.get_by_text("/synthetic/atlas", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Tutorials", exact=True).click()
     page.get_by_role("button", name="Atlas", exact=True).click()
     page.get_by_label("Map", exact=True).select_option("a" * 32)
     expect(page.locator("svg image").first).to_have_attribute("href", re.compile(r"^blob:"))

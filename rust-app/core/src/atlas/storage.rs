@@ -45,6 +45,18 @@ fn id_ok(id: &str) -> Result<(), String> {
         .ok_or_else(|| "Invalid atlas identifier.".into())
 }
 
+pub(crate) fn build_asset(
+    source: impl Read + std::io::Seek,
+    root: &Path,
+) -> Result<Raster, String> {
+    let dimensions = raster::import(source, root)?;
+    let manifest = serde_json::to_vec_pretty(&dimensions).map_err(error)?;
+    let mut file = File::create_new(root.join(MANIFEST)).map_err(error)?;
+    file.write_all(&manifest).map_err(error)?;
+    file.sync_all().map_err(error)?;
+    Ok(dimensions)
+}
+
 pub(crate) fn parse_map(bytes: &[u8], id: &str) -> Result<MapDoc, String> {
     if bytes.len() > MAX_MAP_BYTES {
         return Err("Atlas metadata exceeds 4 MiB.".into());
@@ -581,12 +593,7 @@ impl Atlas<'_> {
             .prefix(".atlas-import-")
             .tempdir_in(&assets.path)
             .map_err(error)?;
-        let dimensions = raster::import(source, temp.path())?;
-        let manifest = serde_json::to_vec_pretty(&dimensions).map_err(error)?;
-        let mut file = File::create_new(temp.path().join(MANIFEST)).map_err(error)?;
-        file.write_all(&manifest).map_err(error)?;
-        file.sync_all().map_err(error)?;
-        drop(file);
+        let dimensions = build_asset(source, temp.path())?;
         let id = new_id();
         let asset = assets.path.join(&id);
         self.store.verify_root()?;

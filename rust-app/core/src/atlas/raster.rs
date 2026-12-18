@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File},
-    io::{BufRead, BufReader, BufWriter, Seek},
+    io::{BufRead, BufReader, BufWriter, Read, Seek},
     path::{Path, PathBuf},
 };
 
@@ -19,7 +19,7 @@ fn decoder<R: BufRead + Seek>(source: R, limits: usize) -> Decoder<R> {
     decoder
 }
 
-pub(crate) fn import(source: File, root: &Path) -> Result<Raster, String> {
+pub(crate) fn import(source: impl Read + Seek, root: &Path) -> Result<Raster, String> {
     let mut decoder = decoder(BufReader::new(source), 32 * 1024 * 1024);
     decoder.set_transformations(Transformations::normalize_to_color8());
     let header = decoder.read_header_info().map_err(error)?;

@@ -64,6 +64,8 @@ fn main() {
             commands::workspace,
             commands::choose_workspace,
             commands::default_workspace,
+            commands::sample_workspace,
+            commands::leave_sample,
             commands::refresh,
             commands::list_articles,
             commands::open_article,

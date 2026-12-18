@@ -10,6 +10,7 @@ use crate::{
     atlas::{self, storage::Atlas, DraftAction, Edit, FeatureLink, MapSummary, OpenMap},
     chronology::{storage::ChronologyStore, ChronologyAction, ChronologyEdit, OpenChronology},
     git::{Direction, Git},
+    sample,
     store::{absent_or_metadata, error, write_atomic, Store},
     Article, GitTarget, Outcome, Revision, WorkspaceInfo,
 };
@@ -25,6 +26,7 @@ pub struct Workspaces {
     default_root: PathBuf,
     data_dir: PathBuf,
     store: Store,
+    regular_root: PathBuf,
     // One writer across desktop instances using the same application data directory.
     _lock: File,
 }
@@ -87,6 +89,7 @@ impl Workspaces {
                 preferences,
                 default_root,
                 data_dir,
+                regular_root: selected.root().to_path_buf(),
                 store: selected,
                 _lock: lock,
             },
@@ -105,9 +108,40 @@ impl Workspaces {
         })
         .map_err(error)?;
         write_atomic(&self.preferences, &bytes, false, || Ok(()))?;
+        self.regular_root = store.root().to_path_buf();
+        Ok(self.activate(store))
+    }
+
+    pub fn open_sample(&mut self, reset: bool) -> Result<WorkspaceInfo, String> {
+        let store = sample::open(&self.data_dir, reset)?;
+        Ok(self.activate(store))
+    }
+
+    pub fn leave_sample(&mut self) -> Result<WorkspaceInfo, String> {
+        if !self.is_sample() {
+            return Err("The sample workspace is not open.".into());
+        }
+        let store = open_selection(&self.regular_root, &self.data_dir, &self.default_root)?;
+        Ok(self.activate(store))
+    }
+
+    fn is_sample(&self) -> bool {
+        self.store
+            .root()
+            .starts_with(sample::copies(&self.data_dir))
+    }
+
+    fn require_regular(&self) -> Result<(), String> {
+        if self.is_sample() {
+            return Err("Git operations are disabled in the sample workspace.".into());
+        }
+        Ok(())
+    }
+
+    fn activate(&mut self, store: Store) -> WorkspaceInfo {
         self.store = store;
         self.generation = self.generation.wrapping_add(1);
-        Ok(self.info())
+        self.info()
     }
 
     /// Check under the same service lock as the operation, including after a folder picker.
@@ -120,7 +154,12 @@ impl Workspaces {
 
     pub fn info(&self) -> WorkspaceInfo {
         let root = self.store.root();
-        let (is_git, git, git_note) = match self.store.verify_root().and_then(|_| Git::open(root)) {
+        let is_sample = self.is_sample();
+        let (is_git, git, git_note) = match self
+            .require_regular()
+            .and_then(|_| self.store.verify_root())
+            .and_then(|_| Git::open(root))
+        {
             Ok(git) => match git.target() {
                 Ok(target) => (true, Some(target), None),
                 Err(e) => (true, None, Some(e)),
@@ -131,6 +170,7 @@ impl Workspaces {
             generation: self.generation,
             path: root.display().to_string(),
             is_default: root == self.default_root,
+            is_sample,
             is_git,
             git,
             git_note,
@@ -208,6 +248,9 @@ impl Workspaces {
     }
 
     pub fn history(&self, id: &str) -> Result<Vec<Revision>, String> {
+        if self.is_sample() {
+            return Ok(Vec::new());
+        }
         self.store.verify_root()?;
         match Git::open_optional(self.store.root())? {
             Some(git) => git.history(id),
@@ -216,6 +259,7 @@ impl Workspaces {
     }
 
     pub fn revision(&self, id: &str, commit: &str) -> Result<Article, String> {
+        self.require_regular()?;
         self.store.verify_root()?;
         Git::open(self.store.root())?.revision(id, commit)
     }
@@ -320,6 +364,7 @@ impl Workspaces {
     }
 
     pub fn commit_chronology(&self, message: &str) -> Result<Outcome, String> {
+        self.require_regular()?;
         let _writer = self.store.begin_write()?;
         self.chronology().validate_clean()?;
         let git = Git::open(self.store.root())?;
@@ -330,6 +375,7 @@ impl Workspaces {
     }
 
     pub fn commit_atlas(&mut self, message: &str) -> Result<Outcome, String> {
+        self.require_regular()?;
         let _writer = self.store.begin_write()?;
         self.atlas().validate_tree(true)?;
         let git = Git::open(self.store.root())?;
@@ -340,6 +386,7 @@ impl Workspaces {
     }
 
     pub fn commit_articles(&mut self, message: &str) -> Result<Outcome, String> {
+        self.require_regular()?;
         let _writer = self.store.begin_write()?;
         self.store.invalidate();
         self.store.validate_articles()?;
@@ -350,6 +397,7 @@ impl Workspaces {
     }
 
     pub fn sync(&mut self, direction: Direction, target: &GitTarget) -> Result<Outcome, String> {
+        self.require_regular()?;
         let _writer = self.store.begin_write()?;
         self.store.invalidate();
         let git = Git::open(self.store.root())?;

@@ -78,6 +78,29 @@ pub async fn default_workspace(
 }
 
 #[tauri::command]
+pub async fn sample_workspace(
+    generation: u32,
+    reset: bool,
+    state: State<'_, Shared>,
+) -> Result<WorkspaceInfo, String> {
+    work(state, Some(generation), move |desktop| {
+        desktop.workspaces.open_sample(reset)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn leave_sample(
+    generation: u32,
+    state: State<'_, Shared>,
+) -> Result<WorkspaceInfo, String> {
+    work(state, Some(generation), |desktop| {
+        desktop.workspaces.leave_sample()
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn refresh(generation: u32, state: State<'_, Shared>) -> Result<WorkspaceInfo, String> {
     work(state, Some(generation), |desktop| {
         desktop.workspaces.refresh()
@@ -488,6 +511,78 @@ mod tests {
             },
         )
         .map(|body| body.deserialize().unwrap())
+    }
+
+    #[test]
+    fn sample_ipc_opens_resets_and_returns_to_the_regular_workspace() {
+        let data = tempfile::tempdir().unwrap();
+        let (workspaces, warning) = Workspaces::open(data.path()).unwrap();
+        let app = mock_builder()
+            .manage(Arc::new(Mutex::new(Desktop {
+                workspaces,
+                warning,
+            })))
+            .invoke_handler(tauri::generate_handler![
+                workspace,
+                sample_workspace,
+                leave_sample,
+                list_articles,
+                atlas_maps,
+                chronology_open,
+            ])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let original = invoke(&window, "workspace", json!({})).unwrap()[0].clone();
+        let sample = invoke(
+            &window,
+            "sample_workspace",
+            json!({"generation": original["generation"], "reset": false}),
+        )
+        .unwrap();
+        assert_eq!(sample["is_sample"], true);
+        let args = json!({"generation": sample["generation"]});
+        let articles = invoke(
+            &window,
+            "list_articles",
+            json!({"generation": args["generation"], "query": ""}),
+        )
+        .unwrap();
+        assert!(articles.as_array().unwrap().len() >= 30);
+        assert_eq!(
+            invoke(&window, "atlas_maps", args.clone())
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            invoke(&window, "chronology_open", args.clone()).unwrap()["document"]["calendars"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+
+        let fresh = invoke(
+            &window,
+            "sample_workspace",
+            json!({"generation": args["generation"], "reset": true}),
+        )
+        .unwrap();
+        assert_ne!(fresh["path"], sample["path"]);
+        assert!(invoke(&window, "leave_sample", args).is_err());
+        let regular = invoke(
+            &window,
+            "leave_sample",
+            json!({"generation": fresh["generation"]}),
+        )
+        .unwrap();
+        assert_eq!(regular["path"], original["path"]);
+        assert_eq!(regular["is_sample"], false);
     }
 
     #[test]

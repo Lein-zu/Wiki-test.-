@@ -2,6 +2,10 @@
 
 Loreforge is an offline-first worldbuilding wiki. The desktop app uses Tauri 2 and a Rust/Leptos WebAssembly interface. It opens the existing default workspace under the platform's Loreforge app data folder. The root `index.html` is the v0.1 browser prototype.
 
+## Tutorials and sample world
+
+Open **Tutorials** for optional walkthroughs and the Sere Basin practice workspace. The sample is editable, offline, and stored separately from your own worlds. See the [onboarding guide](ONBOARDING.md) for exercises, reset behavior and limitations.
+
 ## Workspaces and articles
 
 Use **Choose workspace** to open an existing folder or the root of a Git clone. Use **Default workspace** to return to the app-managed folder. Loreforge remembers the selection for the next launch and falls back to the default if the selected folder is unavailable.

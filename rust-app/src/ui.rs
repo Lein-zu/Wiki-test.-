@@ -1,7 +1,9 @@
 use std::{collections::BTreeSet, future::Future};
 
 mod metadata_panel;
+mod tutorials;
 use metadata_panel::{MetadataBrowser, MetadataPanel};
+use tutorials::TutorialControls;
 
 use leptos::prelude::*;
 use loreforge_core::{
@@ -147,6 +149,12 @@ impl Editor {
     }
 
     fn set_workspace(self, workspace: WorkspaceInfo) {
+        if self
+            .workspace
+            .with_untracked(|previous| previous.generation != workspace.generation)
+        {
+            self.search.set(String::new());
+        }
         self.workspace.set(workspace);
         self.atlas_epoch.update(|n| *n = n.wrapping_add(1));
         self.private_confirmed.set(false);
@@ -509,6 +517,7 @@ pub fn App() -> impl IntoView {
                     on:click=move |_| chronology.enter(None)>"Timeline"</button>
             </nav>
         </header>
+        <TutorialControls editor atlas chronology/>
         <p class="status" role="status" aria-live="polite">
             {move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}
         </p>
@@ -561,6 +570,10 @@ pub fn App() -> impl IntoView {
 #[component]
 fn WorkspaceControls(editor: Editor) -> impl IntoView {
     let commit_message = RwSignal::new(String::new());
+    Effect::new(move |_| {
+        editor.workspace.with(|_| ());
+        commit_message.set(String::new());
+    });
     let has_target = move || editor.workspace.with(|info| info.git.is_some());
     view! {
         <div class="workspace">
@@ -587,6 +600,14 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                     editor.list().await?;
                     Ok("Refreshed from disk.".into())
                 })>"Refresh disk"</button>
+                <Show when=move || editor.workspace.with(|info| info.is_sample)>
+                    <span class="sample-label">"Sample · Sere Basin"</span>
+                    <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
+                        editor.set_workspace(editor.empty("leave_sample").await?);
+                        editor.list().await?;
+                        Ok("Returned to your workspace.".into())
+                    })>"Return to my workspace"</button>
+                </Show>
             </div>
             <Show when=move || editor.workspace.with(|info| info.is_git)>
                 <form class="controls" on:submit=move |event| {
