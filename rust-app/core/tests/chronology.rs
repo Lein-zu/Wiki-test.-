@@ -617,6 +617,51 @@ fn recovery_handles_interruption_stale_tokens_and_conflicting_disk_edits() {
 }
 
 #[test]
+fn oversized_disk_copy_leaves_the_pending_chronology_recoverable() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _) = Workspaces::open(dir.path()).unwrap();
+    let path = dir.path().join("world").join(FILE);
+    let initial = app.chronology_open().unwrap();
+    let draft = app
+        .chronology_edit(&initial.token, upsert_event("founding"))
+        .unwrap();
+    assert!(draft.dirty && !path.exists());
+
+    let oversized = 16 * 1024 * 1024 + 1;
+    fs::File::create(&path).unwrap().set_len(oversized).unwrap();
+    drop(app);
+    let (app, _) = Workspaces::open(dir.path()).unwrap();
+    let recovered = app.chronology_open().unwrap();
+    assert!(recovered.dirty && recovered.conflict);
+    assert_eq!(recovered.document, draft.document);
+    assert!(app
+        .chronology_edit(&recovered.token, upsert_event("second"))
+        .is_err());
+    for action in [
+        ChronologyAction::Save,
+        ChronologyAction::Undo,
+        ChronologyAction::Discard,
+    ] {
+        assert!(app.chronology_action(&recovered.token, action).is_err());
+    }
+    assert!(app
+        .commit_chronology("unsafe")
+        .unwrap_err()
+        .contains("draft"));
+    assert_eq!(fs::metadata(&path).unwrap().len(), oversized);
+    assert_eq!(app.chronology_open().unwrap(), recovered);
+
+    fs::remove_file(&path).unwrap();
+    let ready = app.chronology_open().unwrap();
+    assert!(ready.dirty && !ready.conflict);
+    let saved = app
+        .chronology_action(&ready.token, ChronologyAction::Save)
+        .unwrap();
+    assert!(!saved.dirty && !saved.conflict);
+    assert_eq!(saved.document, draft.document);
+}
+
+#[test]
 fn save_is_atomic_and_explicit_decimals_survive_json_and_ipc() {
     let dir = tempfile::tempdir().unwrap();
     let (app, _) = Workspaces::open(dir.path()).unwrap();

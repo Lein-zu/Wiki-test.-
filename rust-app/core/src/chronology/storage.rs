@@ -53,6 +53,12 @@ struct Disk {
     document: Result<Chronology, String>,
 }
 
+impl Disk {
+    fn matches_revision(&self, revision: &Option<String>) -> bool {
+        self.document.is_ok() && &self.revision == revision
+    }
+}
+
 struct Snapshot {
     disk: Disk,
     journal: Option<Journal>,
@@ -71,7 +77,7 @@ impl Snapshot {
     fn conflict(&self) -> bool {
         self.journal
             .as_ref()
-            .is_some_and(|j| !j.clean && j.base != self.disk.revision)
+            .is_some_and(|j| !j.clean && !self.disk.matches_revision(&j.base))
     }
 
     fn check(&self, expected: &str) -> Result<(), String> {
@@ -115,15 +121,18 @@ pub(crate) struct ChronologyStore<'a> {
 impl ChronologyStore<'_> {
     fn disk(&self) -> Result<Disk, String> {
         self.store.verify_root()?;
-        let bytes = read(&self.store.root().join(FILE), MAX_BYTES)?;
-        Ok(match bytes {
-            Some(bytes) => Disk {
+        Ok(match read(&self.store.root().join(FILE), MAX_BYTES) {
+            Ok(Some(bytes)) => Disk {
                 revision: Some(digest(&bytes)),
                 document: parse(&bytes),
             },
-            None => Disk {
+            Ok(None) => Disk {
                 revision: None,
                 document: Ok(Chronology::default()),
+            },
+            Err(error) => Disk {
+                revision: None,
+                document: Err(format!("Cannot read the saved chronology: {error}")),
             },
         })
     }
@@ -167,7 +176,7 @@ impl ChronologyStore<'_> {
                 // the journal clean. Equality lets us recover that completed save.
                 j.base.clone_from(&disk.revision);
                 j.clean = true;
-            } else if j.clean && j.base != disk.revision {
+            } else if j.clean && !disk.matches_revision(&j.base) {
                 journal = None;
             }
         }
@@ -298,7 +307,7 @@ impl ChronologyStore<'_> {
                     let bytes = serialize(&journal.current)?;
                     let path = self.store.root().join(FILE);
                     write_atomic(&path, &bytes, snapshot.disk.revision.is_none(), || {
-                        if self.disk()?.revision == snapshot.disk.revision
+                        if self.disk()?.matches_revision(&snapshot.disk.revision)
                             && self.snapshot()?.token() == expected
                         {
                             Ok(())
@@ -360,7 +369,7 @@ impl ChronologyStore<'_> {
         write_atomic(&path, &bytes, previous.is_none(), || {
             folder.verify()?;
             if self.load_journal()?.map(|j| j.token) == previous
-                && self.disk()?.revision == disk.revision
+                && self.disk()?.matches_revision(&disk.revision)
             {
                 Ok(())
             } else {
