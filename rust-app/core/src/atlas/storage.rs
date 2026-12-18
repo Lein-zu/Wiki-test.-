@@ -216,6 +216,13 @@ pub(crate) struct Atlas<'a> {
 }
 
 impl Atlas<'_> {
+    fn chronology(&self) -> crate::chronology::storage::ChronologyStore<'_> {
+        crate::chronology::storage::ChronologyStore {
+            store: self.store,
+            data: self.data,
+        }
+    }
+
     fn root(&self, create: bool) -> Result<Option<CheckedDir>, String> {
         self.store.verify_root()?;
         subdir(self.store.root(), ATLAS, create)
@@ -449,6 +456,9 @@ impl Atlas<'_> {
                     );
                 }
                 if !journal.clean {
+                    let (_, saved) = snapshot.disk.as_ref().ok_or("Map no longer exists.")?;
+                    self.chronology()
+                        .check_map_change(saved, Some(&journal.current))?;
                     self.write_map(&journal.current, Some(&journal.base))?;
                     journal.clean = true;
                     journal.base = digest(&map_bytes(&journal.current)?);
@@ -597,6 +607,8 @@ impl Atlas<'_> {
         if snapshot.journal.as_ref().is_some_and(|draft| !draft.clean) {
             return Err("Save or discard the atlas recovery draft first.".into());
         }
+        let (_, saved) = snapshot.disk.as_ref().ok_or("Map no longer exists.")?;
+        self.chronology().check_map_change(saved, None)?;
         let dir = self
             .folder(MAPS, false)?
             .ok_or("Atlas maps directory is missing.")?;

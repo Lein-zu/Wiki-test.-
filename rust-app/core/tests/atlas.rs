@@ -798,3 +798,64 @@ fn missing_link_and_corrupt_asset_cannot_be_introduced_locally() {
         .unwrap_err()
         .contains("Invalid atlas tile"));
 }
+
+#[test]
+fn timeline_links_protect_saved_and_pending_map_targets() {
+    use loreforge_core::chronology::{
+        AtlasTarget, ChronologyAction, ChronologyEdit, Collection, HistoricalState,
+    };
+
+    let (_dir, app, view) = tiny();
+    let id = &view.map.id;
+    let timeline = app.chronology_open().unwrap();
+    let state = HistoricalState {
+        id: "ownership".into(),
+        target: AtlasTarget::Layer {
+            map: id.clone(),
+            era: "present".into(),
+            layer: "places".into(),
+        },
+        axis: "world".into(),
+        from: None,
+        until: None,
+        name: "Harbors".into(),
+        owner: "Council".into(),
+        condition: String::new(),
+        events: Vec::new(),
+    };
+    let edit = ChronologyEdit::Geography {
+        state: Box::new(state),
+    };
+    let pending = app.chronology_edit(&timeline.token, edit).unwrap();
+    assert!(app.atlas_delete(id, &view.token).is_err());
+    let saved = app
+        .chronology_action(&pending.token, ChronologyAction::Save)
+        .unwrap();
+    let add = Edit::AddLayer {
+        era: "present".into(),
+        name: "New layer".into(),
+    };
+    let extra = app.atlas_edit(id, &view.token, add).unwrap();
+    let remove = Edit::DeleteLayer {
+        era: "present".into(),
+        id: "places".into(),
+    };
+    let draft = app.atlas_edit(id, &extra.token, remove).unwrap();
+    let unlink = ChronologyEdit::Remove {
+        collection: Collection::Geography,
+        id: "ownership".into(),
+    };
+    let pending = app.chronology_edit(&saved.token, unlink).unwrap();
+    assert!(app
+        .atlas_action(id, &draft.token, DraftAction::Save)
+        .is_err());
+    assert_eq!(app.atlas_open(id).unwrap().token, draft.token);
+    app.chronology_action(&pending.token, ChronologyAction::Save)
+        .unwrap();
+    let published = app
+        .atlas_action(id, &draft.token, DraftAction::Save)
+        .unwrap()
+        .unwrap();
+    assert!(!published.dirty);
+    app.atlas_delete(id, &published.token).unwrap();
+}

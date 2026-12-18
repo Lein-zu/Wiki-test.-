@@ -200,6 +200,41 @@ impl ChronologyStore<'_> {
         self.snapshot()?.view()
     }
 
+    pub(crate) fn check_map_change(
+        &self,
+        saved: &MapDoc,
+        replacement: Option<&MapDoc>,
+    ) -> Result<(), String> {
+        if let Some(map) = replacement {
+            let intact = saved.eras.iter().all(|era| {
+                map.eras.iter().any(|next| {
+                    next.id == era.id
+                        && era
+                            .layers
+                            .iter()
+                            .all(|l| next.layers.iter().any(|n| l.id == n.id))
+                        && era.features.keys().all(|id| next.features.contains_key(id))
+                })
+            });
+            if intact {
+                return Ok(());
+            }
+        }
+        let snapshot = self.snapshot()?;
+        let disk = snapshot.disk.document?;
+        let pending = snapshot.journal.as_ref().filter(|j| !j.clean);
+        for doc in std::iter::once(&disk).chain(pending.map(|j| &j.current)) {
+            let links = doc.events.iter().flat_map(|e| &e.atlas);
+            let history = doc.geography.iter().map(|s| &s.target);
+            for target in links.chain(history) {
+                if target.exists_in(saved) && replacement.is_none_or(|map| !target.exists_in(map)) {
+                    return Err("Remove or redirect the affected Timeline links and save chronology before removing this atlas target.".into());
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn validate_clean(&self) -> Result<(), String> {
         let view = self.open()?;
         if view.dirty {

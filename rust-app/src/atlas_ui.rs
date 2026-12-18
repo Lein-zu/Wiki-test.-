@@ -191,8 +191,14 @@ impl AtlasState {
         if self.editor.locked() {
             return;
         }
-        if self.chronology.open.with_untracked(|o| o.as_ref().is_none_or(|c| c.conflict)) {
-            self.editor.message.set("Load or resolve the chronology in Timeline first.".into());
+        if self
+            .chronology
+            .open
+            .with_untracked(|o| o.as_ref().is_none_or(|c| c.conflict))
+        {
+            self.editor
+                .message
+                .set("Load or resolve the chronology in Timeline first.".into());
             return;
         }
         let Some(target) = self.historical_target(kind) else {

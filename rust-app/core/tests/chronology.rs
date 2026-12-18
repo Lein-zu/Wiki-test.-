@@ -784,7 +784,10 @@ fn chronology_scale() {
         for i in 0..1000 {
             let index = &indexes[i % indexes.len()];
             let t = (i as i128 * 413) % 3000 - 1500;
-            assert_eq!(index.query(tick(t), tick(t + 60), 0, 80, |_| true).len(), 80);
+            assert_eq!(
+                index.query(tick(t), tick(t + 60), 0, 80, |_| true).len(),
+                80
+            );
         }
         let queries = start.elapsed();
         let history = engines.last().unwrap().atlas_index(&"a".repeat(32));
@@ -944,9 +947,10 @@ fn instant_duration_and_impossible_containment_preserve_uncertainty() {
     let timing = engine.timing(&doc.events[2]).unwrap();
     assert_eq!(timing.duration_bounds(), Some((0, 0)));
     assert_eq!(timing.start, None);
-    assert!(engine.diagnostics().iter().any(|issue| {
-        issue.event == "child" && issue.severity == Severity::Contradiction
-    }));
+    assert!(engine
+        .diagnostics()
+        .iter()
+        .any(|issue| issue.event == "child" && issue.severity == Severity::Contradiction));
 }
 
 #[test]
