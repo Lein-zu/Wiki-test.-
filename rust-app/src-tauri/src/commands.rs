@@ -754,6 +754,47 @@ mod tests {
         assert!(!data.path().join("world/articles/late.md").exists());
     }
     #[test]
+    fn vector_ipc_keeps_preview_private_and_applies_a_shared_delta_once() {
+        let data = tempfile::tempdir().unwrap();
+        let (workspaces, warning) = Workspaces::open(data.path()).unwrap();
+        let app = mock_builder()
+            .manage(Arc::new(Mutex::new(Desktop {
+                workspaces,
+                warning,
+            })))
+            .invoke_handler(tauri::generate_handler![atlas_vector, default_workspace])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let send = |request: Value| {
+            invoke(
+                &window,
+                "atlas_vector",
+                json!({"generation":1,"request":request}),
+            )
+        };
+        let original = send(json!({"action":"practice"})).unwrap();
+        let plan = json!({"action":"plan","map":original["map"],"era":"present","expected":original["token"],
+           "command":{"op":"move_vertex","id":"b","point":[51.25,1.0]}});
+        let p = send(plan.clone()).unwrap();
+        assert_eq!(p["vertex"]["owners"], json!(["east", "west"]));
+        assert_eq!(p["dirty"], false);
+        let apply = json!({"action":"apply","receipt":p["token"]});
+        let saved = send(apply.clone()).unwrap();
+        assert_eq!(saved["change"], p["change"]);
+        assert_eq!(saved["dirty"], true);
+        assert!(send(apply).is_err());
+        assert!(send(plan).is_err());
+        let undo=send(json!({"action":"history","map":saved["map"],"expected":saved["token"],"action_kind":"undo"})).unwrap();
+        assert_eq!(undo["dirty"], false);
+        let open = json!({"action":"open","map":saved["map"]});
+        assert_eq!(send(open.clone()).unwrap()["change"], original["change"]);
+        invoke(&window, "default_workspace", json!({"generation":1})).unwrap();
+        assert!(send(open).is_err());
+    }
+    #[test]
     fn atlas_ipc_checks_generation_tokens_and_binary_tiles() {
         let data = tempfile::tempdir().unwrap();
         let png = data.path().join("tiny.png");
