@@ -8,6 +8,8 @@ use std::collections::{BTreeMap as Table, BTreeSet as Set};
 mod edit;
 #[cfg(feature = "storage")]
 pub mod exchange;
+#[cfg(feature = "storage")]
+mod format;
 pub mod path;
 pub mod scene;
 #[cfg(feature = "storage")]
@@ -558,4 +560,18 @@ pub fn outline(e: &Sheet, item: &Item, zoom: f64) -> Vec<Contour> {
         }
     }
     paths(e, item)
+}
+record!(SketchData{origin:String,tool:String,name:String,layer:String,knots:Vec<Knot>});
+record!(SketchState{digest:Option<String>,data:Option<SketchData>});
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SketchAction {
+    Read,
+    Replace {
+        previous: Option<String>,
+        data: SketchData,
+    },
+    Clear {
+        previous: String,
+    },
 }

@@ -13,6 +13,16 @@ use crate::{
     markdown, metadata, valid_id, Article, Outcome,
 };
 
+// Unlock even when a Git subprocess inherited the descriptor during fork.
+pub(crate) struct Writer {
+    _handle: Handle,
+}
+#[cfg(unix)]
+impl Drop for Writer {
+    fn drop(&mut self) {
+        let _ = self._handle.as_file().unlock();
+    }
+}
 pub(crate) struct Store {
     root: PathBuf,
     identity: Handle,
@@ -60,7 +70,7 @@ impl Store {
 
     // Hold an independent directory descriptor for the mutation, without writing
     // lock files into the Git tree. The app-data lock also covers Windows.
-    pub(crate) fn begin_write(&self) -> Result<Handle, String> {
+    pub(crate) fn begin_write(&self) -> Result<Writer, String> {
         let handle = directory_handle(&self.root)?;
         if handle != self.identity {
             return Err("The workspace was replaced. Select the folder again.".into());
@@ -70,7 +80,7 @@ impl Store {
             .as_file()
             .try_lock()
             .map_err(|e| format!("Cannot lock the workspace for writing: {e}"))?;
-        Ok(handle)
+        Ok(Writer { _handle: handle })
     }
 
     pub(crate) fn invalidate(&mut self) {

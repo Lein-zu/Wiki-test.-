@@ -309,6 +309,14 @@ impl Workspaces {
         self.plan = Some((self.generation, plan));
         v
     }
+    pub fn vector_sketch(
+        &self,
+        map: &str,
+        era: &str,
+        action: atlas::vector::SketchAction,
+    ) -> Result<atlas::vector::SketchState, String> {
+        self.atlas().sketch(map, era, action)
+    }
     pub fn vector_file(
         &mut self,
         map: &str,

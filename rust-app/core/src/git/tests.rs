@@ -369,6 +369,9 @@ fn atlas_sync_validates_tiles_and_keeps_scoped_commits_safe() {
     let (mut service, _) = Workspaces::open(&root.join("app")).unwrap();
     service.select(Some(&author)).unwrap();
     let map = service.atlas_import(&source, "Synthetic".into()).unwrap();
+    let vector = service
+        .vector(crate::atlas::vector::Request::Practice)
+        .unwrap();
     edit(&author, "Uncommitted article");
     git(&author, &["add", "articles/vafige.md"]);
     assert!(service
@@ -390,6 +393,10 @@ fn atlas_sync_validates_tiles_and_keeps_scoped_commits_safe() {
         .sync(Direction::Pull, &target)
         .unwrap()
         .contains("fast-forward"));
+    let vector_path = editor.join(format!("atlas/maps/{}.json", vector.map));
+    let roundtrip = crate::atlas::vector::MapV2::parse(&fs::read(vector_path).unwrap()).unwrap();
+    assert_eq!(roundtrip.id, vector.map);
+    assert_eq!(roundtrip.eras[0].items.len(), 3);
     let tile = format!("atlas/assets/{}/0/0-0.png", map.map.asset);
     let bytes = fs::read(editor.join(&tile)).unwrap();
     let head = git(&editor, &["rev-parse", "HEAD"]);

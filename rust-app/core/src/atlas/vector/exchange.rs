@@ -211,7 +211,7 @@ impl Frame {
                     return Err("Missing coordinate".into());
                 }
                 vec![Contour::line(
-                    v.chunks_exact(2).map(|xy| [xy[0], xy[1]]).collect(),
+                    v.as_chunks::<2>().0.to_vec(),
                     self.tag == "polygon",
                 )]
             }

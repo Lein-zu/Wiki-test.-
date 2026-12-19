@@ -901,3 +901,16 @@ pub async fn atlas_vector_file(
     })
     .await
 }
+#[tauri::command]
+pub async fn atlas_vector_sketch(
+    generation: u32,
+    state: State<'_, Shared>,
+    map: String,
+    era: String,
+    action: loreforge_core::atlas::vector::SketchAction,
+) -> Result<loreforge_core::atlas::vector::SketchState, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.vector_sketch(&map, &era, action)
+    })
+    .await
+}

@@ -84,6 +84,7 @@ fn main() {
             commands::atlas_vector,
             commands::atlas_targets,
             commands::atlas_vector_file,
+            commands::atlas_vector_sketch,
             commands::atlas_open,
             commands::atlas_import,
             commands::atlas_edit,

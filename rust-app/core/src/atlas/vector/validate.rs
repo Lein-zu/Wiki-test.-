@@ -198,12 +198,7 @@ impl MapV2 {
     }
     pub fn bytes(&self) -> Result<Vec<u8>> {
         self.validate()?;
-        let mut out = serde_json::to_vec_pretty(self).map_err(error)?;
-        out.push(10);
-        if out.len() > LIMIT {
-            return Err("Atlas v2 exceeds 64 MiB".into());
-        }
-        Ok(out)
+        super::format::encode(self)
     }
     pub fn validate(&self) -> Result<()> {
         if self.version != 2

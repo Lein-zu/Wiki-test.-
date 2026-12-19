@@ -36,4 +36,8 @@ Use **Tutorials** for guided steps or to reset the practice copy.
 - [[Glassbreak]]
 - [[Opening of the New Lock]]
 
+## Sketch a new border
+
+In Atlas, expand **Vector maps** and create **Practice · Canal districts**. Select West and use Nodes to drag a shared corner. Inspect both districts before accepting. Draw a route with Pen, finish it and make it a road. Bind it to the article with slug `fenward` and save the map. Open Fenward and choose Find on maps to follow the link back.
+
 <!-- loreforge-id: 00000000000000000000000000000025 -->

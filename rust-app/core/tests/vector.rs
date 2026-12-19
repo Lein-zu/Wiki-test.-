@@ -394,3 +394,145 @@ fn roads() {
     let mem = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     println!("30k objects / 300k knots {} bytes. Encode {encode:?}, parse {parse:?}, index {index:?}, 100 queries {hits} hits {query:?}, transform {edit:?}, {:?}",bytes.len(),mem.lines().find(|s|s.starts_with("VmHWM")));
 }
+#[test]
+fn sketch_cas_and_damage_detection() {
+    let home = tempfile::tempdir().unwrap();
+    let (w, _) = Workspaces::open(home.path()).unwrap();
+    let v = w.vector(Request::Practice).unwrap();
+    let sketch = SketchData {
+        origin: v.token.clone(),
+        tool: "Pen".into(),
+        layer: "base".into(),
+        name: "Road".into(),
+        knots: vec![Knot::corner([1., 2.])],
+    };
+    let replace = SketchAction::Replace {
+        previous: None,
+        data: sketch.clone(),
+    };
+    let saved = w.vector_sketch(&v.map, "present", replace.clone()).unwrap();
+    assert!(w.vector_sketch(&v.map, "present", replace).is_err());
+    drop(w);
+    let (w, _) = Workspaces::open(home.path()).unwrap();
+    let got = w
+        .vector_sketch(&v.map, "present", SketchAction::Read)
+        .unwrap();
+    assert_eq!(saved.digest, got.digest);
+    assert_eq!(got.data.unwrap(), sketch);
+    w.vector_sketch(
+        &v.map,
+        "present",
+        SketchAction::Clear {
+            previous: saved.digest.unwrap(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        w.vector_sketch(&v.map, "present", SketchAction::Read)
+            .unwrap()
+            .data,
+        None
+    );
+    let applied = w
+        .vector(Request::Edit {
+            map: v.map.clone(),
+            expected: v.token,
+            era: "present".into(),
+            command: Box::new(Command::Layer {
+                parent: None,
+                name: "New".into(),
+            }),
+        })
+        .unwrap();
+    let dir = std::fs::read_dir(home.path().join("atlas-recovery-v2"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join(&v.map);
+    let head: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("head.json")).unwrap()).unwrap();
+    std::fs::write(dir.join(head["patches"][0].as_str().unwrap()), "partial").unwrap();
+    assert!(w.vector(history(&applied, "save")).is_err());
+    assert_eq!(
+        std::fs::read_to_string(home.path().join(format!("world/atlas/maps/{}.json", v.map)))
+            .unwrap(),
+        v.change.text
+    );
+}
+#[test]
+fn canonical_history_properties() {
+    let home = tempfile::tempdir().unwrap();
+    let (w, _) = Workspaces::open(home.path()).unwrap();
+    let mut view = w.vector(Request::Practice).unwrap();
+    let mut expected = vec![view.change.text.clone()];
+    let mut seed = 19_u32;
+    for n in 0..16 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let next = w
+            .vector(Request::Edit {
+                map: view.map.clone(),
+                expected: view.token.clone(),
+                era: "present".into(),
+                command: Box::new(Command::Settings {
+                    title: format!("Río {} {n}", "Δ".repeat((seed % 26) as usize)),
+                    unit: "league".into(),
+                    units_per_pixel: 0.01 + (seed as f64) / 1e7,
+                }),
+            })
+            .unwrap();
+        let mut raw = expected.last().unwrap().clone();
+        next.change.apply(&mut raw).unwrap();
+        let doc = MapV2::parse(raw.as_bytes()).unwrap();
+        assert_eq!(doc.bytes().unwrap(), raw.as_bytes());
+        expected.push(raw);
+        view = next;
+    }
+    let mut raw = expected.last().unwrap().clone();
+    for (action, index) in (0..16)
+        .rev()
+        .map(|i| ("undo", i))
+        .chain((1..17).map(|i| ("redo", i)))
+    {
+        view = w.vector(history(&view, action)).unwrap();
+        view.change.apply(&mut raw).unwrap();
+        assert_eq!(raw, expected[index]);
+    }
+    let s = w.vector(history(&view, "save")).unwrap();
+    let file = home.path().join(format!("world/atlas/maps/{}.json", s.map));
+    std::fs::write(file, format!("{raw} ")).unwrap();
+    assert!(w.vector(history(&s, "undo")).is_err());
+}
+#[test]
+fn file_import_and_no_clobber() {
+    let home = tempfile::tempdir().unwrap();
+    let external = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let view = w
+        .vector(Request::New {
+            title: "River".into(),
+            extent: Raster {
+                width: 100,
+                height: 100,
+            },
+        })
+        .unwrap();
+    let source = external.path().join("test.svg");
+    let out = external.path().join("out.svg");
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M2 2L8 8" fill="none" stroke="#fff"/></svg>"##;
+    std::fs::write(&source, svg).unwrap();
+    let p = w
+        .vector_file(&view.map, &view.token, "present", "svg", &source)
+        .unwrap();
+    assert!(!w.atlas_maps().unwrap()[0].recovery);
+    let applied = w.plan_vector(Request::Apply { receipt: p.token }).unwrap();
+    let publish = |w: &mut Workspaces, path: &std::path::Path| {
+        w.vector_file(&view.map, &applied.token, "present", "export", path)
+    };
+    publish(&mut w, &out).unwrap();
+    assert!(publish(&mut w, &source).is_err());
+    assert_eq!(std::fs::read_to_string(&source).unwrap(), svg);
+    assert!(publish(&mut w, &home.path().join("world/test.svg")).is_err());
+    assert!(!w.vector(history(&applied, "undo")).unwrap().dirty);
+}

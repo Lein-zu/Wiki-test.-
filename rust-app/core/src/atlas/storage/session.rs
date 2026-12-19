@@ -149,7 +149,7 @@ impl Session {
         if self.state.cursor == 0 {
             self.state.checkpoint = keep(dir, self.raw.as_bytes())?
         }
-        self.state.patches.truncate(self.state.cursor);
+        let mut expired = self.state.patches.split_off(self.state.cursor);
         self.state.patches.push(keep(dir, &encoded)?);
         self.state.cursor += 1;
         let mut size = 0;
@@ -166,7 +166,8 @@ impl Session {
             let mut checkpoint =
                 String::from_utf8(blob(dir, &self.state.checkpoint)?).map_err(error)?;
             for k in self.state.patches.drain(..trim) {
-                step(&mut checkpoint, &segment(dir, &k)?, true)?
+                step(&mut checkpoint, &segment(dir, &k)?, true)?;
+                expired.push(k);
             }
             self.state.checkpoint = keep(dir, checkpoint.as_bytes())?;
             self.state.cursor -= trim;
@@ -174,7 +175,16 @@ impl Session {
         self.state.current = patch.after;
         self.doc = doc;
         self.raw = new;
-        self.publish(dir)
+        self.publish(dir)?;
+        for k in expired {
+            if !self.state.patches.contains(&k)
+                && k != self.state.checkpoint
+                && dir.verify().is_ok()
+            {
+                let _ = fs::remove_file(dir.path.join(k));
+            }
+        }
+        Ok(())
     }
 }
 impl Atlas<'_> {
@@ -508,7 +518,7 @@ impl Atlas<'_> {
         let (next, created) = edit(&s.doc)?;
         let raw = String::from_utf8(next.bytes()?).map_err(error)?;
         self.check_vector(Some(&Catalog::from(&s.doc)), &next)?;
-        let mut preview=s.view("",created,format!("Preview • {} created • {} bytes after edit. Check adjacent features before applying.",0,raw.len()));
+        let mut preview = s.view("", created, String::new());
         preview.notice = format!(
             "Preview • {} created • {} bytes after edit. Check adjacent features before applying.",
             preview.created.len(),
@@ -622,5 +632,101 @@ impl Atlas<'_> {
             vec![],
             "Visible drawing exported. Keep the map JSON for semantic data.".into(),
         ))
+    }
+}
+use crate::atlas::vector::{SketchAction, SketchData, SketchState};
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope {
+    map: String,
+    era: String,
+    payload: SketchData,
+    checksum: String,
+}
+impl Atlas<'_> {
+    pub(crate) fn sketch(
+        &self,
+        map: &str,
+        era: &str,
+        action: SketchAction,
+    ) -> Result<SketchState, String> {
+        const MAX: usize = 8 * 1024 * 1024;
+        let _guard = self.store.begin_write()?;
+        if !crate::atlas::local_id(era) {
+            return Err("Invalid sketch era".into());
+        }
+        let none = SketchState {
+            digest: None,
+            data: None,
+        };
+        let Some(dir) = self.vector_dir(map, matches!(action, SketchAction::Replace { .. }))?
+        else {
+            return Ok(none);
+        };
+        let file = dir.path.join(format!("sketch-{era}.json"));
+        let raw = read(&file, MAX)?;
+        let revision = raw.as_deref().map(digest);
+        let verify = || {
+            dir.verify()?;
+            if read(&file, MAX)?.as_deref().map(digest) != revision {
+                return Err("Sketch changed during update".into());
+            }
+            Ok(())
+        };
+        let checksum = |s: &SketchData| {
+            serde_json::to_vec(&(map, era, s))
+                .map(|b| digest(&b))
+                .map_err(error)
+        };
+        match action {
+            SketchAction::Read => {
+                let Some(raw) = raw else { return Ok(none) };
+                let saved: Envelope = serde_json::from_slice(&raw).map_err(error)?;
+                if saved.map != map
+                    || saved.era != era
+                    || checksum(&saved.payload)? != saved.checksum
+                {
+                    return Err("Invalid sketch checksum".into());
+                }
+                Ok(SketchState {
+                    data: Some(saved.payload),
+                    digest: revision,
+                })
+            }
+            SketchAction::Clear { previous } if Some(&previous) == revision.as_ref() => {
+                verify()?;
+                fs::remove_file(file).map_err(error)?;
+                Ok(none)
+            }
+            SketchAction::Replace { previous, data } if previous == revision => {
+                if !hex(&data.origin)
+                    || data.knots.len() > 50000
+                    || data.name.len() > 200
+                    || !crate::atlas::local_id(&data.layer)
+                    || !matches!(
+                        data.tool.as_str(),
+                        "Pencil" | "Pen" | "Bézier" | "Polygon" | "Cut"
+                    )
+                {
+                    return Err("Sketch limit or invalid tool".into());
+                }
+                let enc = Envelope {
+                    map: map.into(),
+                    era: era.into(),
+                    checksum: checksum(&data)?,
+                    payload: data,
+                };
+                let bytes = serde_json::to_vec(&enc).map_err(error)?;
+                if bytes.len() > MAX {
+                    return Err("Sketch exceeds 8 MiB".into());
+                }
+                write_atomic(&file, &bytes, revision.is_none(), verify)?;
+                Ok(SketchState {
+                    digest: Some(digest(&bytes)),
+                    data: None,
+                })
+            }
+            _ => Err("Sketch revision changed. Reopen before replacing.".into()),
+        }
     }
 }
