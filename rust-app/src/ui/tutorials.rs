@@ -61,6 +61,12 @@ const TOPICS: &[(&str, &[&str])] = &[
             "If an article save conflicts, keep the draft under a new slug. Show revisions can load a Git version as a draft. Atlas and Timeline can reopen applied recovery drafts. Save a recovery copy of a conflicted map, or copy the Timeline recovery JSON before discarding its draft.",
         ],
     ),
+    ("Drawing a vector map", &[
+      "In the sample workspace, choose Atlas, then Vector maps and Practice · Canal districts. This creates a new practice map. To draw from scratch, choose New vector map instead.",
+      "Find object lists both provinces. Choose West, then Nodes. Drag a shared corner and inspect both banks before applying the preview. Undo returns both shapes to their previous positions.",
+      "Choose Pen, click along a proposed road and Finish. Choose Make Atlas feature with category road, review the preview and apply. Enter fenward in Article slug and bind it. Save Atlas before setting validity and linking events in Timeline.",
+      "Try Polygon and Close path, then draw a smaller ring inside the selected drawing and choose Add island or hole. Promote it as a region to see its area. Ctrl+S saves changes. Applied edits recover locally.",
+    ]),
 ];
 
 #[derive(Serialize)]

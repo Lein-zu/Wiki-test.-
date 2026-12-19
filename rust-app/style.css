@@ -299,3 +299,23 @@ small { color: #bbc5cd; }
 #tutorial-content ol { padding-inline-start: 1.65rem; }
 #tutorial-content li + li { margin-top: .35rem; }
 .sample-label { color: #e9c382; font-size: .9rem; font-weight: 600; }
+/* Atlas v2 stays inside the Atlas until the author requests focus. */
+.vector-studio { display:flex; flex-direction:column; gap:.45rem; background:#151b22; padding:.5rem; min-width:0; }
+.vector-studio [hidden] { display:none !important; }
+.vector-row { display:flex; flex-wrap:wrap; gap:.25rem; align-items:center; }
+.vector-row strong { font-size:.86rem; }
+.vector-main { display:flex; min-height:460px; height:70vh; gap:.5rem; }
+.vector-studio.vector-focus { position:fixed; inset:0; z-index:50; overflow:auto; }
+.vector-focus .vector-main { flex:auto; height:0; min-height:220px; }
+.vector-board { flex:1 1 0; width:0; min-width:0; height:100%; background:#34414a; touch-action:none; cursor:crosshair; }
+.vector-board:focus-visible { outline:2px solid #69d1ff; }
+.vector-main aside { flex:0 0 min(17rem,47%); padding:.4rem; overflow:auto; border:1px solid #455467; }
+.vector-main fieldset { border:0; padding:0; min-width:0; margin:0; }
+.vector-main label { display:flex; justify-content:space-between; font-size:.87rem; margin:.35rem 0; }
+.vector-main input,.vector-main select { max-width:100%; min-width:0; }
+.vector-main textarea { height:10rem; min-height:4rem; width:100%; font:12px monospace; }
+.vector-main summary { padding:.5rem 0; cursor:pointer; color:#b4dae6; }
+.vector-main details { border-top:1px solid #3b4d57; margin-top:.45rem; }
+.vector-studio button { padding:.32rem .52rem; font-size:.87rem; }
+.vector-studio button[aria-pressed=true] { background:#b4e1e6; color:#102731; }
+.vector-studio [role=status] { font-size:.88rem; overflow-wrap:anywhere; }

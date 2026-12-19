@@ -19,12 +19,12 @@ use crate::api;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Camera {
-    x: f64,
-    y: f64,
-    zoom: f64,
-    w: f64,
-    h: f64,
-    fitted: bool,
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) zoom: f64,
+    pub(super) w: f64,
+    pub(super) h: f64,
+    pub(super) fitted: bool,
 }
 
 impl Default for Camera {
@@ -70,14 +70,14 @@ impl Camera {
         self.y = self.y.clamp(-hh, f64::from(image.height) - hh);
     }
 
-    fn pan(&mut self, dx: f64, dy: f64, image: Raster) {
+    pub(super) fn pan(&mut self, dx: f64, dy: f64, image: Raster) {
         self.x -= dx / self.zoom;
         self.y -= dy / self.zoom;
         self.limit(image);
         self.fitted = false;
     }
 
-    fn zoom_at(&mut self, factor: f64, [sx, sy]: Point, image: Raster) {
+    pub(super) fn zoom_at(&mut self, factor: f64, [sx, sy]: Point, image: Raster) {
         let [x, y] = self.world([sx, sy]);
         self.zoom =
             (self.zoom * factor).clamp(self.fit_zoom(image) / 4.0, self.fit_zoom(image).max(16.0));
@@ -87,7 +87,7 @@ impl Camera {
         self.fitted = false;
     }
 
-    fn world(self, [sx, sy]: Point) -> Point {
+    pub(super) fn world(self, [sx, sy]: Point) -> Point {
         [self.x + sx / self.zoom, self.y + sy / self.zoom]
     }
 

@@ -12,7 +12,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 js-sys = "0.3"
 serde-wasm-bindgen = "0.6"
 loreforge-core = { path = "core", default-features = false }
-web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "DomRect", "Element", "HtmlTextAreaElement", "KeyboardEvent", "MouseEvent", "PointerEvent", "ResizeObserver", "Storage", "Url", "WheelEvent"] }
+web-sys = { version = "0.3", features = ["CanvasRenderingContext2d","CanvasWindingRule","CanvasGradient","CanvasPattern","DomMatrix","SvgMatrix","HtmlCanvasElement","Path2d","ImageBitmap","Window","Blob", "BlobPropertyBag", "DomRect", "Element", "HtmlTextAreaElement", "KeyboardEvent", "MouseEvent", "PointerEvent", "ResizeObserver", "Storage", "Url", "WheelEvent"] }
 
 [workspace]
 members = ["core", "src-tauri"]

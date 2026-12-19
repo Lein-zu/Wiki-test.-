@@ -1,0 +1,147 @@
+"""Drive the WASM editor against a disposable native Workspaces instance."""
+import functools
+import http.server
+import json
+import os
+from pathlib import Path
+import subprocess
+import threading
+
+from playwright.sync_api import expect, sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+bridge = r"""
+window.__TAURI__ = {core:{invoke:async (cmd,args)=>{
+    switch(cmd) {
+    case "workspace":return [{generation:1,path:"/test",is_default:true,is_git:false,git:null,git_note:null},null];
+    case "metadata_index":return JSON.stringify({registry:{version:1,tags:{},templates:{}},expected:null,issue:null,articles:[],calendars:[]});
+    case "list_articles":case "article_catalog":return [];
+    case "editor_pending":return null;
+    case "chronology_open":return {document:{version:1},token:"empty",dirty:false,conflict:false,can_undo:false,can_redo:false};
+    default:
+        const r=await window.native(cmd,args);
+        if(r.failure)throw r.failure;
+        if(cmd==="atlas_vector" && args.request.action==="practice")window.practice=r;
+        return r;
+    }
+}}};
+"""
+workload = r"""async () => {
+ const v=structuredClone(window.practice);
+ const d=JSON.parse(v.change.text),e=d.eras[0];
+ d.extent={width:12000,height:8000};
+ e.items={};e.groups={};e.vertices={};e.layers={base:{name:"Roads",visible:true,locked:false,children:[]}};
+ e.styles.land.fill={kind:"none"};e.styles.land.label=false;
+ for(let i=0;i<30000;i++){
+    const id="road"+i;
+    const knots=Array.from({length:10},(_,k)=>({p:[i%200*60+k*5,Math.floor(i/200)*50+k%3*5],incoming:null,outgoing:null}));
+    e.items[id]={name:"Routes",locked:false,visible:true,opacity:1,style:"land",semantic:null,
+        geometry:{kind:"path",contours:[{knots,closed:false}],rule:"evenodd"}};
+    e.layers.base.children.push({kind:"item",id});
+ }
+ v.change.text=JSON.stringify(d);
+ const original=window.__TAURI__.core.invoke;
+ window.__TAURI__.core.invoke=async(c,a)=>c==="atlas_vector"?v:original(c,a);
+ const canvas=document.querySelector(".vector-board");
+ const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+ let strokes=0;
+ const stroke=CanvasRenderingContext2D.prototype.stroke;
+ CanvasRenderingContext2D.prototype.stroke=function(...args){strokes++;return stroke.apply(this,args)};
+ const start=performance.now();
+ Array.from(document.querySelectorAll("button")).find(b=>b.textContent.startsWith("Practice")).click();
+ while(strokes<30000 && performance.now()-start<30000)await frame();
+ const load=performance.now()-start;
+ if(strokes<30000) throw Error("Missing paths: "+strokes);
+ const trace=async()=>{
+   const times=[];
+   for(let n=0;n<105;n++){
+     const t=await frame();
+     canvas.dispatchEvent(new KeyboardEvent("keydown",{key:n%2?"ArrowLeft":"ArrowRight",bubbles:true}));
+     const elapsed=await frame()-t;
+     if(n>=5)times.push(elapsed);
+   }
+   times.sort((a,b)=>a-b);
+   return [times[49],times[94],times[98],times[99]];
+ };
+ const fit=await trace();
+ for(let n=0;n<10;n++)canvas.dispatchEvent(new KeyboardEvent("keydown",{key:"+",bubbles:true}));
+ const zoom=await trace();
+ return {load,fit,zoom,strokes};
+}"""
+
+
+def exercise(page):
+    errors = []
+    page.on("pageerror", lambda err: (errors.append(str(err)), print(err.stack)))
+    page.add_init_script(bridge)
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    button("Skip onboarding").click()
+    button("Atlas").click()
+    page.get_by_text("Vector maps", exact=True).click()
+    button("Practice · Canal districts").click()
+    button("Focus canvas").click()
+    board = page.locator(".vector-board")
+    board.click(position={"x": 150, "y": 240})
+    expect(page.get_by_label("Name / text")).to_have_value("West")
+    board.press("ArrowRight")
+    button("Cancel preview").click()
+    button("Rectangle").click()
+    rect = board.bounding_box()
+    page.mouse.move(rect["x"] + 140, rect["y"] + 210)
+    page.mouse.down()
+    page.mouse.move(rect["x"] + 230, rect["y"] + 310)
+    page.mouse.up()
+    page.get_by_label("Category", exact=True).fill("region")
+    button("Make Atlas feature").click()
+    button("Apply preview").click()
+    expect(page.locator(".vector-main output")).to_contain_text("region")
+    button("Undo").click()
+    expect(button("Make Atlas feature")).to_be_visible()
+    button("Redo").click()
+    expect(page.locator(".vector-main output")).to_contain_text("region")
+    button("Save Atlas").click()
+    expect(page.locator(".vector-studio strong").first).to_have_text("Saved")
+    button("Exit focus").click()
+    button("New vector map").click()
+    expect(page.get_by_label("Name / text")).to_have_value("Study")
+    button("Pen").click()
+    board.click(position={"x": 220, "y": 210})
+    board.click(position={"x": 330, "y": 310})
+    expect(page.get_by_text("Protecting sketch…", exact=True)).to_be_hidden()
+    button("Finish").click()
+    expect(button("Undo")).to_be_enabled()
+    expect(button("Finish")).to_be_hidden()
+    if os.getenv("LOREFORGE_VECTOR_BENCH"):
+        print("Chromium callback intervals in ms, p50 p95 p99 max", page.evaluate(workload))
+    assert not errors, errors
+    print("Atlas vector smoke passed")
+
+
+if __name__ == "__main__":
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(
+        http.server.SimpleHTTPRequestHandler, directory=root / "dist"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with subprocess.Popen([root / "target/debug/examples/vector_bridge"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as transport:
+        def request(cmd, args):
+            print(json.dumps([cmd, args]), file=transport.stdin, flush=True)
+            return json.loads(transport.stdout.readline())
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv("LOREFORGE_BROWSER_EXECUTABLE"),
+                                         args=["--no-sandbox", "--disable-dev-shm-usage"])
+            tab = browser.new_page(viewport={"width": 1120, "height": 760})
+            tab.set_default_timeout(8000)
+            tab.expose_function("native", request)
+            try:
+                exercise(tab)
+            except Exception:
+                print(tab.locator("body").inner_text()[-1400:])
+                raise
+            finally:
+                browser.close()
+                server.shutdown()

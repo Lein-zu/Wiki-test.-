@@ -290,206 +290,209 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
         })
     });
     view! {
-        <details class="metadata-panel">
-            <summary>"Article metadata"</summary>
-            <p class="metadata-note">"Edits below update the article draft. Use Save to write Markdown."</p>
-            <p class="metadata-error">{move || data.with(|d| d.as_ref().err().cloned().unwrap_or_default())}</p>
-            <label>"Canon status (optional)"
-                <input placeholder="e.g. draft, disputed, confirmed" disabled=disabled
-                    prop:value=move || data.with(|d| d.as_ref().ok().and_then(|d| d.canon.clone()).unwrap_or_default())
-                    on:change=move |e| {
-                        let status=event_target_value(&e).trim().to_owned();
-                        edit_draft(editor,|d| { d.canon=(!status.is_empty()).then_some(status); Ok(()) });
-                    }/>
-            </label>
-            <div class="metadata-group">
-                <h3>"Tags"</h3>
-                <div class="metadata-chips">
-                    <For each=move || data.with(|d| d.as_ref().map(|d| d.tags.clone()).unwrap_or_default()) key=|id| id.clone()
-                        children=move |id| {
-                            let label_id=id.clone(); let color_id=id.clone(); let remove=id.clone();
-                            view! {
-                                <button type="button" class="metadata-chip" disabled=disabled
-                                    style:border-color=move || editor.metadata.with(|i| i.registry.color(&color_id).to_owned())
-                                    on:click=move |_| {
-                                        let registry=editor.metadata.with_untracked(|i| i.registry.clone());
-                                        edit_draft(editor,|d| {d.remove_tag(&registry,&remove);Ok(())});
-                                    }>
-                                    {move || editor.metadata.with(|i| i.registry.path(&label_id).map(str::to_owned).unwrap_or_else(|| format!("{label_id} (removed)")))}" ×"
-                                </button>
-                            }
-                        }/>
-                </div>
-                <label>"Assign tag"
-                    <input placeholder="Search tag paths…" disabled=move || disabled() || editor.metadata.with(|i| i.issue.is_some())
-                        prop:value=move || tag_query.get() on:input=move |e| tag_query.set(event_target_value(&e))/>
-                </label>
-                <div class="metadata-suggestions">
-                    <For each=move || suggestions.get() key=|pair| pair.clone() children=move |(id,path)| {
-                        view! {<button type="button" disabled=move || disabled() || editor.metadata.with(|i| i.issue.is_some())
-                            on:click=move |_| {
-                                let registry=editor.metadata.with_untracked(|i| i.registry.clone());
-                                edit_draft(editor,|d| d.add_tag(&registry,&id));
-                                tag_query.set(String::new());
-                            }>{path}</button>}
-                    }/>
-                </div>
-                <small>"Create tags in Manage tags. Click a chip to remove its assignment."</small>
-            </div>
-            <div class="metadata-group">
-                <h3>"Properties"</h3>
-                <For each=move || data.with(|d| d.as_ref().map(|d| d.properties.clone().into_iter().collect::<Vec<_>>()).unwrap_or_default())
-                    key=|(key,v)| (key.clone(),v.to_string()) children=move |(key,property)| {
-                        let field=key.clone(); let deletion=key.clone();
-                        let property_kind=property.get("type").and_then(Value::as_str).unwrap_or("unknown").to_owned();
-                        let display=input_value(&property_kind,property.get("value").unwrap_or(&Value::Null));
-                        let edit_kind=property_kind.clone(); let edit_value=display.clone();
-                        let known=metadata::PROPERTY_TYPES.contains(&edit_kind.as_str());
-                        let reference=if property_kind=="article" {Some(display.clone())} else {None};
-                        let atlas_target=if property_kind=="atlas" {serde_json::from_value::<loreforge_core::chronology::AtlasTarget>(property["value"].clone()).ok()} else {None};
-                        let check_property=property.clone();
-                        view! {
-                            <div class="metadata-property">
-                                <div><strong>{key}</strong><small>{format!(" · {property_kind}")}</small><pre>{display}</pre>
-                                <small class="metadata-error">{move || {
-                                    let kind=check_property["type"].as_str().unwrap_or("");
-                                    let value=&check_property["value"];
-                                    match kind {
-                                        "article" if !editor.catalog.with(|items| matches!(items.resolver().resolve(value.as_str().unwrap_or("")),loreforge_core::links::Resolution::Found(_))) => "Unresolved article reference",
-                                        "calendar" if !editor.metadata.with(|i| i.calendars.iter().any(|c| Some(c.id.as_str())==value.as_str())) => "Unresolved saved calendar",
-                                        "date" if !editor.metadata.with(|i| metadata::date_moment(value,&i.calendars).is_some()) => "Date does not resolve in saved calendars",
-                                        _ => "",
-                                    }
-                                }}</small></div>
-                                <div class="controls">
-                                    <button type="button" disabled=move || disabled() || !known
-                                        on:click=move |_| {name.set(field.clone());kind.set(edit_kind.clone());value.set(edit_value.clone());}>"Edit"</button>
-                                    <button type="button" disabled=disabled
-                                        on:click=move |_| edit_draft(editor,|d| {d.properties.remove(&deletion);Ok(())})>"Remove"</button>
-                                    {reference.map(|target| view! {<button type="button" disabled=move || editor.locked() on:click=move |_| editor.follow(target.clone())>"Open article"</button>})}
-                                    {atlas_target.map(|target| view! {<button type="button" disabled=move || editor.locked() on:click=move |_| atlas.open_history_target(target.clone())>"Open feature"</button>})}
-                                </div>
-                            </div>
-                        }
-                    }/>
-                <div class="controls">
-                    <label>"Property name"
-                        <input disabled=disabled prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e))/>
-                    </label>
-                    <label>"Property type"
-                        <select disabled=disabled prop:value=move || kind.get() on:change=move |e| {kind.set(event_target_value(&e));value.set(String::new());}>
-                            {metadata::PROPERTY_TYPES.iter().map(|t| view! {<option value=*t>{*t}</option>}).collect_view()}
-                        </select>
-                    </label>
-                </div>
-                <label>"Property value"
-                    <textarea class="metadata-value" disabled=disabled prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
-                </label>
-                <small>{move || match kind.get().as_str() {
-                    "number"=>"JSON number, e.g. 430000000",
-                    "boolean"=>"true or false",
-                    "quantity"=>r#"JSON: {"amount": 125, "unit": "km²"}"#,
-                    "list"=>r#"JSON array of typed values: [{"type":"text","value":"example"}]"#,
-                    "date"=>r#"JSON: {"kind":"civil","calendar":"moon","date":{"rule":"old","year":3211,"day":1,"time":0}} or {"kind":"moment","moment":{"axis":"world","tick":"0"}}"#,
-                    "atlas"=>r#"JSON: {"kind":"feature","map":"32-character map ID","era":"present","feature":"id-1"}"#,
-                    "article"=>"Article title, slug:slug or id:stable-id. Choose a reference below.",
-                    "calendar"=>"Calendar ID; select a saved calendar below.",
-                    _=>"Plain text.",
-                }}</small>
-                <Show when=move || kind.get()=="article">
-                    <div class="metadata-suggestions">
-                        <For each=move || editor.catalog.with(|items| items.suggestions(&value.get()).cloned().collect::<Vec<_>>())
-                            key=|a| (a.id.clone(),a.title.clone(),a.stable.clone()) children=move |a| {
-                                let target=a.reference();let label=format!("{} ({})",a.title,a.id);
-                                view! {<button type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}
-                            }/>
-                    </div>
-                </Show>
-                <Show when=move || kind.get()=="calendar" || kind.get()=="date">
-                    <div class="metadata-suggestions">
-                        <For each=move || editor.metadata.with(|i| i.calendars.clone()) key=|c| serde_json::to_string(c).unwrap_or_default()
-                            children=move |calendar| {
-                                let id=calendar.id.clone();
-                                let date=metadata::anchor_date(&calendar);
-                                view! {<button type="button" disabled=disabled on:click=move |_| {
-                                    if kind.get_untracked()=="calendar" {value.set(id.clone());}
-                                    else if let Some(date)=&date {value.set(date.to_string());}
-                                    else {editor.message.set("This calendar has no valid anchor date.".into());}
-                                }>{calendar.name}</button>}
-                            }/>
-                    </div>
-                </Show>
-                <Show when=move || kind.get()=="atlas">
-                    <button type="button" disabled=move || editor.busy.get() on:click=move |_| editor.run(async move {
-                        maps.set(editor.empty("atlas_maps").await?);
-                        Ok("Maps loaded.".into())
-                    })>"Browse maps"</button>
-                    <div class="metadata-suggestions">
-                        <For each=move || maps.get() key=|m| m.id.clone() children=move |map| {
-                            let id=map.id.clone();
-                            view! {<button type="button" disabled=move || editor.busy.get() on:click=move |_| map_id.set(id.clone())>{map.title}</button>}
-                        }/>
-                    </div>
-                    <div class="controls">
-                        <input aria-label="Atlas map identity" placeholder="Map ID" prop:value=move || map_id.get() on:input=move |e| map_id.set(event_target_value(&e))/>
-                        <button type="button" disabled=move || editor.busy.get() || !loreforge_core::atlas::stable_id(&map_id.get())
-                            on:click=move |_| {
-                                let id=map_id.get_untracked();
-                                editor.run(async move {
-                                    #[derive(Serialize)] struct Request {id:String}
-                                    let map:loreforge_core::atlas::OpenMap=editor.call("atlas_open",Request{id}).await?;
-                                    let map_id=map.map.id.clone();
-                                    let mut choices=Vec::new();
-                                    for era in &map.map.eras {
-                                        for (id,feature) in &era.features {
-                                            choices.push((format!("{} · {}",era.name,feature.name),serde_json::json!({"kind":"feature","map":map_id,"era":era.id,"feature":id}).to_string()));
-                                        }
-                                    }
-                                    atlas_choices.set(choices);
-                                    Ok("Atlas features loaded.".into())
-                                });
-                            }>"Load map features"</button>
-                    </div>
-                    <div class="metadata-suggestions">
-                        <For each=move || atlas_choices.get() key=|pair| pair.clone() children=move |(label,target)| view! {<button type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}/>
-                    </div>
-                </Show>
-                <button type="button" disabled=move || disabled() || name.with(String::is_empty) on:click=move |_| {
-                    match metadata::property_from_input(&kind.get_untracked(),&value.get_untracked()) {
-                        Ok(property)=>edit_draft(editor,|d| metadata::set_property(d,name.get_untracked(),property)),
-                        Err(error)=>editor.message.set(error),
-                    }
-                }>"Set property in draft"</button>
-            </div>
-            <div class="metadata-group">
-                <h3>"Property templates"</h3>
-                <label>"Template"
-                    <select aria-label="Template" prop:value=move || template.get() disabled=disabled on:change=move |e| template.set(event_target_value(&e))>
-                        <option value="">"Choose template"</option>
-                        <For each=move || editor.metadata.with(|i| i.registry.templates.keys().cloned().collect::<Vec<_>>())
-                            key=|name| name.clone() children=move |name| view! {<option value=name.clone()>{name.clone()}</option>}/>
-                    </select>
-                </label>
-                <div class="controls">
-                    <button type="button" disabled=move || disabled() || template.with(String::is_empty)
-                        on:click=move |_| {
-                            if let Some(t)=editor.metadata.with_untracked(|i| i.registry.templates.get(&template.get_untracked()).cloned()) {
-                                edit_draft(editor,|d| {d.apply_template(&t);Ok(())});
-                            }
-                        }>"Apply missing properties"</button>
-                    <button type="button" disabled=move || disabled() || template.with(String::is_empty) || editor.metadata.with(|i| i.issue.is_some())
-                        on:click=move |_| edit_registry(editor,RegistryEdit::RemoveTemplate{name:template.get_untracked()})>"Delete template"</button>
-                </div>
-                <label>"New template name"
-                    <input disabled=disabled prop:value=move || template_name.get() on:input=move |e| template_name.set(event_target_value(&e))/>
-                </label>
-                <button type="button" disabled=move || disabled() || template_name.with(String::is_empty) || editor.metadata.with(|i| i.issue.is_some())
-                    on:click=move |_| {
-                        if let Ok(d)=data.get_untracked() {
-                            edit_registry(editor,RegistryEdit::PutTemplate{name:template_name.get_untracked(),properties:d.properties});
-                        }
-                    }>"Save / replace template from properties"</button>
-            </div>
-        </details>
-    }
+           <details class="metadata-panel">
+               <summary>"Article metadata"</summary>
+               <p class="metadata-note">"Edits below update the article draft. Use Save to write Markdown."</p>
+               <p class="metadata-error">{move || data.with(|d| d.as_ref().err().cloned().unwrap_or_default())}</p>
+               <label>"Canon status (optional)"
+                   <input placeholder="e.g. draft, disputed, confirmed" disabled=disabled
+                       prop:value=move || data.with(|d| d.as_ref().ok().and_then(|d| d.canon.clone()).unwrap_or_default())
+                       on:change=move |e| {
+                           let status=event_target_value(&e).trim().to_owned();
+                           edit_draft(editor,|d| { d.canon=(!status.is_empty()).then_some(status); Ok(()) });
+                       }/>
+               </label>
+               <div class="metadata-group">
+                   <h3>"Tags"</h3>
+                   <div class="metadata-chips">
+                       <For each=move || data.with(|d| d.as_ref().map(|d| d.tags.clone()).unwrap_or_default()) key=|id| id.clone()
+                           children=move |id| {
+                               let label_id=id.clone(); let color_id=id.clone(); let remove=id.clone();
+                               view! {
+                                   <button type="button" class="metadata-chip" disabled=disabled
+                                       style:border-color=move || editor.metadata.with(|i| i.registry.color(&color_id).to_owned())
+                                       on:click=move |_| {
+                                           let registry=editor.metadata.with_untracked(|i| i.registry.clone());
+                                           edit_draft(editor,|d| {d.remove_tag(&registry,&remove);Ok(())});
+                                       }>
+                                       {move || editor.metadata.with(|i| i.registry.path(&label_id).map(str::to_owned).unwrap_or_else(|| format!("{label_id} (removed)")))}" ×"
+                                   </button>
+                               }
+                           }/>
+                   </div>
+                   <label>"Assign tag"
+                       <input placeholder="Search tag paths…" disabled=move || disabled() || editor.metadata.with(|i| i.issue.is_some())
+                           prop:value=move || tag_query.get() on:input=move |e| tag_query.set(event_target_value(&e))/>
+                   </label>
+                   <div class="metadata-suggestions">
+                       <For each=move || suggestions.get() key=|pair| pair.clone() children=move |(id,path)| {
+                           view! {<button type="button" disabled=move || disabled() || editor.metadata.with(|i| i.issue.is_some())
+                               on:click=move |_| {
+                                   let registry=editor.metadata.with_untracked(|i| i.registry.clone());
+                                   edit_draft(editor,|d| d.add_tag(&registry,&id));
+                                   tag_query.set(String::new());
+                               }>{path}</button>}
+                       }/>
+                   </div>
+                   <small>"Create tags in Manage tags. Click a chip to remove its assignment."</small>
+               </div>
+               <div class="metadata-group">
+                   <h3>"Properties"</h3>
+                   <For each=move || data.with(|d| d.as_ref().map(|d| d.properties.clone().into_iter().collect::<Vec<_>>()).unwrap_or_default())
+                       key=|(key,v)| (key.clone(),v.to_string()) children=move |(key,property)| {
+                           let field=key.clone(); let deletion=key.clone();
+                           let property_kind=property.get("type").and_then(Value::as_str).unwrap_or("unknown").to_owned();
+                           let display=input_value(&property_kind,property.get("value").unwrap_or(&Value::Null));
+                           let edit_kind=property_kind.clone(); let edit_value=display.clone();
+                           let known=metadata::PROPERTY_TYPES.contains(&edit_kind.as_str());
+                           let reference=if property_kind=="article" {Some(display.clone())} else {None};
+                           let atlas_target=if property_kind=="atlas" {serde_json::from_value::<loreforge_core::chronology::AtlasTarget>(property["value"].clone()).ok()} else {None};
+                           let check_property=property.clone();
+                           view! {
+                               <div class="metadata-property">
+                                   <div><strong>{key}</strong><small>{format!(" · {property_kind}")}</small><pre>{display}</pre>
+                                   <small class="metadata-error">{move || {
+                                       let kind=check_property["type"].as_str().unwrap_or("");
+                                       let value=&check_property["value"];
+                                       match kind {
+                                           "article" if !editor.catalog.with(|items| matches!(items.resolver().resolve(value.as_str().unwrap_or("")),loreforge_core::links::Resolution::Found(_))) => "Unresolved article reference",
+                                           "calendar" if !editor.metadata.with(|i| i.calendars.iter().any(|c| Some(c.id.as_str())==value.as_str())) => "Unresolved saved calendar",
+                                           "date" if !editor.metadata.with(|i| metadata::date_moment(value,&i.calendars).is_some()) => "Date does not resolve in saved calendars",
+                                           _ => "",
+                                       }
+                                   }}</small></div>
+                                   <div class="controls">
+                                       <button type="button" disabled=move || disabled() || !known
+                                           on:click=move |_| {name.set(field.clone());kind.set(edit_kind.clone());value.set(edit_value.clone());}>"Edit"</button>
+                                       <button type="button" disabled=disabled
+                                           on:click=move |_| edit_draft(editor,|d| {d.properties.remove(&deletion);Ok(())})>"Remove"</button>
+                                       {reference.map(|target| view! {<button type="button" disabled=move || editor.locked() on:click=move |_| editor.follow(target.clone())>"Open article"</button>})}
+                                       {atlas_target.map(|target| view! {<button type="button" disabled=move || editor.locked() on:click=move |_| atlas.open_history_target(target.clone())>"Open feature"</button>})}
+                                   </div>
+                               </div>
+                           }
+                       }/>
+                   <div class="controls">
+                       <label>"Property name"
+                           <input disabled=disabled prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e))/>
+                       </label>
+                       <label>"Property type"
+                           <select disabled=disabled prop:value=move || kind.get() on:change=move |e| {kind.set(event_target_value(&e));value.set(String::new());}>
+                               {metadata::PROPERTY_TYPES.iter().map(|t| view! {<option value=*t>{*t}</option>}).collect_view()}
+                           </select>
+                       </label>
+                   </div>
+                   <label>"Property value"
+                       <textarea class="metadata-value" disabled=disabled prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
+                   </label>
+                   <small>{move || match kind.get().as_str() {
+                       "number"=>"JSON number, e.g. 430000000",
+                       "boolean"=>"true or false",
+                       "quantity"=>r#"JSON: {"amount": 125, "unit": "km²"}"#,
+                       "list"=>r#"JSON array of typed values: [{"type":"text","value":"example"}]"#,
+                       "date"=>r#"JSON: {"kind":"civil","calendar":"moon","date":{"rule":"old","year":3211,"day":1,"time":0}} or {"kind":"moment","moment":{"axis":"world","tick":"0"}}"#,
+                       "atlas"=>r#"JSON: {"kind":"feature","map":"32-character map ID","era":"present","feature":"id-1"}"#,
+                       "article"=>"Article title, slug:slug or id:stable-id. Choose a reference below.",
+                       "calendar"=>"Calendar ID; select a saved calendar below.",
+                       _=>"Plain text.",
+                   }}</small>
+                   <Show when=move || kind.get()=="article">
+                       <div class="metadata-suggestions">
+                           <For each=move || editor.catalog.with(|items| items.suggestions(&value.get()).cloned().collect::<Vec<_>>())
+                               key=|a| (a.id.clone(),a.title.clone(),a.stable.clone()) children=move |a| {
+                                   let target=a.reference();let label=format!("{} ({})",a.title,a.id);
+                                   view! {<button type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}
+                               }/>
+                       </div>
+                   </Show>
+                   <Show when=move || kind.get()=="calendar" || kind.get()=="date">
+                       <div class="metadata-suggestions">
+                           <For each=move || editor.metadata.with(|i| i.calendars.clone()) key=|c| serde_json::to_string(c).unwrap_or_default()
+                               children=move |calendar| {
+                                   let id=calendar.id.clone();
+                                   let date=metadata::anchor_date(&calendar);
+                                   view! {<button type="button" disabled=disabled on:click=move |_| {
+                                       if kind.get_untracked()=="calendar" {value.set(id.clone());}
+                                       else if let Some(date)=&date {value.set(date.to_string());}
+                                       else {editor.message.set("This calendar has no valid anchor date.".into());}
+                                   }>{calendar.name}</button>}
+                               }/>
+                       </div>
+                   </Show>
+                   <Show when=move || kind.get()=="atlas">
+                       <button type="button" disabled=move || editor.busy.get() on:click=move |_| editor.run(async move {
+                           maps.set(editor.empty("atlas_maps").await?);
+                           Ok("Maps loaded.".into())
+                       })>"Browse maps"</button>
+                       <div class="metadata-suggestions">
+                           <For each=move || maps.get() key=|m| m.id.clone() children=move |map| {
+                               let id=map.id.clone();
+                               view! {<button type="button" disabled=move || editor.busy.get() on:click=move |_| map_id.set(id.clone())>{map.title}</button>}
+                           }/>
+                       </div>
+                       <div class="controls">
+                           <input aria-label="Atlas map identity" placeholder="Map ID" prop:value=move || map_id.get() on:input=move |e| map_id.set(event_target_value(&e))/>
+                           <button type="button" disabled=move || editor.busy.get() || !loreforge_core::atlas::stable_id(&map_id.get())
+                               on:click=move |_| {
+                                   let id=map_id.get_untracked();
+                                   editor.run(async move {
+                                       #[derive(Serialize)] struct Request {id:String}
+                                       #[derive(serde::Deserialize)]struct Catalog{id:String,eras:Vec<Row>}
+    #[derive(serde::Deserialize)]struct Row{id:String,name:String,features:std::collections::BTreeMap<String,Feature>}
+    #[derive(serde::Deserialize)]struct Feature{name:String}
+    let map:Catalog=editor.call("atlas_targets",Request{id}).await?;
+                                       let map_id=map.id.clone();
+                                       let mut choices=Vec::new();
+                                       for era in &map.eras {
+                                           for (id,feature) in &era.features {
+                                               choices.push((format!("{} · {}",era.name,feature.name),serde_json::json!({"kind":"feature","map":map_id,"era":era.id,"feature":id}).to_string()));
+                                           }
+                                       }
+                                       atlas_choices.set(choices);
+                                       Ok("Atlas features loaded.".into())
+                                   });
+                               }>"Load map features"</button>
+                       </div>
+                       <div class="metadata-suggestions">
+                           <For each=move || atlas_choices.get() key=|pair| pair.clone() children=move |(label,target)| view! {<button type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}/>
+                       </div>
+                   </Show>
+                   <button type="button" disabled=move || disabled() || name.with(String::is_empty) on:click=move |_| {
+                       match metadata::property_from_input(&kind.get_untracked(),&value.get_untracked()) {
+                           Ok(property)=>edit_draft(editor,|d| metadata::set_property(d,name.get_untracked(),property)),
+                           Err(error)=>editor.message.set(error),
+                       }
+                   }>"Set property in draft"</button>
+               </div>
+               <div class="metadata-group">
+                   <h3>"Property templates"</h3>
+                   <label>"Template"
+                       <select aria-label="Template" prop:value=move || template.get() disabled=disabled on:change=move |e| template.set(event_target_value(&e))>
+                           <option value="">"Choose template"</option>
+                           <For each=move || editor.metadata.with(|i| i.registry.templates.keys().cloned().collect::<Vec<_>>())
+                               key=|name| name.clone() children=move |name| view! {<option value=name.clone()>{name.clone()}</option>}/>
+                       </select>
+                   </label>
+                   <div class="controls">
+                       <button type="button" disabled=move || disabled() || template.with(String::is_empty)
+                           on:click=move |_| {
+                               if let Some(t)=editor.metadata.with_untracked(|i| i.registry.templates.get(&template.get_untracked()).cloned()) {
+                                   edit_draft(editor,|d| {d.apply_template(&t);Ok(())});
+                               }
+                           }>"Apply missing properties"</button>
+                       <button type="button" disabled=move || disabled() || template.with(String::is_empty) || editor.metadata.with(|i| i.issue.is_some())
+                           on:click=move |_| edit_registry(editor,RegistryEdit::RemoveTemplate{name:template.get_untracked()})>"Delete template"</button>
+                   </div>
+                   <label>"New template name"
+                       <input disabled=disabled prop:value=move || template_name.get() on:input=move |e| template_name.set(event_target_value(&e))/>
+                   </label>
+                   <button type="button" disabled=move || disabled() || template_name.with(String::is_empty) || editor.metadata.with(|i| i.issue.is_some())
+                       on:click=move |_| {
+                           if let Ok(d)=data.get_untracked() {
+                               edit_registry(editor,RegistryEdit::PutTemplate{name:template_name.get_untracked(),properties:d.properties});
+                           }
+                       }>"Save / replace template from properties"</button>
+               </div>
+           </details>
+       }
 }
