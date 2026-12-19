@@ -108,3 +108,5 @@ jobs:
           python3 -m playwright install chromium
           python3 tests/chronology_browser_smoke.py
           python3 tests/atlas_browser_smoke.py
+          cargo build --locked -p loreforge-core --example vector_bridge
+          python3 tests/vector_browser_smoke.py
