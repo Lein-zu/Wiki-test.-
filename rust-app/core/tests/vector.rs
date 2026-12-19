@@ -536,3 +536,123 @@ fn file_import_and_no_clobber() {
     assert!(publish(&mut w, &home.path().join("world/test.svg")).is_err());
     assert!(!w.vector(history(&applied, "undo")).unwrap().dirty);
 }
+#[test]
+fn canvas_fill_hit_respects_winding_and_open_contours() {
+    let mut m = sample();
+    let e = &mut m.eras[0];
+    let ring = |lo, hi| Contour::line(vec![[lo, lo], [hi, lo], [hi, hi], [lo, hi]], true);
+    for (rule, expected) in [("nonzero", true), ("evenodd", false)] {
+        let art = Art::Path {
+            contours: vec![ring(0., 40.), ring(10., 30.)],
+            rule: rule.into(),
+        };
+        e.items.insert(
+            "test".into(),
+            Item::art("Test".into(), art, Some("land".into())),
+        );
+        assert_eq!(scene::hit(e, "test", [20., 20.], 0.01), expected);
+    }
+    let mut open = ring(0., 40.);
+    open.closed = false;
+    e.items.get_mut("test").unwrap().geometry = Geometry::Art(Art::Path {
+        contours: vec![open],
+        rule: "evenodd".into(),
+    });
+    assert!(scene::hit(e, "test", [20., 20.], 0.01));
+    e.styles.get_mut("land").unwrap().fill = Paint::None;
+    assert!(!scene::hit(e, "test", [20., 20.], 0.01));
+}
+// Deterministic generated overlap widths, so every failure is reproducible.
+#[test]
+fn overlay_area_identities_and_input_immutability() {
+    let mut seed = 417_u32;
+    let d = sample();
+    for _ in 0..64 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let shift = f64::from(seed % 49 + 1);
+        let (m, _) = d
+            .apply(
+                "present",
+                Command::Transform {
+                    items: vec!["east".into()],
+                    matrix: transform([0.; 2], [-shift, 0.], 0., [1.; 2]),
+                    detach: true,
+                },
+            )
+            .unwrap();
+        let before = &m.eras[0];
+        for (mode, expected) in [
+            ("union", 5000. - 50. * shift),
+            ("intersection", 50. * shift),
+            ("subtraction", 2500. - 50. * shift),
+        ] {
+            let (result, created) = m
+                .apply(
+                    "present",
+                    Command::Boolean {
+                        a: "west".into(),
+                        b: "east".into(),
+                        mode: mode.into(),
+                    },
+                )
+                .unwrap();
+            let after = &result.eras[0];
+            for key in ["west", "east"] {
+                assert_eq!(before.items[key], after.items[key]);
+            }
+            let item = &after.items[&created[0]];
+            assert_eq!(
+                measure(item.shape().unwrap(), &after.vertices, 1.).area,
+                expected
+            );
+            assert!(item.article().is_none());
+            assert!(item.semantic.as_ref().unwrap().properties.is_empty());
+        }
+    }
+}
+
+#[test]
+fn promotion_preserves_identity_and_rejects_a_crossed_ring() {
+    let original = sample();
+    let create = |contours| {
+        original
+            .apply(
+                "present",
+                Command::Create {
+                    layer: "base".into(),
+                    name: "Islands".into(),
+                    art: Art::Path {
+                        contours,
+                        rule: "evenodd".into(),
+                    },
+                    ink: Ink::default(),
+                },
+            )
+            .unwrap()
+    };
+    let promote = |item| Command::Promote {
+        item,
+        share: false,
+        tolerance: 0.1,
+        semantic: Semantic {
+            category: "forest".into(),
+            article: None,
+            properties: Default::default(),
+        },
+    };
+    let r = |x, y, d| Contour::line(vec![[x, y], [x + d, y], [x + d, y + d], [x, y + d]], true);
+    let (m, ids) = create(vec![r(2., 2., 20.), r(5., 5., 5.), r(30., 10., 10.)]);
+    let (p, _) = m.apply("present", promote(ids[0].clone())).unwrap();
+    let e = &p.eras[0];
+    let s = e.items[&ids[0]].shape().unwrap();
+    assert_eq!(measure(s, &e.vertices, 1.).area, 475.);
+    assert!(!scene::hit(e, &ids[0], [7., 7.], 0.01));
+    assert!(scene::hit(e, &ids[0], [34., 14.], 0.01));
+    assert_eq!(MapV2::parse(&p.bytes().unwrap()).unwrap(), p);
+    let (m, ids) = create(vec![Contour::line(
+        vec![[0., 0.], [5., 8.], [7., 0.], [0., 6.]],
+        true,
+    )]);
+    assert!(m.apply("present", promote(ids[0].clone())).is_err());
+    assert!(m.eras[0].items[&ids[0]].semantic.is_none());
+}

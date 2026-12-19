@@ -163,17 +163,34 @@ pub fn hit(sheet: &Sheet, id: &str, p: Point, radius: f64) -> bool {
         Geometry::Art(Art::Symbol { anchor, .. } | Art::Text { anchor, .. }) => {
             dist(*anchor, p) <= radius
         }
-        Geometry::Art(Art::Path { contours, .. }) => {
-            let mut inside = false;
+        Geometry::Art(Art::Path { contours, rule }) => {
+            let filled = item
+                .style
+                .as_ref()
+                .is_some_and(|s| !matches!(sheet.styles[s].fill, Paint::None));
+            let mut winding = 0_i32;
             for c in contours {
                 if let Ok(r) = c.flatten((radius / 32.).max(0.0001)) {
                     if ring_hit(&r, p, radius, c.closed) {
                         return true;
                     }
-                    inside ^= c.closed && path::inside(p, &r);
+                    // SVG closes open contours for filling. Count signed half-open crossings.
+                    if filled {
+                        for (a, b) in r.iter().zip(r.iter().cycle().skip(1)) {
+                            if (a[1] > p[1]) != (b[1] > p[1])
+                                && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+                            {
+                                winding += if b[1] > a[1] { 1 } else { -1 };
+                            }
+                        }
+                    }
                 }
             }
-            inside
+            if rule == "nonzero" {
+                winding != 0
+            } else {
+                winding % 2 != 0
+            }
         }
     }
 }
