@@ -1,3 +1,4 @@
+mod session;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
@@ -10,8 +11,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::{
-    raster, stable_id, DraftAction, Edit, FeatureLink, MapDoc, MapSummary, OpenMap, Raster,
-    MAX_AXIS, MAX_MAP_BYTES, TILE,
+    document::{Catalog, Document},
+    raster, stable_id,
+    vector::LIMIT,
+    DraftAction, Edit, FeatureLink, MapDoc, MapSummary, OpenMap, Raster, MAX_AXIS, MAX_MAP_BYTES,
+    TILE,
 };
 use crate::store::{absent_or_metadata, directory_handle, error, write_atomic, Store};
 
@@ -179,7 +183,7 @@ pub(crate) fn subdir(
     Ok(Some(CheckedDir { path, identity }))
 }
 
-fn open_regular(path: &Path, max: u64) -> Result<Option<File>, String> {
+pub(crate) fn open_regular(path: &Path, max: u64) -> Result<Option<File>, String> {
     let Some(metadata) = absent_or_metadata(path)? else {
         return Ok(None);
     };
@@ -228,7 +232,7 @@ pub(crate) struct Atlas<'a> {
 }
 
 impl Atlas<'_> {
-    fn chronology(&self) -> crate::chronology::storage::ChronologyStore<'_> {
+    pub(crate) fn chronology(&self) -> crate::chronology::storage::ChronologyStore<'_> {
         crate::chronology::storage::ChronologyStore {
             store: self.store,
             data: self.data,
@@ -240,7 +244,7 @@ impl Atlas<'_> {
         subdir(self.store.root(), ATLAS, create)
     }
 
-    fn folder(&self, name: &str, create: bool) -> Result<Option<CheckedDir>, String> {
+    pub(crate) fn folder(&self, name: &str, create: bool) -> Result<Option<CheckedDir>, String> {
         let Some(root) = self.root(create)? else {
             return Ok(None);
         };
@@ -256,6 +260,20 @@ impl Atlas<'_> {
         subdir(&root.path, &key, create)
     }
 
+    pub(crate) fn raw_map(&self, id: &str) -> Result<Option<Vec<u8>>, String> {
+        id_ok(id)?;
+        let Some(dir) = self.folder(MAPS, false)? else {
+            return Ok(None);
+        };
+        let raw = read(&dir.path.join(format!("{id}.json")), LIMIT)?;
+        dir.verify()?;
+        Ok(raw)
+    }
+    pub(crate) fn catalog(&self, id: &str) -> Result<Option<(String, Catalog)>, String> {
+        self.raw_map(id)?
+            .map(|b| Ok((digest(&b), Document::parse(&b, id)?.catalog())))
+            .transpose()
+    }
     pub(crate) fn disk(&self, id: &str) -> Result<Option<(String, MapDoc)>, String> {
         id_ok(id)?;
         let Some(dir) = self.folder(MAPS, false)? else {
@@ -345,9 +363,36 @@ impl Atlas<'_> {
             Ok(ids)
         };
         let disk = ids(self.folder(MAPS, false)?)?;
-        let recovery = ids(self.journals(false)?)?;
+        let mut recovery = ids(self.journals(false)?)?;
+        let recovered = self.recoveries()?;
+        recovery.extend(recovered.iter().cloned());
         let mut maps = Vec::new();
         for id in disk.union(&recovery) {
+            if recovered.contains(id) {
+                let s = self.resume(id)?;
+                maps.push(MapSummary {
+                    vector: true,
+                    id: id.clone(),
+                    title: s.doc.title,
+                    recovery: s.state.current != s.state.saved,
+                    saved: disk.contains(id),
+                });
+                continue;
+            }
+
+            if let Ok(Some(bytes)) = self.raw_map(id) {
+                if super::document::version(&bytes) == Ok(2) {
+                    let doc = Document::parse(&bytes, id)?;
+                    maps.push(MapSummary {
+                        id: id.clone(),
+                        title: doc.catalog().title,
+                        vector: true,
+                        recovery: false,
+                        saved: true,
+                    });
+                    continue;
+                }
+            }
             let snapshot = self.snapshot(id)?;
             // Clean history may outlive a local deletion or a fast-forward.
             if snapshot.disk.is_none() && snapshot.journal.is_none() {
@@ -356,6 +401,7 @@ impl Atlas<'_> {
             let saved = disk.contains(id);
             let view = snapshot.view()?;
             maps.push(MapSummary {
+                vector: false,
                 id: id.clone(),
                 title: view.map.title,
                 recovery: view.dirty,
@@ -470,7 +516,7 @@ impl Atlas<'_> {
                 if !journal.clean {
                     let (_, saved) = snapshot.disk.as_ref().ok_or("Map no longer exists.")?;
                     self.chronology()
-                        .check_map_change(saved, Some(&journal.current))?;
+                        .check_map_change(&saved.into(), Some(&(&journal.current).into()))?;
                     let mut added = BTreeSet::new();
                     for era in &journal.current.eras {
                         let prior = saved.eras.iter().find(|old| old.id == era.id);
@@ -631,7 +677,7 @@ impl Atlas<'_> {
             return Err("Save or discard the atlas recovery draft first.".into());
         }
         let (_, saved) = snapshot.disk.as_ref().ok_or("Map no longer exists.")?;
-        self.chronology().check_map_change(saved, None)?;
+        self.chronology().check_map_change(&saved.into(), None)?;
         let dir = self
             .folder(MAPS, false)?
             .ok_or("Atlas maps directory is missing.")?;
@@ -694,7 +740,7 @@ impl Atlas<'_> {
             let Some(id) = parse_map_name(entry.file_name().to_str().unwrap_or_default()) else {
                 continue;
             };
-            if let Some((_, map)) = self.disk(&id)? {
+            if let Some((_, map)) = self.catalog(&id)? {
                 for era in &map.eras {
                     for (feature, item) in &era.features {
                         if item.article.as_deref() != Some(article) {
@@ -784,7 +830,7 @@ fn parse_map_name(name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn parse_raster(bytes: &[u8]) -> Result<Raster, String> {
+pub(crate) fn parse_raster(bytes: &[u8]) -> Result<Raster, String> {
     let size: Raster = serde_json::from_slice(bytes).map_err(error)?;
     size.valid()
         .then_some(size)
@@ -836,11 +882,11 @@ impl AtlasTree {
         match path.split('/').collect::<Vec<_>>().as_slice() {
             [ATLAS, MAPS, name] => {
                 let id = parse_map_name(name).ok_or("Invalid atlas map filename.")?;
-                if size > MAX_MAP_BYTES as u64 {
+                if size > LIMIT as u64 {
                     return Err("Atlas metadata exceeds 4 MiB.".into());
                 }
-                let map = parse_map(&read_file(MAX_MAP_BYTES)?, &id)?;
-                self.maps.push((map.asset, map.raster));
+                let map = Document::parse(&read_file(LIMIT)?, &id)?;
+                self.maps.extend(map.assets());
             }
             [ATLAS, ASSETS, id, MANIFEST] if stable_id(id) && size <= 1024 => {
                 self.assets.entry((*id).into()).or_default().raster =

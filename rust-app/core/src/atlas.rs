@@ -2,7 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "storage")]
+pub mod document;
 mod geometry;
+pub mod vector;
 pub use geometry::{dist, measure, project, Metrics};
 
 #[cfg(feature = "storage")]
@@ -296,6 +299,8 @@ pub enum Edit {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MapSummary {
+    #[serde(default)]
+    pub vector: bool,
     pub id: String,
     pub title: String,
     pub recovery: bool,

@@ -278,6 +278,28 @@ pub async fn sync(
 }
 
 #[tauri::command]
+pub async fn atlas_vector(
+    generation: u32,
+    state: State<'_, Shared>,
+    request: loreforge_core::atlas::vector::Request,
+) -> Result<loreforge_core::atlas::vector::View, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.vector(request)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn atlas_targets(
+    generation: u32,
+    state: State<'_, Shared>,
+    id: String,
+) -> Result<loreforge_core::atlas::document::Catalog, String> {
+    work(state, Some(generation), move |d| {
+        d.workspaces.atlas_targets(&id)
+    })
+    .await
+}
+#[tauri::command]
 pub async fn atlas_maps(
     generation: u32,
     state: State<'_, Shared>,

@@ -7,8 +7,8 @@ use super::{
 };
 use crate::{
     atlas::{
+        document::Catalog,
         storage::{digest, new_id, read, subdir, Atlas},
-        MapDoc,
     },
     store::{error, write_atomic, Store},
 };
@@ -217,17 +217,14 @@ impl ChronologyStore<'_> {
 
     pub(crate) fn check_map_change(
         &self,
-        saved: &MapDoc,
-        replacement: Option<&MapDoc>,
+        saved: &Catalog,
+        replacement: Option<&Catalog>,
     ) -> Result<(), String> {
         if let Some(map) = replacement {
             let intact = saved.eras.iter().all(|era| {
                 map.eras.iter().any(|next| {
                     next.id == era.id
-                        && era
-                            .layers
-                            .iter()
-                            .all(|l| next.layers.iter().any(|n| l.id == n.id))
+                        && era.layers.iter().all(|l| next.layers.contains(l))
                         && era.features.keys().all(|id| next.features.contains_key(id))
                 })
             });
@@ -242,7 +239,7 @@ impl ChronologyStore<'_> {
             let links = doc.events.iter().flat_map(|e| &e.atlas);
             let history = doc.geography.iter().map(|s| &s.target);
             for target in links.chain(history) {
-                if target.exists_in(saved) && replacement.is_none_or(|map| !target.exists_in(map)) {
+                if saved.has(target) && replacement.is_none_or(|map| !map.has(target)) {
                     return Err("Remove or redirect the affected Timeline links and save chronology before removing this atlas target.".into());
                 }
             }
@@ -250,10 +247,7 @@ impl ChronologyStore<'_> {
         self.store.check_properties(|p| {
             p["type"] == "atlas"
                 && serde_json::from_value::<super::AtlasTarget>(p["value"].clone()).is_ok_and(
-                    |target| {
-                        target.exists_in(saved)
-                            && replacement.is_none_or(|map| !target.exists_in(map))
-                    },
+                    |target| saved.has(&target) && replacement.is_none_or(|map| !map.has(&target)),
                 )
         })
     }
@@ -293,12 +287,12 @@ impl ChronologyStore<'_> {
                 std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
                 std::collections::btree_map::Entry::Vacant(e) => e.insert(
                     atlas
-                        .disk(target.map_id())?
+                        .catalog(target.map_id())?
                         .ok_or("A linked atlas map disappeared before save.")?
                         .1,
                 ),
             };
-            if !target.exists_in(map) {
+            if !map.has(target) {
                 return Err(
                     "A linked atlas target disappeared before save. Update the draft.".into(),
                 );
@@ -542,7 +536,7 @@ impl ChronologyStore<'_> {
                     store: self.store,
                     data: self.data,
                 };
-                let mut maps = BTreeMap::<&str, MapDoc>::new();
+                let mut maps = BTreeMap::<&str, Catalog>::new();
                 for target in &event.atlas {
                     if previous.is_some_and(|e| e.atlas.contains(target)) {
                         continue;
@@ -550,11 +544,14 @@ impl ChronologyStore<'_> {
                     let id = target.map_id();
                     let map = match maps.entry(id) {
                         std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-                        std::collections::btree_map::Entry::Vacant(e) => {
-                            e.insert(atlas.disk(id)?.ok_or("Save the linked atlas map first.")?.1)
-                        }
+                        std::collections::btree_map::Entry::Vacant(e) => e.insert(
+                            atlas
+                                .catalog(id)?
+                                .ok_or("Save the linked atlas map first.")?
+                                .1,
+                        ),
                     };
-                    if !target.exists_in(map) {
+                    if !map.has(target) {
                         return Err("The linked atlas feature, layer or era is missing.".into());
                     }
                 }
@@ -581,10 +578,10 @@ impl ChronologyStore<'_> {
                         data: self.data,
                     };
                     let map = atlas
-                        .disk(state.target.map_id())?
+                        .catalog(state.target.map_id())?
                         .ok_or("Save the historical atlas map first.")?
                         .1;
-                    if !state.target.exists_in(&map) {
+                    if !map.has(&state.target) {
                         return Err("The historical atlas feature, layer or era is missing.".into());
                     }
                 }

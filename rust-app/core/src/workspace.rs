@@ -277,6 +277,15 @@ impl Workspaces {
         }
     }
 
+    pub fn vector(&self, request: atlas::vector::Request) -> Result<atlas::vector::View, String> {
+        self.atlas().vector(request)
+    }
+    pub fn atlas_targets(&self, id: &str) -> Result<atlas::document::Catalog, String> {
+        self.atlas()
+            .catalog(id)?
+            .map(|p| p.1)
+            .ok_or("Missing saved map".into())
+    }
     pub fn atlas_maps(&self) -> Result<Vec<MapSummary>, String> {
         self.atlas().maps()
     }

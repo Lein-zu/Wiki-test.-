@@ -1,0 +1,477 @@
+//! Applied changes are published by swapping a small recovery head, never by editing the map.
+use super::*;
+use crate::atlas::vector::{Change, MapV2, Request, View};
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Head {
+    version: u32,
+    map: String,
+    base: String,
+    checkpoint: String,
+    pub(super) saved: String,
+    pub(super) current: String,
+    patches: Vec<String>,
+    cursor: usize,
+    nonce: String,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Segment {
+    before: String,
+    after: String,
+    forward: Change,
+    reverse: Change,
+}
+fn hash(text: &str) -> String {
+    digest(text.as_bytes())
+}
+fn hex(key: &str) -> bool {
+    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())
+}
+fn blob(dir: &CheckedDir, key: &str) -> Result<Vec<u8>, String> {
+    if !hex(key) {
+        return Err("Invalid recovery key".into());
+    }
+    let raw = read(&dir.path.join(key), LIMIT * 3)?.ok_or("Missing recovery record")?;
+    if digest(&raw) != key {
+        return Err("Corrupt recovery record. Preserve the journal for repair.".into());
+    }
+    Ok(raw)
+}
+fn keep(dir: &CheckedDir, raw: &[u8]) -> Result<String, String> {
+    let key = digest(raw);
+    let path = dir.path.join(&key);
+    if absent_or_metadata(&path)?.is_some() {
+        blob(dir, &key)?;
+    } else {
+        write_atomic(&path, raw, true, || dir.verify())?
+    }
+    Ok(key)
+}
+fn head(dir: &CheckedDir, id: &str) -> Result<Option<(String, Head)>, String> {
+    let Some(bytes) = read(&dir.path.join("head.json"), 16384)? else {
+        return Ok(None);
+    };
+    let h: Head = serde_json::from_slice(&bytes).map_err(error)?;
+    if h.version != 1
+        || h.map != id
+        || !hex(&h.base)
+        || !hex(&h.saved)
+        || !hex(&h.current)
+        || !hex(&h.checkpoint)
+        || h.cursor > h.patches.len()
+        || h.patches.len() > 64
+        || !h.patches.iter().all(|k| hex(k))
+    {
+        return Err("Invalid recovery head".into());
+    }
+    Ok(Some((digest(&bytes), h)))
+}
+fn segment(dir: &CheckedDir, key: &str) -> Result<Segment, String> {
+    serde_json::from_slice(&blob(dir, key)?).map_err(error)
+}
+fn step(raw: &mut String, p: &Segment, forward: bool) -> Result<(), String> {
+    let (before, after, change) = if forward {
+        (&p.before, &p.after, &p.forward)
+    } else {
+        (&p.after, &p.before, &p.reverse)
+    };
+    if &hash(raw) != before {
+        return Err("Recovery chain diverged".into());
+    }
+    change.apply(raw)?;
+    if &hash(raw) != after {
+        return Err("Recovery checksum mismatch".into());
+    }
+    Ok(())
+}
+pub(crate) struct Session {
+    pub(super) doc: MapV2,
+    raw: String,
+    pub(super) state: Head,
+    revision: Option<String>,
+    conflict: bool,
+}
+impl Session {
+    fn token(&self) -> String {
+        hash(&format!(
+            "{}:{}",
+            self.state.base,
+            self.revision.as_deref().unwrap_or_default()
+        ))
+    }
+    fn view(&self, old: &str, created: Vec<String>, notice: String) -> View {
+        View {
+            map: self.doc.id.clone(),
+            token: self.token(),
+            dirty: self.state.current != self.state.saved,
+            conflict: self.conflict,
+            undo: self.state.cursor > 0,
+            redo: self.state.cursor < self.state.patches.len(),
+            change: Change::between(old, &self.raw),
+            created,
+            notice,
+        }
+    }
+    fn verify(&self, dir: &CheckedDir) -> Result<(), String> {
+        dir.verify()?;
+        if head(dir, &self.doc.id)?.map(|p| p.0) != self.revision {
+            return Err("Recovery changed. Reopen the map.".into());
+        }
+        Ok(())
+    }
+    fn publish(&mut self, dir: &CheckedDir) -> Result<(), String> {
+        self.state.nonce = new_id();
+        let raw = serde_json::to_vec(&self.state).map_err(error)?;
+        write_atomic(
+            &dir.path.join("head.json"),
+            &raw,
+            self.revision.is_none(),
+            || self.verify(dir),
+        )?;
+        self.revision = Some(digest(&raw));
+        Ok(())
+    }
+    fn append(&mut self, dir: &CheckedDir, doc: MapV2, new: String) -> Result<(), String> {
+        if new == self.raw {
+            return Ok(());
+        }
+        let patch = Segment {
+            before: hash(&self.raw),
+            after: hash(&new),
+            forward: Change::between(&self.raw, &new),
+            reverse: Change::between(&new, &self.raw),
+        };
+        let encoded = serde_json::to_vec(&patch).map_err(error)?;
+        if encoded.len() > LIMIT * 2 {
+            return Err("Too large to retain an inverse transaction".into());
+        }
+        if self.state.cursor == 0 {
+            self.state.checkpoint = keep(dir, self.raw.as_bytes())?
+        }
+        self.state.patches.truncate(self.state.cursor);
+        self.state.patches.push(keep(dir, &encoded)?);
+        self.state.cursor += 1;
+        let mut size = 0;
+        let mut keep_count = 0;
+        for k in self.state.patches.iter().rev() {
+            size += fs::metadata(dir.path.join(k)).map_err(error)?.len();
+            if keep_count > 0 && (size > 32 * 1024 * 1024 || keep_count >= 64) {
+                break;
+            }
+            keep_count += 1;
+        }
+        let trim = self.state.cursor - keep_count;
+        if trim > 0 {
+            let mut checkpoint =
+                String::from_utf8(blob(dir, &self.state.checkpoint)?).map_err(error)?;
+            for k in self.state.patches.drain(..trim) {
+                step(&mut checkpoint, &segment(dir, &k)?, true)?
+            }
+            self.state.checkpoint = keep(dir, checkpoint.as_bytes())?;
+            self.state.cursor -= trim;
+        }
+        self.state.current = patch.after;
+        self.doc = doc;
+        self.raw = new;
+        self.publish(dir)
+    }
+}
+impl Atlas<'_> {
+    fn recovery_root(&self, create: bool) -> Result<Option<CheckedDir>, String> {
+        self.store.verify_root()?;
+        let Some(dir) = subdir(self.data, "atlas-recovery-v2", create)? else {
+            return Ok(None);
+        };
+        subdir(
+            &dir.path,
+            &digest(self.store.root().as_os_str().as_encoded_bytes()),
+            create,
+        )
+    }
+    fn vector_dir(&self, id: &str, create: bool) -> Result<Option<CheckedDir>, String> {
+        id_ok(id)?;
+        let Some(root) = self.recovery_root(create)? else {
+            return Ok(None);
+        };
+        subdir(&root.path, id, create)
+    }
+    pub(super) fn recoveries(&self) -> Result<BTreeSet<String>, String> {
+        let mut ids = BTreeSet::new();
+        if let Some(root) = self.recovery_root(false)? {
+            for d in fs::read_dir(root.path).map_err(error)? {
+                let id = d
+                    .map_err(error)?
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| "Invalid recovery directory")?;
+                if let Some(dir) = self.vector_dir(&id, false)? {
+                    if let Some((_, h)) = head(&dir, &id)? {
+                        if h.current != h.saved
+                            && self.raw_map(&id)?.as_deref().map(digest).as_ref()
+                                != Some(&h.current)
+                        {
+                            ids.insert(id);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(ids)
+    }
+    pub(super) fn resume(&self, id: &str) -> Result<Session, String> {
+        let dir = self.vector_dir(id, false)?;
+        let disk = self.raw_map(id);
+        let digest_disk = disk
+            .as_ref()
+            .ok()
+            .and_then(|b| b.as_ref())
+            .map(|r| digest(r));
+        if let Some(dir) = dir {
+            if let Some((token, mut state)) = head(&dir, id)? {
+                let changed = digest_disk.as_ref() != Some(&state.base);
+                if !changed || state.current != state.saved {
+                    let mut raw =
+                        String::from_utf8(blob(&dir, &state.checkpoint)?).map_err(error)?;
+                    for key in &state.patches[..state.cursor] {
+                        step(&mut raw, &segment(&dir, key)?, true)?
+                    }
+                    if hash(&raw) != state.current {
+                        return Err("Bad recovered state".into());
+                    }
+                    let doc = MapV2::parse(raw.as_bytes())?;
+                    if doc.id != id {
+                        return Err("Wrong recovery map".into());
+                    }
+                    let completed = digest_disk.as_ref() == Some(&state.current);
+                    if completed {
+                        state.base = state.current.clone();
+                        state.saved = state.current.clone();
+                    }
+                    return Ok(Session {
+                        doc,
+                        raw,
+                        state,
+                        revision: Some(token),
+                        conflict: changed && !completed,
+                    });
+                }
+            }
+        }
+        let bytes = disk?.ok_or("Map no longer exists")?;
+        let doc = MapV2::parse(&bytes)?;
+        if doc.id != id {
+            return Err("Wrong map ID".into());
+        }
+        let raw = String::from_utf8(doc.bytes()?).map_err(error)?;
+        let key = hash(&raw);
+        let revision = match self.vector_dir(id, false)? {
+            Some(dir) => head(&dir, id)?.map(|x| x.0),
+            None => None,
+        };
+        let state = Head {
+            version: 1,
+            map: id.into(),
+            base: digest(&bytes),
+            checkpoint: key.clone(),
+            current: key.clone(),
+            saved: key,
+            patches: vec![],
+            cursor: 0,
+            nonce: new_id(),
+        };
+        Ok(Session {
+            doc,
+            state,
+            raw,
+            revision,
+            conflict: false,
+        })
+    }
+    fn check_vector(&self, old: Option<&Catalog>, doc: &MapV2) -> Result<(), String> {
+        let next = Catalog::from(doc);
+        if let Some(saved) = old {
+            self.chronology().check_map_change(saved, Some(&next))?
+        }
+        self.store.check_article_links(next.article_links(old))?;
+        for (id, size) in doc.assets() {
+            let assets = self.folder(ASSETS, false)?.ok_or("Missing assets")?;
+            let dir = subdir(&assets.path, &id, false)?.ok_or("Missing asset")?;
+            let manifest =
+                read(&dir.path.join(MANIFEST), 1024)?.ok_or("Missing raster manifest")?;
+            if parse_raster(&manifest)? != size {
+                return Err("Raster changed".into());
+            }
+            dir.verify()?;
+        }
+        Ok(())
+    }
+    fn write_vector(&self, doc: &MapV2, expected: Option<&str>) -> Result<(), String> {
+        let raw = doc.bytes()?;
+        let dir = self.folder(MAPS, true)?.ok_or("Missing map directory")?;
+        let prev = self.catalog(&doc.id)?;
+        self.check_vector(prev.as_ref().map(|p| &p.1), doc)?;
+        write_atomic(
+            &dir.path.join(format!("{}.json", doc.id)),
+            &raw,
+            expected.is_none(),
+            || {
+                self.store.verify_root()?;
+                dir.verify()?;
+                if self.raw_map(&doc.id)?.as_deref().map(digest).as_deref() != expected {
+                    return Err("Atlas changed on disk".into());
+                }
+                Ok(())
+            },
+        )
+    }
+    pub(crate) fn vector(&self, request: Request) -> Result<View, String> {
+        if let Request::Open { map } = request {
+            return Ok(self.resume(&map)?.view("", vec![], String::new()));
+        }
+        let _writer = self.store.begin_write()?;
+        match request {
+            Request::Open { .. } => unreachable!(),
+            Request::New { title, extent } => {
+                let id = new_id();
+                self.write_vector(&MapV2::blank(id.clone(), title, extent), None)?;
+                Ok(self
+                    .resume(&id)?
+                    .view("", vec![], "Created vector map".into()))
+            }
+            Request::Upgrade { map, expected } => {
+                let old = self.open(&map)?;
+                if old.dirty || old.token != expected {
+                    return Err("Save v1 edits and reopen first".into());
+                }
+                let bytes = self.raw_map(&map)?.ok_or("Missing map")?;
+                if parse_map(&bytes, &map)? != old.map {
+                    return Err("V1 changed before conversion".into());
+                }
+                let doc = MapV2::migrate(&old.map)?;
+                let dir = self.vector_dir(&map, true)?.unwrap();
+                let backup = keep(&dir, &bytes)?;
+                if let Some(j) = self.journals(false)? {
+                    if let Some(raw) = read(&j.path.join(format!("{map}.json")), MAX_JOURNAL)? {
+                        keep(&dir, &raw)?;
+                    }
+                }
+                let receipt = dir.path.join(format!("upgrade-{backup}.json"));
+                let report =
+                    serde_json::to_vec(&(&backup, digest(&doc.bytes()?))).map_err(error)?;
+                write_atomic(
+                    &receipt,
+                    &report,
+                    absent_or_metadata(&receipt)?.is_none(),
+                    || dir.verify(),
+                )?;
+                self.write_vector(&doc, Some(&backup))?;
+                Ok(self.resume(&map)?.view(
+                    "",
+                    vec![],
+                    format!(
+                        "Upgraded. Original backup: {}",
+                        dir.path.join(backup).display()
+                    ),
+                ))
+            }
+            Request::Edit {
+                map,
+                expected,
+                era,
+                command,
+            } => self.modify(&map, &expected, |doc| doc.apply(&era, *command)),
+            Request::History {
+                map,
+                expected,
+                action_kind,
+            } => {
+                let mut s = self.resume(&map)?;
+                if s.token() != expected {
+                    return Err("Map revision changed".into());
+                }
+                let dir = self.vector_dir(&map, true)?.unwrap();
+                s.verify(&dir)?;
+                let prior = s.raw.clone();
+                let mut notice = String::new();
+                match action_kind.as_str() {
+                    "copy" => {
+                        let mut copy = s.doc.clone();
+                        copy.id = new_id();
+                        self.write_vector(&copy, None)?;
+                        return Ok(self.resume(&copy.id)?.view(
+                            "",
+                            vec![],
+                            "Saved independent copy. Original recovery retained.".into(),
+                        ));
+                    }
+                    "discard" => {
+                        if s.revision.is_some() {
+                            s.verify(&dir)?;
+                            fs::remove_file(dir.path.join("head.json")).map_err(error)?;
+                        }
+                        return Ok(self.resume(&map)?.view(
+                            &prior,
+                            vec![],
+                            "Discarded recovery".into(),
+                        ));
+                    }
+                    _ if s.conflict => {
+                        return Err("Saved map changed. Save a copy before discarding.".into())
+                    }
+                    "save" => {
+                        if s.state.saved != s.state.current {
+                            self.write_vector(&s.doc, Some(&s.state.base))?;
+                            s.state.saved = s.state.current.clone();
+                            s.state.base = s.state.current.clone();
+                            notice = "Atlas saved".into();
+                            if let Err(e) = s.publish(&dir) {
+                                notice = format!("Atlas saved. Checkpoint pending: {e}")
+                            }
+                        }
+                    }
+                    "undo" | "redo" => {
+                        let fwd = action_kind == "redo";
+                        let idx = if fwd {
+                            s.state.cursor
+                        } else {
+                            s.state.cursor.checked_sub(1).ok_or("No undo")?
+                        };
+                        let key = s.state.patches.get(idx).ok_or("No redo")?;
+                        step(&mut s.raw, &segment(&dir, key)?, fwd)?;
+                        let doc = MapV2::parse(s.raw.as_bytes())?;
+                        if doc.id != map {
+                            return Err("Invalid history map".into());
+                        }
+                        self.check_vector(Some(&Catalog::from(&s.doc)), &doc)?;
+                        s.doc = doc;
+                        s.state.current = hash(&s.raw);
+                        s.state.cursor = idx + usize::from(fwd);
+                        s.publish(&dir)?;
+                    }
+                    _ => return Err("Unknown history action".into()),
+                }
+                Ok(s.view(&prior, vec![], notice))
+            }
+        }
+    }
+    pub(crate) fn modify(
+        &self,
+        id: &str,
+        expected: &str,
+        change: impl FnOnce(&MapV2) -> Result<(MapV2, Vec<String>), String>,
+    ) -> Result<View, String> {
+        let mut s = self.resume(id)?;
+        if s.conflict || s.token() != expected {
+            return Err("Reopen the changed map before editing".into());
+        }
+        let dir = self.vector_dir(id, true)?.unwrap();
+        s.verify(&dir)?;
+        let (doc, created) = change(&s.doc)?;
+        let raw = String::from_utf8(doc.bytes()?).map_err(error)?;
+        self.check_vector(Some(&Catalog::from(&s.doc)), &doc)?;
+        let prior = s.raw.clone();
+        s.append(&dir, doc, raw)?;
+        Ok(s.view(&prior, created, String::new()))
+    }
+}

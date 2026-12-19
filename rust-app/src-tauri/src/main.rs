@@ -81,6 +81,7 @@ fn main() {
             commands::commit_articles,
             commands::sync,
             commands::atlas_maps,
+commands::atlas_vector,commands::atlas_targets,
             commands::atlas_open,
             commands::atlas_import,
             commands::atlas_edit,

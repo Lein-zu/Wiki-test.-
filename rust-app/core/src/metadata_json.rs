@@ -50,7 +50,10 @@ impl<'de> Visitor<'de> for Checked {
 }
 
 pub(crate) fn parse<T: DeserializeOwned>(raw: &str) -> Result<T, String> {
-    if raw.len() > crate::metadata::MAX_BYTES {
+    limited(raw, crate::metadata::MAX_BYTES)
+}
+pub(crate) fn limited<T: DeserializeOwned>(raw: &str, limit: usize) -> Result<T, String> {
+    if raw.len() > limit {
         return Err("Metadata exceeds 4 MiB.".into());
     }
     if raw.contains('{') {
