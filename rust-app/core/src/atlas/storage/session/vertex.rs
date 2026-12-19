@@ -6,6 +6,9 @@ use crate::atlas::Point;
 
 pub(crate) struct VertexSession {
     s: Session,
+    // For sustained editing on medium-sized maps, compare bytes directly.
+    // Never trust file timestamps, and never retain multiple disk revisions.
+    base: Option<String>,
     pending: Option<(String, VertexDelta, Change)>,
     known: BTreeMap<String, VertexDelta>,
 }
@@ -21,6 +24,7 @@ impl VertexSession {
         let s = a.resume(map)?;
         Ok(Self {
             s,
+            base: None,
             pending: None,
             known: BTreeMap::new(),
         })
@@ -56,10 +60,9 @@ impl VertexSession {
             .ok_or("Unknown vertex layout")?;
         let from = offset + prefix.len();
         let key = format!("\n        \"{id}\": ");
-        let table = s.raw[from..]
-            .split_once("\n      }")
-            .ok_or("Missing vertex table")?
-            .0;
+        // The validated ID is known to exist in this era. It must be found
+        // before any following table in the canonical encoding.
+        let table = &s.raw[from..];
         let start = from + table.find(&key).ok_or("Missing vertex row")? + key.len();
         let old = point(d.before)?;
         let text = point(d.after)?;
@@ -92,6 +95,8 @@ impl VertexSession {
         let file = open_regular(&maps.path.join(format!("{}.json", s.doc.id)), LIMIT as u64)?
             .ok_or("Missing map")?;
         let mut f = file.take(LIMIT as u64 + 1);
+        let base = self.base.as_deref().map(str::as_bytes);
+        let mut offset = 0;
         let mut hasher = Sha256::new();
         let mut buf = vec![0; 128 * 1024];
         loop {
@@ -99,10 +104,20 @@ impl VertexSession {
             if n == 0 {
                 break;
             }
-            hasher.update(&buf[..n]);
+            if let Some(bytes) = base {
+                if bytes.get(offset..offset + n) != Some(&buf[..n]) {
+                    return Err("Map changed on disk. Reopen before editing.".into());
+                }
+                offset += n;
+            } else {
+                hasher.update(&buf[..n]);
+            }
         }
         maps.verify()?;
-        if hex_digest(&hasher.finalize()) != s.state.base {
+        if base.map_or_else(
+            || hex_digest(&hasher.finalize()) != s.state.base,
+            |bytes| offset != bytes.len(),
+        ) {
             return Err("Map changed on disk. Reopen before editing.".into());
         }
         Ok(dir)
@@ -113,7 +128,13 @@ impl VertexSession {
             return Err("Wrong preview receipt".into());
         }
         let _guard = a.store.begin_write()?;
-        // Hash disjoint immutable inputs concurrently for large maps. Both checks
+        if self.base.is_none()
+            && self.s.state.current == self.s.state.base
+            && (1024 * 1024..=40 * 1024 * 1024).contains(&self.s.raw.len())
+        {
+            self.base = Some(self.s.raw.clone())
+        }
+        // Check disjoint immutable inputs concurrently for large maps. Both checks
         // finish before the checkpoint or head can be written.
         let raw = self.s.raw.as_bytes();
         let candidate = || {
@@ -145,10 +166,10 @@ impl VertexSession {
         let patch = Segment {
             before: s.state.current.clone(),
             after,
-            forward: change.clone(),
+            forward: change,
             reverse,
         };
-        s.record(&dir, patch)?;
+        let change = s.record(&dir, patch)?;
         self.known.retain(|key, _| s.state.patches.contains(key));
         if d.owners.len() <= 4096 {
             self.known
@@ -167,6 +188,29 @@ impl VertexSession {
         let mut v = s.reply(c, vec![], String::new());
         v.vertex = Some(d);
         Ok(v)
+    }
+    pub(crate) fn save(&mut self, a: &Atlas<'_>) -> Result<View, String> {
+        self.pending = None;
+        self.base = None;
+        let _guard = a.store.begin_write()?;
+        let dir = self.checked_dir(a)?;
+        let s = &mut self.s;
+        let mut notice = String::new();
+        if s.state.current != s.state.saved {
+            // A publication must pass the full validator, including external
+            // references. Also prove all cached byte splices are canonical.
+            if s.doc.bytes()? != s.raw.as_bytes() || hash(&s.raw) != s.state.current {
+                return Err("Cached geometry and recovery diverged. Reopen the map.".into());
+            }
+            a.write_checked(&s.doc, s.raw.as_bytes(), Some(&s.state.base))?;
+            s.state.saved = s.state.current.clone();
+            s.state.base = s.state.current.clone();
+            notice = "Atlas saved".into();
+            if let Err(e) = s.publish(&dir) {
+                notice = format!("Atlas saved. Checkpoint pending: {e}")
+            }
+        }
+        Ok(s.view(&s.raw, vec![], notice))
     }
     pub(crate) fn history(&mut self, a: &Atlas<'_>, forward: bool) -> Result<Option<View>, String> {
         self.pending = None;

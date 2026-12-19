@@ -202,3 +202,38 @@ pub fn grid(p: Point, origin: Point, spacing: Point) -> Option<Point> {
         origin[i] + ((p[i] - origin[i]) / spacing[i]).round() * spacing[i]
     }))
 }
+// A feature incident on the old point must lie in a leaf containing that
+// point. Refit those leaves and their ancestors without changing paint order.
+impl Node {
+    fn refit(&mut self, sheet: &Sheet, rows: &mut [Row], delta: &VertexDelta) {
+        let [x, y] = delta.before;
+        if !overlaps(self.bounds, [x, y, x, y]) {
+            return;
+        }
+        if let Some(children) = &mut self.children {
+            for child in children.iter_mut() {
+                child.refit(sheet, rows, delta)
+            }
+            self.bounds = union(children[0].bounds, children[1].bounds);
+        } else {
+            for &idx in &self.rows {
+                let row = &mut rows[idx];
+                if delta.owners.binary_search(&row.id).is_ok() {
+                    row.bounds = bounds(sheet, &sheet.items[&row.id]);
+                }
+            }
+            self.bounds = self
+                .rows
+                .iter()
+                .map(|&n| rows[n].bounds)
+                .reduce(union)
+                .unwrap_or_default();
+        }
+    }
+}
+impl Index {
+    /// Requires a native delta against this exact revision and no structural changes.
+    pub fn refit_vertex(&mut self, sheet: &Sheet, delta: &VertexDelta) {
+        self.root.refit(sheet, &mut self.rows, delta)
+    }
+}

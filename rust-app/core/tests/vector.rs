@@ -987,3 +987,227 @@ fn stale_vertex_receipts_cannot_overwrite_external_edits() {
         .plan_vector(move_plan(&open, "present", "b", [51., 1.]))
         .is_err());
 }
+#[test]
+fn checked_application_svg_files_and_approximation_notice() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let v = w.plan_vector(Request::Practice).unwrap();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let import = |w: &mut Workspaces, file: &str| {
+        w.vector_file(&v.map, &v.token, "present", "svg", &dir.join(file))
+    };
+    let source = include_str!("fixtures/inkscape-plain.svg");
+    assert!(exchange::import(&sample(), "present", source).is_err());
+    assert!(import(&mut w, "graphviz.svg").unwrap_err().contains("DTD"));
+    let draft = import(&mut w, "inkscape-plain.svg").unwrap();
+    assert!(draft.notice.contains("approximate"));
+    let mut raw = v.change.text;
+    draft.change.apply(&mut raw).unwrap();
+    let d = MapV2::parse(raw.as_bytes()).unwrap();
+    let e = &d.eras[0];
+    let coast = &e.items[&draft.created[0]];
+    assert_eq!(coast.name, "Coast");
+    assert_eq!(coast.opacity, 0.75);
+    let contours = paths(e, coast);
+    assert_eq!(contours[0].knots[0].p, [4.2, 3.2]);
+    assert!(contours[0].knots[0].outgoing.is_some());
+    let oval = paths(e, &e.items[&draft.created[1]]);
+    assert_eq!(oval[0].knots.len(), 4);
+    assert!(oval[0].closed);
+    for body in [
+        r#"<text>&#x202e;Port</text>"#,
+        r#"<path stroke-miterlimit="7" d="M0 0L1 2"/>"#,
+        r#"<clipPath/>"#,
+        r#"<pattern/>"#,
+        r#"<path d="M1 1L2 2"><title><script/></title></path>"#,
+    ] {
+        let x = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">{body}</svg>"#
+        );
+        assert!(exchange::import(&sample(), "present", &x).is_err());
+    }
+}
+#[test]
+fn refit_matches_rebuild_for_displaced_road_and_shared_edge() {
+    for (mut doc, id, point) in [
+        (road_map(200), "0000000000000001", [10000., 3000.]),
+        (sample(), "b", [51., 1.]),
+    ] {
+        let mut tree = Index::new(&doc.eras[0]).unwrap();
+        let e = &mut doc.eras[0];
+        let before = e.vertices.insert(id.into(), point).unwrap();
+        let owners = e
+            .items
+            .iter()
+            .filter(|(_, i)| i.shape().is_some_and(|s| s.vertices().any(|v| v == id)))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let d = VertexDelta {
+            era: e.id.clone(),
+            id: id.into(),
+            before,
+            after: point,
+            owners,
+        };
+        tree.refit_vertex(e, &d);
+        let expected = Index::new(e).unwrap();
+        let query = |idx: &Index, b| {
+            idx.query(b)
+                .into_iter()
+                .map(|r| (r.id.clone(), r.bounds))
+                .collect::<Vec<_>>()
+        };
+        for i in 0..500 {
+            let x = f64::from(i * 19);
+            let b = [x, 0., x + 30., 5000.];
+            assert_eq!(query(&tree, b), query(&expected, b))
+        }
+    }
+}
+#[test]
+fn moved_sample_marker_survives_rename_and_switch_invalidates_preview() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    w.open_sample(true).unwrap();
+    let map = "a0000000000000000000000000000002";
+    let token = w.atlas_open(map).unwrap().token;
+    let v = w
+        .plan_vector(Request::Upgrade {
+            map: map.into(),
+            expected: token,
+        })
+        .unwrap();
+    let stable = "0000000000000000000000000000000c";
+    let old = w.atlas_article_slug(stable).unwrap();
+    let a = w.article(&old).unwrap();
+    w.rename_article(&old, "renamed-lock", a.body).unwrap();
+    let p = w
+        .plan_vector(move_plan(&v, "present", "v-3", [212., 118.]))
+        .unwrap();
+    let v = w.plan_vector(Request::Apply { receipt: p.token }).unwrap();
+    let v = w.plan_vector(history(&v, "save")).unwrap();
+    assert_eq!(w.atlas_article_slug(stable).unwrap(), "renamed-lock");
+    let target = w.atlas_targets(map).unwrap();
+    assert_eq!(
+        target.eras[0].features["new-lock"].article.as_deref(),
+        Some(stable)
+    );
+    let p = w
+        .plan_vector(move_plan(&v, "present", "v-3", [210., 118.]))
+        .unwrap();
+    w.leave_sample().unwrap();
+    assert!(w.plan_vector(Request::Apply { receipt: p.token }).is_err());
+    w.open_sample(false).unwrap();
+    let recovered = w.plan_vector(Request::Open { map: map.into() }).unwrap();
+    assert!(!recovered.dirty);
+    let doc = MapV2::parse(recovered.change.text.as_bytes()).unwrap();
+    assert_eq!(doc.eras[0].vertices["v-3"], [212., 118.]);
+    assert!(w.chronology_open().is_ok());
+}
+#[test]
+#[ignore = "release adversarial geometry profile"]
+fn dense_border_and_overlap() {
+    use std::time::Instant;
+    let mut doc = sample();
+    let e = &mut doc.eras[0];
+    let mut border = vec!["b".to_owned()];
+    for n in 1..1500 {
+        let id = format!("edge{n}");
+        e.vertices.insert(
+            id.clone(),
+            [49. + f64::from(n % 2) * 2., 50. * f64::from(n) / 1500.],
+        );
+        border.push(id);
+    }
+    border.push("c".into());
+    for (name, extra, reverse) in [("west", ["d", "a"], false), ("east", ["e", "f"], true)] {
+        let mut outer = border.clone();
+        if reverse {
+            outer.reverse()
+        }
+        outer.extend(extra.map(String::from));
+        e.items.get_mut(name).unwrap().geometry =
+            Geometry::Geo(Shape::Territory(vec![loreforge_core::atlas::Part {
+                outer,
+                holes: vec![],
+            }]));
+    }
+    doc.validate().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let dir = home.path().join("world/atlas/maps");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{}.json", doc.id)), doc.bytes().unwrap()).unwrap();
+    let mut v = w.plan_vector(Request::Open { map: doc.id }).unwrap();
+    let mut times = vec![];
+    for i in 0..100 {
+        let t = Instant::now();
+        let p = w
+            .plan_vector(move_plan(
+                &v,
+                "present",
+                "edge750",
+                [49.5 + f64::from(i % 2), 25.],
+            ))
+            .unwrap();
+        assert_eq!(p.vertex.unwrap().owners.len(), 2);
+        v = w.plan_vector(Request::Apply { receipt: p.token }).unwrap();
+        times.push(t.elapsed());
+    }
+    times.sort_unstable();
+    println!(
+        "1500 shared edges p50 {:?} p95 {:?} p99 {:?} max {:?}",
+        times[49], times[94], times[98], times[99]
+    );
+    let mut roads = road_map(10000);
+    for pt in roads.eras[0].vertices.values_mut() {
+        pt[0] %= 80.;
+        pt[1] %= 100.;
+    }
+    roads.validate().unwrap();
+    let index = Index::new(&roads.eras[0]).unwrap();
+    let t = Instant::now();
+    let n = index
+        .query([0., 0., 1., 1.])
+        .into_iter()
+        .filter(|row| scene::hit(&roads.eras[0], &row.id, [0., 0.], 1.))
+        .count();
+    assert_eq!(n, 10000);
+    println!("10k overlapping line hits {:?}", t.elapsed());
+    let e = &mut roads.eras[0];
+    let template = e.items.values().next().unwrap().clone();
+    for i in 10000..100000 {
+        e.items.insert(format!("{i:032x}"), template.clone());
+    }
+    assert!(roads.validate().unwrap_err().contains("capacity"));
+}
+#[test]
+fn exact_disk_comparison_catches_same_size_change_in_large_map() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let doc = road_map(1000);
+    let dir = home.path().join("world/atlas/maps");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("{}.json", doc.id));
+    let mut bytes = doc.bytes().unwrap();
+    assert!(bytes.len() > 1024 * 1024);
+    std::fs::write(&file, &bytes).unwrap();
+    let v = w.plan_vector(Request::Open { map: doc.id }).unwrap();
+    let p = w
+        .plan_vector(move_plan(&v, "present", "0000000000000001", [5., 5.]))
+        .unwrap();
+    let v = w.plan_vector(Request::Apply { receipt: p.token }).unwrap();
+    let p = w
+        .plan_vector(move_plan(&v, "present", "0000000000000001", [6., 6.]))
+        .unwrap();
+    *bytes.last_mut().unwrap() = b' ';
+    std::fs::write(&file, &bytes).unwrap();
+    assert!(w.plan_vector(Request::Apply { receipt: p.token }).is_err());
+    let r = w.plan_vector(Request::Open { map: v.map }).unwrap();
+    assert!(r.dirty && r.conflict);
+    assert_eq!(
+        MapV2::parse(r.change.text.as_bytes()).unwrap().eras[0].vertices["0000000000000001"],
+        [5., 5.]
+    );
+    assert_eq!(std::fs::read(file).unwrap(), bytes);
+}

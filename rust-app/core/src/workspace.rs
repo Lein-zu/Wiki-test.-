@@ -328,8 +328,13 @@ impl Workspaces {
                 ref map,
                 ref expected,
                 ref action_kind,
-            } if matches!(action_kind.as_str(), "undo" | "redo") => {
+            } if matches!(action_kind.as_str(), "undo" | "redo" | "save") => {
                 if let Some(mut c) = cache.filter(|c| c.matches(map, expected)) {
+                    if action_kind == "save" {
+                        let v = c.save(&self.atlas())?;
+                        self.vertex = Some(c);
+                        return Ok(v);
+                    }
                     if let Some(v) = c.history(&self.atlas(), action_kind == "redo")? {
                         self.vertex = Some(c);
                         return Ok(v);

@@ -169,15 +169,21 @@ impl Session {
         self.revision = Some(digest(&raw));
         Ok(())
     }
-    fn append(&mut self, dir: &CheckedDir, doc: MapV2, new: String) -> Result<(), String> {
+    fn append(&mut self, dir: &CheckedDir, doc: MapV2, new: String) -> Result<Change, String> {
         if new == self.raw {
-            return Ok(());
+            return Ok(Change::between(&self.raw, &self.raw));
         }
+        let forward = Change::between(&self.raw, &new);
+        let reverse = Change {
+            start: forward.start,
+            removed: forward.text.len(),
+            text: self.raw[forward.start..forward.start + forward.removed].into(),
+        };
         let patch = Segment {
-            before: hash(&self.raw),
+            before: self.state.current.clone(),
             after: hash(&new),
-            forward: Change::between(&self.raw, &new),
-            reverse: Change::between(&new, &self.raw),
+            forward,
+            reverse,
         };
         self.checkpoint(dir)?;
         self.doc = doc;
@@ -190,7 +196,7 @@ impl Session {
         }
         Ok(())
     }
-    fn record(&mut self, dir: &CheckedDir, patch: Segment) -> Result<(), String> {
+    fn record(&mut self, dir: &CheckedDir, patch: Segment) -> Result<Change, String> {
         let encoded = serde_json::to_vec(&patch).map_err(error)?;
         if encoded.len() > LIMIT * 2 {
             return Err("Too large to retain an inverse transaction".into());
@@ -240,7 +246,7 @@ impl Session {
                 let _ = fs::remove_file(dir.path.join(k));
             }
         }
-        Ok(())
+        Ok(patch.forward)
     }
 }
 impl Atlas<'_> {
@@ -297,6 +303,7 @@ impl Atlas<'_> {
             if let Some((token, mut state)) = head(&dir, id)? {
                 let changed = digest_disk.as_ref() != Some(&state.base);
                 if !changed || state.current != state.saved {
+                    drop(disk);
                     let mut raw =
                         String::from_utf8(blob(&dir, &state.checkpoint)?).map_err(error)?;
                     replay(
@@ -375,12 +382,15 @@ impl Atlas<'_> {
     }
     fn write_vector(&self, doc: &MapV2, expected: Option<&str>) -> Result<(), String> {
         let raw = doc.bytes()?;
+        self.write_checked(doc, &raw, expected)
+    }
+    fn write_checked(&self, doc: &MapV2, raw: &[u8], expected: Option<&str>) -> Result<(), String> {
         let dir = self.folder(MAPS, true)?.ok_or("Missing map directory")?;
         let prev = self.catalog(&doc.id)?;
         self.check_vector(prev.as_ref().map(|p| &p.1), doc)?;
         write_atomic(
             &dir.path.join(format!("{}.json", doc.id)),
-            &raw,
+            raw,
             expected.is_none(),
             || {
                 self.store.verify_root()?;
@@ -550,9 +560,8 @@ impl Atlas<'_> {
         let (doc, created) = change(&s.doc)?;
         let raw = String::from_utf8(doc.bytes()?).map_err(error)?;
         self.check_vector(Some(&Catalog::from(&s.doc)), &doc)?;
-        let prior = s.raw.clone();
-        s.append(&dir, doc, raw)?;
-        Ok(s.view(&prior, created, String::new()))
+        let change = s.append(&dir, doc, raw)?;
+        Ok(s.reply(change, created, String::new()))
     }
 }
 use crate::atlas::vector::{exchange, Art, Child, Container, Item};
@@ -607,10 +616,10 @@ impl Atlas<'_> {
         path: &Path,
     ) -> Result<Plan, String> {
         let _lock = self.store.begin_write()?;
-        self.plan(map, expected, |doc| {
+        let mut plan = self.plan(map, expected, |doc| {
             if kind == "svg" {
                 let bytes = read(path, 16 * 1024 * 1024)?.ok_or("Missing SVG")?;
-                let res = exchange::import(doc, era, std::str::from_utf8(&bytes).map_err(error)?)?;
+                let res = exchange::review(doc, era, std::str::from_utf8(&bytes).map_err(error)?)?;
                 if read(path, 16 * 1024 * 1024)?.as_ref() != Some(&bytes) {
                     return Err("SVG changed while reading".into());
                 }
@@ -655,7 +664,11 @@ impl Atlas<'_> {
             e.layers.insert(layer.clone(), c);
             e.roots.insert(0, layer);
             Ok((d, vec![id]))
-        })
+        })?;
+        if kind == "svg" {
+            plan.preview.notice.push_str(" SVG imports as artwork. Groups are flattened, circles and ellipses become approximate cubic curves, and container titles, descriptions and comments are omitted.");
+        }
+        Ok(plan)
     }
     pub(crate) fn export_vector(
         &self,
@@ -687,7 +700,7 @@ impl Atlas<'_> {
         Ok(s.view(
             &s.raw,
             vec![],
-            "Visible drawing exported. Keep the map JSON for semantic data.".into(),
+            "Exported visible artwork at 1×. Automatic labels, layers, Atlas links and history remain in map JSON.".into(),
         ))
     }
 }

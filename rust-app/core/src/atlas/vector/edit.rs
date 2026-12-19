@@ -430,6 +430,17 @@ impl Sheet {
             Ok(())
         };
         use Command::*;
+        // Pure presentation and path edits cannot orphan shared vertices.
+        let prune = matches!(
+            &cmd,
+            Reparent { .. }
+                | Remove { .. }
+                | EraseVertex { .. }
+                | Transform { detach: true, .. }
+                | Promote { .. }
+                | Subdivide { .. }
+                | Boolean { .. }
+        );
         match cmd {
             Layer { parent, name } => {
                 let id = new_id();
@@ -478,10 +489,11 @@ impl Sheet {
                 let id = new_id();
                 let mut g = super::Container::new(name);
                 let children = self.parent(&Child::new("item", &items[0]))?;
+                let members = items.iter().collect::<Set<_>>();
                 let mut index = 0;
                 let mut kept = 0;
                 children.retain(|c| {
-                    if c.kind == "item" && items.contains(&c.id) {
+                    if c.kind == "item" && members.contains(&c.id) {
                         g.children.push(c.clone());
                         index = kept;
                         false
@@ -713,7 +725,9 @@ impl Sheet {
             Subdivide { item, cutter } => created = self.subdivide(&item, cutter, layer(&item)?)?,
             _ => return Err("Invalid sheet operation".into()),
         }
-        self.prune();
+        if prune {
+            self.prune();
+        }
         Ok(created)
     }
     pub(crate) fn style_key(&mut self, s: Ink) -> String {
@@ -760,24 +774,32 @@ impl MapV2 {
                 let orig = &self.eras[index];
                 let e = &mut next.eras[index];
                 created = e.apply(cmd)?;
-                for row in orig.order()?.into_iter().filter(|r| r.locked) {
-                    let old = &orig.items[row.id];
-                    let mut allowed = old.clone();
-                    let new = e.items.get(row.id).ok_or("Locked object")?;
-                    if old.locked {
-                        allowed.locked = new.locked
-                    }
-                    if &allowed != new
-                        || old.shape().is_some_and(|s| {
-                            s.vertices()
-                                .any(|v| orig.vertices.get(v) != e.vertices.get(v))
-                        })
-                        || old
-                            .style
-                            .as_ref()
-                            .is_some_and(|k| orig.styles.get(k) != e.styles.get(k))
-                    {
-                        return Err(format!("Locked neighbor: {}", old.name));
+                if orig.items.values().any(|i| i.locked)
+                    || orig
+                        .layers
+                        .values()
+                        .chain(orig.groups.values())
+                        .any(|c| c.locked)
+                {
+                    for row in orig.order()?.into_iter().filter(|r| r.locked) {
+                        let old = &orig.items[row.id];
+                        let mut allowed = old.clone();
+                        let new = e.items.get(row.id).ok_or("Locked object")?;
+                        if old.locked {
+                            allowed.locked = new.locked
+                        }
+                        if &allowed != new
+                            || old.shape().is_some_and(|s| {
+                                s.vertices()
+                                    .any(|v| orig.vertices.get(v) != e.vertices.get(v))
+                            })
+                            || old
+                                .style
+                                .as_ref()
+                                .is_some_and(|k| orig.styles.get(k) != e.styles.get(k))
+                        {
+                            return Err(format!("Locked neighbor: {}", old.name));
+                        }
                     }
                 }
             }

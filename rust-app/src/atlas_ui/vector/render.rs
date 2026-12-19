@@ -295,6 +295,7 @@ impl Frame {
                         ctx.set_line_width(s.width * unit);
                         ctx.set_line_cap(&s.cap);
                         ctx.set_line_join(&s.join);
+                        ctx.set_miter_limit(4.);
                         if !s.dash.is_empty() {
                             let dash: js_sys::Array = s
                                 .dash
@@ -340,26 +341,29 @@ impl Frame {
 fn trace(contours: &[Contour]) -> Path2d {
     let p = Path2d::new().expect("Canvas paths");
     for c in contours {
-        let Some(first) = c.knots.first() else {
-            continue;
-        };
-        p.move_to(first.p[0], first.p[1]);
-        let mut prev = first;
-        for k in c.knots.iter().skip(1).chain(c.closed.then_some(first)) {
-            if prev.outgoing.is_some() || k.incoming.is_some() {
-                let [x, y] = prev.outgoing.unwrap_or(prev.p);
-                let [u, v] = k.incoming.unwrap_or(k.p);
-                p.bezier_curve_to(x, y, u, v, k.p[0], k.p[1])
-            } else {
-                p.line_to(k.p[0], k.p[1])
-            }
-            prev = k;
-        }
-        if c.closed {
-            p.close_path()
-        }
+        trace_knots(&p, &c.knots, c.closed);
     }
     p
+}
+fn trace_knots(p: &Path2d, knots: &[Knot], closed: bool) {
+    let Some(first) = knots.first() else {
+        return;
+    };
+    p.move_to(first.p[0], first.p[1]);
+    let mut prev = first;
+    for k in knots.iter().skip(1).chain(closed.then_some(first)) {
+        if prev.outgoing.is_some() || k.incoming.is_some() {
+            let [x, y] = prev.outgoing.unwrap_or(prev.p);
+            let [u, v] = k.incoming.unwrap_or(k.p);
+            p.bezier_curve_to(x, y, u, v, k.p[0], k.p[1])
+        } else {
+            p.line_to(k.p[0], k.p[1])
+        }
+        prev = k;
+    }
+    if closed {
+        p.close_path()
+    }
 }
 fn handles(c: &Ctx, n: &Knot, k: f64) {
     c.set_fill_style_str("#006cb2");
@@ -493,16 +497,36 @@ fn render(frame: Frame, canvas: &HtmlCanvasElement, d: &Document, e: &Sheet, idx
     if cached().is_none() {
         draw(&ctx, 128. * k)
     }
+}
+fn gesture(a: AtlasState, canvas: &HtmlCanvasElement) {
+    let v = a.vector;
+    let cam = a.camera.get();
+    let ratio = window().device_pixel_ratio().clamp(1., 2.);
+    let (w, h) = (
+        (cam.w * ratio).round() as u32,
+        (cam.h * ratio).round() as u32,
+    );
+    if canvas.width() != w || canvas.height() != h {
+        canvas.set_width(w);
+        canvas.set_height(h);
+    }
+    let Some(ctx) = context(canvas) else { return };
+    let k = 1. / cam.zoom;
+    let f = cam.zoom * ratio;
+    let _ = ctx.reset_transform();
+    ctx.clear_rect(0., 0., w.into(), h.into());
+    let _ = ctx.set_transform(f, 0., 0., f, -cam.x * f, -cam.y * f);
     ctx.set_stroke_style_str("#0879b4");
     ctx.set_line_width(2. * k);
     v.knots.with(|ks| {
         if !ks.is_empty() {
-            ctx.stroke_with_path(&trace(&[Contour {
-                closed: false,
-                knots: ks.clone(),
-            }]));
-            for n in ks {
-                handles(&ctx, n, k)
+            let path = Path2d::new().expect("Canvas paths");
+            trace_knots(&path, ks, false);
+            ctx.stroke_with_path(&path);
+            if v.tool.get() != "Pencil" {
+                for n in ks {
+                    handles(&ctx, n, k)
+                }
             }
         }
     });
@@ -527,6 +551,12 @@ fn render(frame: Frame, canvas: &HtmlCanvasElement, d: &Document, e: &Sheet, idx
 #[component]
 pub(super) fn Board(a: AtlasState) -> impl IntoView {
     let node = NodeRef::<leptos::html::Canvas>::new();
+    let overlay = NodeRef::<leptos::html::Canvas>::new();
+    Effect::new(move |_| {
+        if let Some(el) = overlay.get() {
+            gesture(a, &el)
+        }
+    });
     let resize = StoredValue::new_local(None::<(ResizeObserver, Closure<dyn FnMut()>)>);
     let frame = Frame {
         a,
@@ -571,6 +601,26 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
         let Some(d) = a.vector.active() else { return };
         let era = a.era.get();
         if let Ok(e) = d.doc.sheet(&era) {
+            if let (Some(parent), Some(delta)) = (&d.parent, &d.view.vertex) {
+                let reused = index.try_update(|cache| {
+                    let (key, active, idx) = cache.as_mut()?;
+                    if key != parent || *active != era || delta.era != era {
+                        return None;
+                    }
+                    Arc::get_mut(idx)?.refit_vertex(e, delta);
+                    frame.data.update_value(|c| {
+                        c.surface = None;
+                        for id in &delta.owners {
+                            c.paths.remove(id);
+                        }
+                    });
+                    key.clone_from(&d.view.token);
+                    Some(())
+                });
+                if reused == Some(Some(())) {
+                    return;
+                }
+            }
             match scene::Index::new(e) {
                 Ok(idx) => {
                     frame.data.update_value(|c| {
@@ -604,10 +654,10 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
             }
         }
     };
-    view! {<canvas node_ref=node tabindex="0" class="vector-board" aria-label="Vector map. V selects, N edits nodes, P draws, Enter finishes, Escape cancels."
+    view! {<div class="vector-stage"><canvas node_ref=node tabindex="0" class="vector-board" aria-label="Vector map. V selects, N edits nodes, P draws, Enter finishes, Escape cancels."
     on:pointerdown=pointer("down") on:pointermove=pointer("move") on:pointerup=pointer("up") on:pointercancel=pointer("cancel")
     on:keydown=move|ev|tools::shortcut(a,ev) on:keyup=move|ev|if ev.key()==" "{a.vector.space.set(false)}
     on:blur=move|_|a.vector.space.set(false)
     on:wheel=move|ev|{ev.prevent_default();a.zoom_vector((-ev.delta_y()*0.002).clamp(-1.,1.).exp(),Some([ev.offset_x().into(),ev.offset_y().into()]))}
-    ></canvas>}
+    ></canvas><canvas node_ref=overlay aria-hidden="true" class="vector-gesture"></canvas></div>}
 }

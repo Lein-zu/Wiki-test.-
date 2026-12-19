@@ -372,6 +372,31 @@ fn atlas_sync_validates_tiles_and_keeps_scoped_commits_safe() {
     let vector = service
         .vector(crate::atlas::vector::Request::Practice)
         .unwrap();
+    use crate::atlas::vector::{Command as EditVector, Request};
+    let preview = service
+        .plan_vector(Request::Plan {
+            map: vector.map.clone(),
+            era: "present".into(),
+            expected: vector.token,
+            command: Box::new(EditVector::MoveVertex {
+                id: "b".into(),
+                point: [54., 1.],
+            }),
+        })
+        .unwrap();
+    let edited = service
+        .plan_vector(Request::Apply {
+            receipt: preview.token,
+        })
+        .unwrap();
+    assert!(service.commit_atlas("Do not publish recovery").is_err());
+    service
+        .plan_vector(Request::History {
+            map: vector.map.clone(),
+            expected: edited.token,
+            action_kind: "save".into(),
+        })
+        .unwrap();
     edit(&author, "Uncommitted article");
     git(&author, &["add", "articles/vafige.md"]);
     assert!(service
@@ -397,6 +422,7 @@ fn atlas_sync_validates_tiles_and_keeps_scoped_commits_safe() {
     let roundtrip = crate::atlas::vector::MapV2::parse(&fs::read(vector_path).unwrap()).unwrap();
     assert_eq!(roundtrip.id, vector.map);
     assert_eq!(roundtrip.eras[0].items.len(), 3);
+    assert_eq!(roundtrip.eras[0].vertices["b"], [54., 1.]);
     let tile = format!("atlas/assets/{}/0/0-0.png", map.map.asset);
     let bytes = fs::read(editor.join(&tile)).unwrap();
     let head = git(&editor, &["rev-parse", "HEAD"]);

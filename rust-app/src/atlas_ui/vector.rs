@@ -16,7 +16,9 @@ mod render;
 mod tools;
 use dock::Dock;
 use render::Board;
+#[derive(Clone)]
 struct Document {
+    parent: Option<String>,
     raw: String,
     doc: MapV2,
     view: Reply,
@@ -168,6 +170,68 @@ impl AtlasState {
     }
     async fn install(self, mut view: Reply, full: bool, preview: bool) -> Result<String, String> {
         let v = self.vector;
+        // A proposal is private. Its preview needs typed geometry only, never
+        // a second JSON buffer. For apply and history, patch the saved cache.
+        if let Some(delta) = view.vertex.as_ref().filter(|_| !full) {
+            let msg = view.notice.clone();
+            let patch = |doc: &mut MapV2| -> Result<(), String> {
+                let p = doc
+                    .eras
+                    .iter_mut()
+                    .find(|e| e.id == delta.era)
+                    .and_then(|e| e.vertices.get_mut(&delta.id))
+                    .ok_or("Missing vertex. Reopen map.")?;
+                if *p != delta.before || doc.id != view.map {
+                    return Err("Stale vertex. Reopen map.".into());
+                }
+                *p = delta.after;
+                Ok(())
+            };
+            if preview {
+                let prior = v.saved.get_untracked().ok_or("Reopen map")?;
+                let mut doc = prior.doc.clone();
+                patch(&mut doc)?;
+                v.preview.set(Some(Arc::new(Document {
+                    parent: Some(prior.view.token.clone()),
+                    raw: String::new(),
+                    doc,
+                    view,
+                })));
+            } else {
+                let preview_key = v.preview.with_untracked(|p| {
+                    p.as_ref()
+                        .filter(|p| p.view.vertex == view.vertex)
+                        .map(|p| p.view.token.clone())
+                });
+                v.saved
+                    .try_update(|saved| -> Result<(), String> {
+                        let d = Arc::make_mut(saved.as_mut().ok_or("Reopen map")?);
+                        let mut change = view.change.clone();
+                        // Validate the splice range before mutating either representation.
+                        if d.raw
+                            .get(
+                                change.start
+                                    ..change.start.checked_add(change.removed).ok_or("Overflow")?,
+                            )
+                            .is_none()
+                            || d.raw.len() - change.removed + change.text.len() > v::LIMIT
+                        {
+                            return Err("Reopen map".into());
+                        }
+                        patch(&mut d.doc)?;
+                        change.apply(&mut d.raw)?;
+                        change.text.clear();
+                        d.parent = Some(preview_key.unwrap_or_else(|| d.view.token.clone()));
+                        d.view = view.clone();
+                        d.view.change = change;
+                        Ok(())
+                    })
+                    .ok_or("Editor closed")??;
+                v.cancel();
+                v.message.set(msg.clone());
+            }
+            return Ok(msg);
+        }
         let mut raw = if full {
             String::new()
         } else {
@@ -185,7 +249,12 @@ impl AtlasState {
         }
         let msg = view.notice.clone();
         if preview {
-            v.preview.set(Some(Arc::new(Document { raw, doc, view })));
+            v.preview.set(Some(Arc::new(Document {
+                parent: None,
+                raw,
+                doc,
+                view,
+            })));
             return Ok(msg);
         }
         if full {
@@ -213,7 +282,12 @@ impl AtlasState {
         };
         let refresh = full || !view.dirty;
         v.cancel();
-        v.saved.set(Some(Arc::new(Document { raw, doc, view })));
+        v.saved.set(Some(Arc::new(Document {
+            parent: None,
+            raw,
+            doc,
+            view,
+        })));
         v.select(ids, self);
         v.message.set(msg.clone());
         if refresh {

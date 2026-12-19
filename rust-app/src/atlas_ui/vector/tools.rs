@@ -28,14 +28,24 @@ pub(super) struct Drag {
 pub(super) fn eligible(a: AtlasState, d: &Document, row: &scene::Row) -> bool {
     row.visible
         && a.history.with(|h| {
-            !h.inactive.iter().any(|t| {
-                t.map_id() == d.doc.id
-                    && a.era.with(|era| t.era_id() == era)
-                    && match t {
-                        AtlasTarget::Era { .. } => true,
-                        AtlasTarget::Layer { layer, .. } => row.layers.contains(layer),
-                        AtlasTarget::Feature { feature, .. } => feature == &row.id,
-                    }
+            if h.inactive.is_empty() {
+                return true;
+            }
+            let map = &d.doc.id;
+            let era = a.era.get();
+            !h.inactive.contains(&AtlasTarget::Era {
+                map: map.clone(),
+                era: era.clone(),
+            }) && !h.inactive.contains(&AtlasTarget::Feature {
+                map: map.clone(),
+                era: era.clone(),
+                feature: row.id.clone(),
+            }) && !row.layers.iter().any(|layer| {
+                h.inactive.contains(&AtlasTarget::Layer {
+                    map: map.clone(),
+                    era: era.clone(),
+                    layer: layer.clone(),
+                })
             })
         })
 }
@@ -293,6 +303,8 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
     let pos = || {
         if ev.ctrl_key() {
             p
+        } else if !v.snap.get_untracked() {
+            snap(v, e, &[], p, r)
         } else {
             snap(v, e, &near(), p, r)
         }
@@ -387,9 +399,12 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
                 )
             })
         } else {
-            if mode == "Pencil" && dist(p, drag.last) * cam.zoom > 1.5 {
+            if mode == "Pencil"
+                && v.knots
+                    .with_untracked(|ks| ks.last().is_none_or(|k| dist(p, k.p) * cam.zoom > 1.5))
+            {
                 v.knots.update(|ks| {
-                    if ks.len() < 65535 {
+                    if ks.len() < 50000 {
                         ks.push(Knot::corner(p))
                     }
                 })

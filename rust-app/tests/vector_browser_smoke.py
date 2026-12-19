@@ -66,7 +66,31 @@ workload = r"""async () => {
  const fit=await trace();
  for(let n=0;n<10;n++)canvas.dispatchEvent(new KeyboardEvent("keydown",{key:"+",bubbles:true}));
  const zoom=await trace();
- return {load,fit,zoom,strokes};
+ const rect=canvas.getBoundingClientRect();
+ const pointer=(name,x)=>canvas.dispatchEvent(new PointerEvent(name,{bubbles:true,isPrimary:true,
+    pointerId:617,clientX:rect.left+x,clientY:rect.top+150}));
+ Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Rectangle").click();
+ await frame();
+ pointer("pointerdown",100);
+ await frame();
+ let previews=0;
+ const outline=CanvasRenderingContext2D.prototype.strokeRect;
+ CanvasRenderingContext2D.prototype.strokeRect=function(...args){
+   if(this.canvas.classList.contains("vector-gesture"))previews++;
+   return outline.apply(this,args);
+ };
+ const before=strokes;
+ const drag=[];
+ for(let i=0;i<105;i++){
+    const t=await frame();
+    pointer("pointermove",110+i);
+    const dt=await frame()-t;
+    if(i>=5)drag.push(dt);
+ }
+ pointer("pointercancel",215);
+ drag.sort((a,b)=>a-b);
+ return {load,fit,zoom,strokes,drag:[drag[49],drag[94],drag[98],drag[99]],
+         strokeCallsDuringDrag:strokes-before,previews};
 }"""
 
 
@@ -94,6 +118,18 @@ def exercise(page):
     board.click(position={"x": size["width"] / 2, "y": size["height"] / 2})
     button("Apply preview").click()
     expect(button("Undo")).to_be_enabled()
+    button("Nodes").click()
+    size = board.bounding_box()
+    x, y = size["x"] + size["width"]/2, size["y"] + size["height"]/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 32, y + 8, steps=10)
+    page.mouse.up()
+    expect(page.locator(".vector-studio strong").filter(has_text="2 affected features")).to_be_visible()
+    button("Apply preview").click()
+    expect(button("Apply preview")).to_be_hidden()
+    button("Undo").click()
+    expect(button("Redo")).to_be_enabled()
     button("Undo").click()
     expect(button("Redo")).to_be_enabled()
     button("Rectangle").click()
@@ -156,7 +192,19 @@ def exercise(page):
     expect(page.locator(".vector-studio strong").first).to_have_text("Saved")
     button("Exit focus").click()
     if os.getenv("LOREFORGE_VECTOR_BENCH"):
-        print("Chromium callback intervals in ms, p50 p95 p99 max", page.evaluate(workload))
+        result = page.evaluate(workload)
+        print("Chromium callback intervals in ms, p50 p95 p99 max", result)
+        assert result["strokeCallsDuringDrag"] == 0 and result["previews"] >= 100, result
+        cdp = page.context.browser.new_browser_cdp_session()
+        processes = cdp.send("SystemInfo.getProcessInfo")["processInfo"]
+        # Linux proportional set size avoids double counting shared mappings.
+        for process in processes:
+            report = Path(f"/proc/{process['id']}/smaps_rollup")
+            try:
+                pss = next(x for x in report.read_text().splitlines() if x.startswith("Pss:"))
+            except (OSError, StopIteration):
+                continue
+            print(process["type"], pss, "CPU seconds", process["cpuTime"])
     assert not errors, errors
     print("Atlas vector smoke passed")
 

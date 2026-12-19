@@ -161,6 +161,7 @@ struct Frame {
     style: Attr,
     m: Matrix,
     text: String,
+    title: Option<String>,
     stops: Vec<Stop>,
 }
 impl Frame {
@@ -190,6 +191,21 @@ impl Frame {
     fn geometry(&self, budget: &mut usize) -> Result<Art> {
         let mut r = match self.tag.as_str() {
             "path" => curves(self.required("d")?, budget)?,
+            "circle" | "ellipse" => {
+                let (rx, ry) = if self.tag == "circle" {
+                    let r = self.n("r")?;
+                    (r, r)
+                } else {
+                    (self.n("rx")?, self.n("ry")?)
+                };
+                if rx.min(ry) <= 0. {
+                    return Err("Nonpositive ellipse radius".into());
+                }
+                vec![Contour::ellipse(
+                    [self.opt("cx")?, self.opt("cy")?],
+                    [rx, ry],
+                )]
+            }
             "rect" => {
                 let (x, y, w, h) = (
                     self.opt("x")?,
@@ -224,6 +240,14 @@ impl Frame {
             )],
             "text" => {
                 self.similarity()?;
+                if self.text.contains(['\u{061c}', '\u{200e}', '\u{200f}'])
+                    || self
+                        .text
+                        .chars()
+                        .any(|c| matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+                {
+                    return Err("Text direction overrides are unsupported".into());
+                }
                 let [a, b, c, d, _, _] = self.m;
                 if a * d - b * c <= 0. {
                     return Err("Mirrored text".into());
@@ -329,6 +353,13 @@ fn start(
         ("svg" | "g", "path") => "d",
         ("svg" | "g", "polyline" | "polygon") => "points",
         ("svg" | "g", "line") => "x1 x2 y1 y2",
+        ("svg" | "g", "circle") => "cx cy r",
+        ("svg" | "g", "ellipse") => "cx cy rx ry",
+        (
+            "svg" | "g" | "rect" | "circle" | "ellipse" | "text" | "path" | "polygon" | "polyline"
+            | "line",
+            "title" | "desc",
+        ) => "",
         ("svg" | "g", "rect") => "x y width height",
         ("svg" | "g", "text") => "x y",
         ("defs", "linearGradient") => "gradientUnits x1 x2 y1 y2 spreadMethod",
@@ -340,7 +371,8 @@ fn start(
             ))
         }
     };
-    let visual = matches!(p, "svg" | "g") && tag != "defs" || tag == "svg";
+    let visual = matches!(p, "svg" | "g") && !matches!(tag.as_str(), "defs" | "title" | "desc")
+        || tag == "svg";
     let mut f = Frame {
         tag,
         style: parent.map(|p| p.style.clone()).unwrap_or_default(),
@@ -383,7 +415,17 @@ fn start(
         {
             return Err("Long SVG token".into());
         }
-        if visual && STYLE.split_whitespace().any(|name| name == k) {
+        if p.is_empty()
+            && ((k == "version" && matches!(v.as_str(), "1.0" | "1.1" | "2.0"))
+                || (k == "xmlns:svg" && v == "http://www.w3.org/2000/svg"))
+        {
+            continue;
+        }
+        if visual && k == "stroke-miterlimit" {
+            if number(&v)? != 4. {
+                return Err("Only the SVG default miter limit of four is supported".into());
+            }
+        } else if visual && STYLE.split_whitespace().any(|name| name == k) {
             if v.len() > 512 {
                 return Err("Style too long".into());
             }
@@ -414,6 +456,12 @@ fn start(
     Ok(f)
 }
 pub fn import(doc: &MapV2, era: &str, source: &str) -> Result<(MapV2, Vec<String>)> {
+    decode(doc, era, source, false)
+}
+pub(crate) fn review(doc: &MapV2, era: &str, source: &str) -> Result<(MapV2, Vec<String>)> {
+    decode(doc, era, source, true)
+}
+fn decode(doc: &MapV2, era: &str, source: &str, review: bool) -> Result<(MapV2, Vec<String>)> {
     if source.len() > MAX
         || source.chars().any(|c| {
             matches!(c, '\u{fffe}' | '\u{ffff}') || c < ' ' && !matches!(c, '\n' | '\r' | '\t')
@@ -437,16 +485,24 @@ pub fn import(doc: &MapV2, era: &str, source: &str) -> Result<(MapV2, Vec<String
         match xml.read_event().map_err(err)?{
  Event::Eof=>break,
  Event::Decl(d) if count==0&&source.starts_with("<?xml ")&&d.version().map_err(err)?.as_ref()=="1.0"&&d.encoding().is_none_or(|v|v.is_ok_and(|s|s.eq_ignore_ascii_case("utf-8")))=>{},
+ Event::Comment(c) if review=>{text+=c.len();},
  Event::Start(e)=>{
  if count>0&&stack.is_empty()||count>=100000||stack.len()>=32{return Err("Extra root or SVG structure limit".into())}
- count+=1;let f=start(e,stack.last(),doc.extent,&mut ids).map_err(|e|format!("Byte {}: {e}",xml.buffer_position()))?;stack.push(f);
+ count+=1;let f=start(e,stack.last(),doc.extent,&mut ids).map_err(|e|format!("Byte {}: {e}",xml.buffer_position()))?;if !review && matches!(f.tag.as_str(),"circle"|"ellipse"|"desc"){return Err("Use review mode for ellipse approximation or descriptions".into())}
+ stack.push(f);
  },
- Event::Text(t)=>{text+=t.len();if let Some(f)=stack.last_mut().filter(|f|f.tag=="text"){f.text.push_str(&t)}else if !t.trim().is_empty(){return Err("Unexpected SVG text".into())}},
- Event::GeneralRef(r)=>{let f=stack.last_mut().filter(|f|f.tag=="text").ok_or("Unexpected entity")?;text+=r.len()+2;let s=format!("&{};",&*r);f.text.push_str(&quick_xml::escape::unescape(&s).map_err(err)?)},
+ Event::Text(t)=>{text+=t.len();if let Some(f)=stack.last_mut().filter(|f|matches!(f.tag.as_str(),"text"|"title"|"desc")){f.text.push_str(&t)}else if !t.trim().is_empty(){return Err("Unexpected SVG text".into())}},
+ Event::GeneralRef(r)=>{let f=stack.last_mut().filter(|f|matches!(f.tag.as_str(),"text"|"title"|"desc")).ok_or("Unexpected entity")?;text+=r.len()+2;let s=format!("&{};",&*r);f.text.push_str(&quick_xml::escape::unescape(&s).map_err(err)?)},
  Event::End(_)=>{
  let mut f=stack.pop().ok_or("Unbalanced SVG")?;
  match f.tag.as_str(){
- "svg"|"g"|"defs"=>{},
+ "title"=>{
+ let parent=stack.last_mut().ok_or("Unexpected title")?;
+ let title=f.text.split_whitespace().collect::<Vec<_>>().join(" ");
+ if !label(&title)||parent.title.replace(title).is_some(){return Err("Invalid or duplicate title".into())}
+ },
+ "desc"=>{},
+ "svg"|"g"|"defs"=>{if !review && f.title.is_some(){return Err("Use review mode to flatten container titles".into())}},
  "stop"=>{let stops=&mut stack.last_mut().unwrap().stops;if stops.len()>=16{return Err("Gradient stop limit".into())}
  stops.push(Stop{at:f.n("offset")?,color:color(f.required("stop-color")?)?,alpha:f.a.get("stop-opacity").map_or(Ok(1.),|s|number(s))?})},
  "linearGradient"|"radialGradient"=>{
@@ -492,7 +548,8 @@ pub fn import(doc: &MapV2, era: &str, source: &str) -> Result<(MapV2, Vec<String
                 key
             });
         let mut item = Item::art(
-            format!("SVG {}", created.len() + 1),
+            f.title
+                .unwrap_or_else(|| format!("SVG {}", created.len() + 1)),
             art,
             Some(style.clone()),
         );
