@@ -1,5 +1,51 @@
 # Loreforge desktop engineering audit
 
+## Integrated vector Atlas preview · December 19, 2026
+
+The [implementation record](docs/vector-editor/implementation.md) tracks differences from the release architecture. [User instructions](VECTOR.md) cover practice, drawing, file boundaries and recovery. This verification covers the opt-in editor at [039d110](https://github.com/Lein-zu/Wiki-test.-/commit/039d11089fcdfff54ab19679652ab09c10e07035). The original v1 workflow remains available.
+
+### Changes and regression coverage
+
+- Kept one authoritative map per ID. Tested v1 conversion, preservation of the other era, shared-edge splitting, sample links and blocked deletion. Exercised v2 alongside raster assets in a scoped Git commit and fast-forward into a second local repository.
+- Added generated transform, overlay and history checks. The area tests use 64 seeded overlap widths across union, subtraction and intersection. Other cases cover disconnected regions with holes, invalid crossings, locks, cut area, curve splitting, winding and fill selection. The first browser pass exposed a category carried between objects. Decorative selection now resets the suggested category.
+- Checked single-use plans, stale revisions, interrupted recovery, damaged sketches, conflict copies and refusal to overwrite existing exports. SVG tests verify a supported quadratic/cubic, gradient, opacity, text and dash round trip and rejection of active content, malformed structures, large numeric tokens and external resource requests. This does not establish general SVG compatibility.
+- Passed locked Rust suites on Linux with 94 core tests including 14 vector tests, 3 no-default-feature library tests and 4 desktop command tests. The no-default-feature tests repeat a subset under a different feature set. The initial run excluded six ignored scale tests. The additional 12-layer benchmark brings that count to seven. Ran both vector release workloads explicitly. Formatting and both CI Clippy targets passed with warnings denied. Cargo flagged future incompatibility in transitive proc-macro-error2 2.0.1.
+- The Atlas v1 and chronology smoke tests used mocked IPC. The new Playwright smoke uses a disposable Workspaces instance for Atlas requests and mocks the surrounding shell. It exercises selection, preview cancellation, shared-edge insertion, undo, creation, promotion, measurement display, redo, save, map switching and unfinished-path recovery. The expanded local run also creates a nested layer, applies a dashed style and saves an open Bézier path. Native file dialogs, desktop rendering and assistive technology need separate testing.
+- Local cargo-audit 0.23.0 and the [GitHub dependency job](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50517693849/job/155875807196) loaded 1,663 advisories for 489 locked dependencies. Both reported two allowed unmaintained-crate warnings, paste 1.0.15 (RUSTSEC-2024-0436) and proc-macro-error2 2.0.1 (RUSTSEC-2026-0173). No vulnerability failure was reported.
+- The local locked Linux release build passed with Rust 1.100.1, Trunk 0.21.14, wasm-bindgen 0.2.130 and tauri-cli 2.13.1. Ran `cargo tauri build --bundles deb -- --locked`. Extracted the 7.46 MiB amd64 Debian bundle and verified the executable, launcher and declared GTK/WebKit dependencies. All three browser smoke suites passed on the Trunk distribution. No installation on a clean machine or native GUI run was performed.
+- All four jobs in the [desktop workflow](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50517693849) passed at 039d110. GitHub produced [Windows x64 NSIS](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50517693849/artifacts/17323528676) and [Linux amd64 Debian](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50517693849/artifacts/17322479381) packages, 5.18 and 7.43 MiB respectively. Linux CI also ran the browser tests. The follow-up commit adds the extended tests and this audit without changing the application.
+
+### Reproduction and measurements
+
+Run from rust-app after building the release UI. Point LOREFORGE_BROWSER_EXECUTABLE at a local Chromium executable if needed.
+
+```sh
+cargo test --locked -p loreforge-core
+cargo test --locked -p loreforge-core --no-default-features --lib
+cargo test --locked -p loreforge
+cargo test --locked --release -p loreforge-core --test vector roads -- --ignored --nocapture
+cargo test --locked --release -p loreforge-core --test vector dense_semantic_roads -- --ignored --nocapture
+cargo build --locked -p loreforge-core --example vector_bridge
+python3 tests/atlas_browser_smoke.py
+python3 tests/chronology_browser_smoke.py
+LOREFORGE_VECTOR_BENCH=1 python3 tests/vector_browser_smoke.py
+```
+
+One native release run on the shared Linux worker used 30,000 ten-knot decorative roads, one layer, no labels, 12,000 × 8,000 map units. The canonical document occupied 38,355,089 bytes. Encoding took 284.06 ms, parsing with validation 1,467.64 ms, indexing 88.79 ms and 100 queries returning 35,700 total hits 0.707 ms. A one-road transform including candidate cloning and validation took 385.77 ms. Peak process RSS was 138,768 KiB. These figures exclude the renderer, disk save and IPC. Editing latency remains a release blocker.
+
+The follow-up native workload uses the full B geometry of 30,000 semantic roads, 300,000 individually keyed vertices, 12 layers, one labeled style and a 16,384² extent. The 35,318,180-byte document encoded in 1.653 s, parsed and validated in 2.405 s and indexed in 464.35 ms. Across 100 sliding 2,048² queries after five warmups, p50 / p95 / p99 were 9.874 / 16.217 / 423.306 µs. One move of a single vertex took 1.770 s in the candidate edit path. The resulting forward byte splice serialized to 45 bytes. This excludes the preview envelope, journal and return trip. Peak process RSS was 233,108 KiB including the index, document copies and serialization buffers. Other jobs ran concurrently. The measurements justify prioritizing persistent native state and affected-object validation.
+
+A separate Chromium run used a synthetic equivalent of the single-layer drawing with release WASM at 1120 × 760. The test measures requestAnimationFrame callback intervals, with five warmups and 100 alternating 32-pixel moves per view. The full extent fits in the initial viewport. Zoom uses ten 1.25× steps. Counting strokes adds overhead. Other builds were active, so these observations should not be extrapolated to laptop performance.
+
+| Run | First drawing callback, ms | Fitted p50 / p95 / p99 / max, ms | Zoomed p50 / p95 / p99 / max, ms |
+| --- | ---: | --- | --- |
+| Before dense canvas cache | 10,883.8 | 1250 / 4766.5 / 6816.4 / 8299.6 | 116.6 / 250.1 / 499.9 / 500.1 |
+| With bounded surface reuse | 3153.9 | 16.7 / 33.4 / 66.6 / 66.7 | 16.7 / 49.9 / 66.6 / 116.7 |
+| Repeat on final editor code | 2311.6 | 16.7 / 16.8 / 33.3 / 33.3 | 16.7 / 16.7 / 16.8 / 83.4 |
+| Final Trunk distribution | 1392.1 | 16.7 / 33.4 / 50 / 50.1 | 16.7 / 16.8 / 33.4 / 50 |
+
+The second run reused an overscanned surface for short pans. Stroke counts were 3,259,924 before caching and 31,560 in the next two runs. The final Trunk run recorded 61,560 calls. Crossing cache boundaries, sustained travel, active selections, label density, dated layers and raster streaming can behave differently. None of these runs is a presentation trace, a cold-load distribution or the specified 12-layer reference workload. The [release matrix](docs/vector-editor/delivery.md) remains open.
+
 ## Wiki, metadata and onboarding audit · December 18, 2026
 
 **Decision — continue development on backed-up workspaces.** The corrected

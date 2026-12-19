@@ -656,3 +656,110 @@ fn promotion_preserves_identity_and_rejects_a_crossed_ring() {
     assert!(m.apply("present", promote(ids[0].clone())).is_err());
     assert!(m.eras[0].items[&ids[0]].semantic.is_none());
 }
+/// Delivery workload B, native portion. Generate authoritative shared-table
+/// geometry, including the full vertex identifiers and all twelve layers.
+#[test]
+#[ignore = "release scale measurement, run alone to isolate RSS"]
+fn dense_semantic_roads() {
+    use std::time::Instant;
+    let mut doc = MapV2::blank(
+        sample().id,
+        "Dense routes".into(),
+        Raster {
+            width: 16384,
+            height: 16384,
+        },
+    );
+    let e = &mut doc.eras[0];
+    e.roots.clear();
+    e.layers.clear();
+    for i in 0..12 {
+        let key = format!("roads-{i}");
+        e.roots.push(key.clone());
+        e.layers.insert(key, Container::new(format!("Roads {i}")));
+    }
+    e.styles.insert(
+        "roads".into(),
+        Ink {
+            label: true,
+            fill: Paint::None,
+            ..Ink::default()
+        },
+    );
+    for i in 0..30_000 {
+        let key = format!("{i:032x}");
+        let mut line = Vec::new();
+        for k in 0..10 {
+            let vertex = format!("{:016x}", 10 * i + k);
+            e.vertices.insert(
+                vertex.clone(),
+                [
+                    f64::from(80 * (i % 200) + 4 * k),
+                    f64::from(100 * (i / 200) + 4 * (k % 2)),
+                ],
+            );
+            line.push(vertex);
+        }
+        e.layers
+            .get_mut(&e.roots[(i % 12) as usize])
+            .unwrap()
+            .children
+            .push(Child::new("item", &key));
+        e.items.insert(
+            key,
+            Item {
+                name: format!("R{i}"),
+                locked: false,
+                visible: true,
+                opacity: 1.,
+                style: Some("roads".into()),
+                semantic: Some(Semantic {
+                    category: "road".into(),
+                    article: None,
+                    properties: Default::default(),
+                }),
+                geometry: Geometry::Geo(Shape::Line(line)),
+            },
+        );
+    }
+    let t = Instant::now();
+    let data = doc.bytes().unwrap();
+    let encode = t.elapsed();
+    drop(doc);
+    let t = Instant::now();
+    let parsed = MapV2::parse(&data).unwrap();
+    let load = t.elapsed();
+    let t = Instant::now();
+    let index = Index::new(&parsed.eras[0]).unwrap();
+    let build = t.elapsed();
+    assert_eq!(index.query([0., 0., 16384., 16384.]).len(), 30000);
+    let mut times = Vec::new();
+    for i in 0..105 {
+        let x = f64::from(i * 100);
+        let t = Instant::now();
+        let hits = index.query([x, 2000., x + 2048., 4048.]);
+        let elapsed = t.elapsed();
+        assert!(hits.len() > 500);
+        if i >= 5 {
+            times.push(elapsed)
+        }
+    }
+    times.sort_unstable();
+    let t = Instant::now();
+    let (edited, _) = parsed
+        .apply(
+            "present",
+            Command::MoveVertex {
+                id: format!("{:016x}", 1001),
+                point: [8005., 5.],
+            },
+        )
+        .unwrap();
+    let edit = t.elapsed();
+    let raw = String::from_utf8(data).unwrap();
+    let next = String::from_utf8(edited.bytes().unwrap()).unwrap();
+    let change = Change::between(&raw, &next);
+    let payload = serde_json::to_vec(&change).unwrap().len();
+    let memory = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    println!("B: {} bytes, encode {encode:?}, load {load:?}, tree {build:?}, query p50 {:?} p95 {:?} p99 {:?}, move {edit:?}, delta {payload} bytes, {:?}",raw.len(),times[49],times[94],times[98],memory.lines().find(|s|s.starts_with("VmHWM")));
+}
