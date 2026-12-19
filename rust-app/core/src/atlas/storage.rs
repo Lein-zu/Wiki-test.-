@@ -1,5 +1,5 @@
 mod session;
-pub(crate) use session::Plan;
+pub(crate) use session::{Plan, VertexSession};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
@@ -32,8 +32,11 @@ pub(crate) fn new_id() -> String {
 }
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
+    hex_digest(&Sha256::digest(bytes))
+}
+fn hex_digest(bytes: &[u8]) -> String {
     const HEX: &[u8] = b"0123456789abcdef";
-    Sha256::digest(bytes)
+    bytes
         .iter()
         .flat_map(|b| {
             [

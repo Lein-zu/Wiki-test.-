@@ -662,66 +662,7 @@ fn promotion_preserves_identity_and_rejects_a_crossed_ring() {
 #[ignore = "release scale measurement, run alone to isolate RSS"]
 fn dense_semantic_roads() {
     use std::time::Instant;
-    let mut doc = MapV2::blank(
-        sample().id,
-        "Dense routes".into(),
-        Raster {
-            width: 16384,
-            height: 16384,
-        },
-    );
-    let e = &mut doc.eras[0];
-    e.roots.clear();
-    e.layers.clear();
-    for i in 0..12 {
-        let key = format!("roads-{i}");
-        e.roots.push(key.clone());
-        e.layers.insert(key, Container::new(format!("Roads {i}")));
-    }
-    e.styles.insert(
-        "roads".into(),
-        Ink {
-            label: true,
-            fill: Paint::None,
-            ..Ink::default()
-        },
-    );
-    for i in 0..30_000 {
-        let key = format!("{i:032x}");
-        let mut line = Vec::new();
-        for k in 0..10 {
-            let vertex = format!("{:016x}", 10 * i + k);
-            e.vertices.insert(
-                vertex.clone(),
-                [
-                    f64::from(80 * (i % 200) + 4 * k),
-                    f64::from(100 * (i / 200) + 4 * (k % 2)),
-                ],
-            );
-            line.push(vertex);
-        }
-        e.layers
-            .get_mut(&e.roots[(i % 12) as usize])
-            .unwrap()
-            .children
-            .push(Child::new("item", &key));
-        e.items.insert(
-            key,
-            Item {
-                name: format!("R{i}"),
-                locked: false,
-                visible: true,
-                opacity: 1.,
-                style: Some("roads".into()),
-                semantic: Some(Semantic {
-                    category: "road".into(),
-                    article: None,
-                    properties: Default::default(),
-                }),
-                geometry: Geometry::Geo(Shape::Line(line)),
-            },
-        );
-    }
+    let doc = road_map(30000);
     let t = Instant::now();
     let data = doc.bytes().unwrap();
     let encode = t.elapsed();
@@ -762,4 +703,287 @@ fn dense_semantic_roads() {
     let payload = serde_json::to_vec(&change).unwrap().len();
     let memory = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     println!("B: {} bytes, encode {encode:?}, load {load:?}, tree {build:?}, query p50 {:?} p95 {:?} p99 {:?}, move {edit:?}, delta {payload} bytes, {:?}",raw.len(),times[49],times[94],times[98],memory.lines().find(|s|s.starts_with("VmHWM")));
+}
+
+fn road_map(n: u32) -> MapV2 {
+    let mut doc = MapV2::blank(
+        sample().id,
+        "Dense routes".into(),
+        Raster {
+            width: 16384,
+            height: 16384,
+        },
+    );
+    let e = &mut doc.eras[0];
+    e.roots.clear();
+    e.layers.clear();
+    for i in 0..12 {
+        let key = format!("roads-{i}");
+        e.roots.push(key.clone());
+        e.layers.insert(key, Container::new(format!("Roads {i}")));
+    }
+    e.styles.insert(
+        "roads".into(),
+        Ink {
+            label: true,
+            fill: Paint::None,
+            ..Ink::default()
+        },
+    );
+    for i in 0..n {
+        let key = format!("{i:032x}");
+        let mut line = Vec::new();
+        for k in 0..10 {
+            let vertex = format!("{:016x}", 10 * i + k);
+            e.vertices.insert(
+                vertex.clone(),
+                [
+                    f64::from(80 * (i % 200) + 4 * k),
+                    f64::from(100 * (i / 200) + 4 * (k % 2)),
+                ],
+            );
+            line.push(vertex);
+        }
+        e.layers
+            .get_mut(&e.roots[(i % 12) as usize])
+            .unwrap()
+            .children
+            .push(Child::new("item", &key));
+        e.items.insert(
+            key,
+            Item {
+                name: format!("R{i}"),
+                locked: false,
+                visible: true,
+                opacity: 1.,
+                style: Some("roads".into()),
+                semantic: Some(Semantic {
+                    category: "road".into(),
+                    article: None,
+                    properties: Default::default(),
+                }),
+                geometry: Geometry::Geo(Shape::Line(line)),
+            },
+        );
+    }
+    doc
+}
+fn ticks() -> u64 {
+    std::fs::read_to_string("/proc/self/stat")
+        .unwrap_or_default()
+        .split_whitespace()
+        .skip(13)
+        .take(2)
+        .filter_map(|s| s.parse::<u64>().ok())
+        .sum()
+}
+#[test]
+#[ignore = "release workspace profile, run alone"]
+fn desktop_route() {
+    use std::{fs, time::Instant};
+    let n = std::env::var("PROFILE_N")
+        .unwrap_or_else(|_| "30000".into())
+        .parse()
+        .unwrap();
+    let reps = std::env::var("REPS")
+        .unwrap_or_else(|_| "1".into())
+        .parse::<usize>()
+        .unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let doc = road_map(n);
+    let id = doc.id.clone();
+    let start = Instant::now();
+    let copy = doc.clone();
+    let clone = start.elapsed();
+    drop(copy);
+    let t = Instant::now();
+    doc.validate().unwrap();
+    let valid = t.elapsed();
+    let t = Instant::now();
+    let bytes = doc.bytes().unwrap();
+    let encode = t.elapsed();
+    drop(doc);
+    let t = Instant::now();
+    let d = MapV2::parse(&bytes).unwrap();
+    let parse = t.elapsed();
+    let t = Instant::now();
+    let idx = Index::new(&d.eras[0]).unwrap();
+    let index = t.elapsed();
+    let mut queries = vec![];
+    for i in 0..100 {
+        let x = f64::from(i * 100);
+        let t = Instant::now();
+        std::hint::black_box(idx.query([x, 0., x + 2048., 2048.]));
+        queries.push(t.elapsed());
+    }
+    queries.sort_unstable();
+    drop(idx);
+    drop(d);
+    let dir = home.path().join("world/atlas/maps");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("{id}.json"));
+    fs::write(&file, &bytes).unwrap();
+    drop(bytes);
+    let open = || Request::Open { map: id.clone() };
+    let t = Instant::now();
+    let mut v = w.plan_vector(open()).unwrap();
+    let load = t.elapsed();
+    let mut raw = std::mem::take(&mut v.change.text);
+    println!("N={n} clone={clone:?} validate={valid:?} encode={encode:?} parse={parse:?} index={index:?} query={:?}/{:?}/{:?} open={load:?}",queries[49],queries[94],queries[98]);
+    let mut times = vec![];
+    let cpu = ticks();
+    let session = Instant::now();
+    for j in 0..reps {
+        let k = (j as u32 * 7919 + 100) % n;
+        let t = Instant::now();
+        let p = w
+            .plan_vector(Request::Plan {
+                map: id.clone(),
+                era: "present".into(),
+                expected: v.token.clone(),
+                command: Box::new(Command::MoveVertex {
+                    id: format!("{:016x}", k * 10 + 1),
+                    point: [
+                        f64::from(80 * (k % 200) + 5),
+                        f64::from(100 * (k / 200) + 5 + (j as u32 / n) % 2),
+                    ],
+                }),
+            })
+            .unwrap();
+        let plan = t.elapsed();
+        let a = Instant::now();
+        v = w.plan_vector(Request::Apply { receipt: p.token }).unwrap();
+        let apply = a.elapsed();
+        times.push(t.elapsed());
+        if j == 0 || j == 1 || j == 64 || j + 1 == reps {
+            println!("edit {j}: plan={plan:?} apply={apply:?}");
+        }
+        v.change.apply(&mut raw).unwrap();
+    }
+    let elapsed = session.elapsed();
+    let cpu = ticks() - cpu;
+    times.sort_unstable();
+    let q = |p: usize| times[(p * reps).div_ceil(100) - 1];
+    println!(
+        "edits {reps} p50={:?} p95={:?} p99={:?} max={:?} wall={elapsed:?} cpu_ticks={cpu}",
+        q(50),
+        q(95),
+        q(99),
+        q(100)
+    );
+    let t = Instant::now();
+    v = w.plan_vector(history(&v, "undo")).unwrap();
+    let undo = t.elapsed();
+    let t = Instant::now();
+    v = w.plan_vector(history(&v, "redo")).unwrap();
+    let redo = t.elapsed();
+    drop(w);
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let t = Instant::now();
+    let r = w.plan_vector(open()).unwrap();
+    let restart = t.elapsed();
+    assert_eq!(r.token, v.token);
+    assert!(raw == r.change.text);
+    drop(r);
+    let t = Instant::now();
+    w.plan_vector(history(&v, "save")).unwrap();
+    let save = t.elapsed();
+    assert!(fs::read_to_string(file).unwrap() == raw);
+    let mem = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    println!(
+        "undo={undo:?} redo={redo:?} restart={restart:?} save={save:?} {:?}",
+        mem.lines().find(|s| s.starts_with("VmHWM"))
+    );
+}
+fn move_plan(v: &View, era: &str, id: &str, point: [f64; 2]) -> Request {
+    Request::Plan {
+        map: v.map.clone(),
+        expected: v.token.clone(),
+        era: era.into(),
+        command: Box::new(Command::MoveVertex {
+            id: id.into(),
+            point,
+        }),
+    }
+}
+#[test]
+fn resident_shared_moves_match_full_transactions_and_restart() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let mut v = w.plan_vector(Request::Practice).unwrap();
+    let mut raw = v.change.text.clone();
+    let mut doc = MapV2::parse(raw.as_bytes()).unwrap();
+    let original = raw.clone();
+    for n in 0..85 {
+        let point = [48. + f64::from(n % 11) / 3., 1.];
+        let p = w.plan_vector(move_plan(&v, "present", "b", point)).unwrap();
+        assert_eq!(p.vertex.as_ref().unwrap().owners.len(), 2);
+        assert!(p.change.text.len() < 64);
+        let before = raw.clone();
+        doc = doc
+            .apply(
+                "present",
+                Command::MoveVertex {
+                    id: "b".into(),
+                    point,
+                },
+            )
+            .unwrap()
+            .0;
+        v = w.plan_vector(Request::Apply { receipt: p.token }).unwrap();
+        assert_eq!(p.change, v.change);
+        v.change.apply(&mut raw).unwrap();
+        assert_eq!(raw.as_bytes(), doc.bytes().unwrap());
+        if n % 9 == 0 {
+            v = w.plan_vector(history(&v, "undo")).unwrap();
+            v.change.apply(&mut raw).unwrap();
+            assert_eq!(raw, before);
+            v = w.plan_vector(history(&v, "redo")).unwrap();
+            v.change.apply(&mut raw).unwrap();
+        }
+    }
+    assert_ne!(raw, original);
+    drop(w);
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let r = w.plan_vector(Request::Open { map: v.map }).unwrap();
+    assert_eq!(r.change.text, raw);
+    assert!(w
+        .plan_vector(move_plan(&r, "present", "b", [0., 0.]))
+        .is_err());
+    assert!(w
+        .plan_vector(move_plan(&r, "present", "b", [f64::NAN, 0.]))
+        .is_err());
+    assert_eq!(
+        w.plan_vector(Request::Open { map: r.map })
+            .unwrap()
+            .change
+            .text,
+        raw
+    );
+}
+
+#[test]
+fn stale_vertex_receipts_cannot_overwrite_external_edits() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let v = w.plan_vector(Request::Practice).unwrap();
+    let p = w
+        .plan_vector(move_plan(&v, "present", "b", [52., 1.]))
+        .unwrap();
+    let path = home.path().join(format!("world/atlas/maps/{}.json", v.map));
+    let mut other = MapV2::parse(v.change.text.as_bytes()).unwrap();
+    other.title = "Different author".into();
+    let external = other.bytes().unwrap();
+    std::fs::write(&path, &external).unwrap();
+    assert!(w.plan_vector(Request::Apply { receipt: p.token }).is_err());
+    let open = w.plan_vector(Request::Open { map: v.map }).unwrap();
+    assert!(!open.dirty);
+    assert_eq!(open.change.text.as_bytes(), external);
+    other.eras[0].layers.values_mut().next().unwrap().locked = true;
+    std::fs::write(&path, other.bytes().unwrap()).unwrap();
+    let open = w.plan_vector(Request::Open { map: open.map }).unwrap();
+    assert!(w
+        .plan_vector(move_plan(&open, "present", "b", [51., 1.]))
+        .is_err());
 }

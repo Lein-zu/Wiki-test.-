@@ -557,7 +557,7 @@ impl Sheet {
                     }
                 }
             }
-            MoveVertex { id, point } => *self.vertices.get_mut(&id).ok_or("Missing point")? = point,
+
             SplitEdge { from, to, point } => self.split(&from, &to, point)?,
             EraseVertex { id } => {
                 let mut adjacent = Set::new();
@@ -735,6 +735,12 @@ impl MapV2 {
             .ok_or("Unknown era")?;
         let mut created = vec![];
         match cmd {
+            Command::MoveVertex { id, point } => {
+                // The public functional API accepts arbitrary inputs. Check its output in full.
+                let e = &mut next.eras[index];
+                e.vertex_owners(&id)?;
+                *e.vertices.get_mut(&id).ok_or("Missing point")? = point;
+            }
             Command::Settings {
                 title,
                 unit,

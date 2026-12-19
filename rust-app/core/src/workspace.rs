@@ -29,6 +29,7 @@ pub struct Workspaces {
     regular_root: PathBuf,
     // One writer across desktop instances using the same application data directory.
     _lock: File,
+    vertex: Option<atlas::storage::VertexSession>,
     plan: Option<(u32, atlas::storage::Plan)>,
 }
 
@@ -94,6 +95,7 @@ impl Workspaces {
                 store: selected,
                 _lock: lock,
                 plan: None,
+                vertex: None,
             },
             warning,
         ))
@@ -147,6 +149,8 @@ impl Workspaces {
     }
 
     fn activate(&mut self, store: Store) -> WorkspaceInfo {
+        self.vertex = None;
+        self.plan = None;
         self.store = store;
         self.generation = self.generation.wrapping_add(1);
         self.info()
@@ -283,29 +287,87 @@ impl Workspaces {
         &mut self,
         req: atlas::vector::Request,
     ) -> Result<atlas::vector::View, String> {
-        use atlas::vector::Request;
+        use atlas::{
+            storage::VertexSession,
+            vector::{Command, Request},
+        };
+        // Take ownership: an I/O error must never leave a partially applied cache.
+        let cache = self.vertex.take();
+        if !matches!(req, Request::Apply { .. }) {
+            self.plan = None
+        }
         match req {
+            Request::Open { map } => {
+                drop(cache);
+                let c = VertexSession::open(&self.atlas(), &map)?;
+                let v = c.initial();
+                self.vertex = Some(c);
+                Ok(v)
+            }
+            Request::Plan {
+                ref map,
+                ref expected,
+                ref era,
+                ref command,
+            } if matches!(**command, Command::MoveVertex { .. }) => {
+                let Command::MoveVertex { id, point } = command.as_ref() else {
+                    unreachable!()
+                };
+                let mut c = match cache {
+                    Some(c) if c.matches(map, expected) => c,
+                    _ => VertexSession::open(&self.atlas(), map)?,
+                };
+                if !c.matches(map, expected) {
+                    return Err("Map revision changed".into());
+                }
+                let v = c.plan(era, id, *point)?;
+                self.vertex = Some(c);
+                Ok(v)
+            }
+            Request::History {
+                ref map,
+                ref expected,
+                ref action_kind,
+            } if matches!(action_kind.as_str(), "undo" | "redo") => {
+                if let Some(mut c) = cache.filter(|c| c.matches(map, expected)) {
+                    if let Some(v) = c.history(&self.atlas(), action_kind == "redo")? {
+                        self.vertex = Some(c);
+                        return Ok(v);
+                    }
+                }
+                self.vector(req)
+            }
             Request::Plan {
                 map,
                 expected,
                 era,
                 command,
             } => {
+                drop(cache);
                 let plan = self
                     .atlas()
                     .plan(&map, &expected, |doc| doc.apply(&era, *command))?;
                 Ok(self.hold(plan))
             }
             Request::Apply { receipt } => {
+                if let Some(mut c) = cache.filter(|c| c.pending()) {
+                    let v = c.commit(&self.atlas(), &receipt)?;
+                    self.vertex = Some(c);
+                    return Ok(v);
+                }
                 let (generation, plan) = self.plan.take().ok_or("Preview expired")?;
                 self.check_generation(generation)?;
                 self.atlas().accept(plan, &receipt)
             }
-            req => self.vector(req),
+            req => {
+                drop(cache);
+                self.vector(req)
+            }
         }
     }
     fn hold(&mut self, plan: atlas::storage::Plan) -> atlas::vector::View {
         let v = plan.preview.clone();
+        self.vertex = None;
         self.plan = Some((self.generation, plan));
         v
     }

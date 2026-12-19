@@ -126,14 +126,23 @@ impl Contour {
         if self.knots.len() < 2 || !delta.is_finite() || delta < 0.0001 {
             return Err("Invalid curve or tolerance".into());
         }
-        let mut points = vec![self.knots[0].p];
+        let mut points = Vec::with_capacity(self.knots.len() + 1);
+        points.push(self.knots[0].p);
+        let mut stack = Vec::new();
         for (a, b) in self
             .knots
             .iter()
             .zip(self.knots.iter().cycle().skip(1))
             .take(self.knots.len() - usize::from(!self.closed))
         {
-            let mut stack = vec![(controls(a, b), 0)];
+            if a.outgoing.is_none() && b.incoming.is_none() {
+                if points.len() > 500000 {
+                    return Err("Curve exceeds point budget".into());
+                }
+                points.push(b.p);
+                continue;
+            }
+            stack.push((controls(a, b), 0));
             while let Some((curve, depth)) = stack.pop() {
                 let [p, u, v, q] = curve;
                 if points.len() > 500000 {

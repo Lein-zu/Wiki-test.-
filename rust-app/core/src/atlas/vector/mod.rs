@@ -440,6 +440,13 @@ record!(Change {
 });
 impl Change {
     pub fn between(a: &str, b: &str) -> Self {
+        if std::ptr::eq(a, b) {
+            return Self {
+                start: 0,
+                removed: 0,
+                text: String::new(),
+            };
+        }
         let mut start = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
         while !a.is_char_boundary(start) {
             start -= 1
@@ -471,7 +478,8 @@ impl Change {
         Ok(())
     }
 }
-record!(View{map:String,token:String,dirty:bool,conflict:bool,undo:bool,redo:bool,change:Change,created:Vec<String>,notice:String});
+record!(VertexDelta {era:String,id:String,before:Point,after:Point,owners:Vec<String>});
+record!(View{vertex:Option<VertexDelta>,map:String,token:String,dirty:bool,conflict:bool,undo:bool,redo:bool,change:Change,created:Vec<String>,notice:String});
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {

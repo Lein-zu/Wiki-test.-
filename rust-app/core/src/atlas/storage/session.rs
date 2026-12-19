@@ -85,6 +85,39 @@ fn step(raw: &mut String, p: &Segment, forward: bool) -> Result<(), String> {
     }
     Ok(())
 }
+// Each blob is content-addressed. Verify links and inverse payloads while replaying,
+// then hash the reconstructed bytes once. No intermediate state is exposed.
+fn replay(
+    dir: &CheckedDir,
+    raw: &mut String,
+    start: &str,
+    keys: &[String],
+    end: Option<&str>,
+) -> Result<(), String> {
+    let mut current = start.to_owned();
+    for key in keys {
+        let p = segment(dir, key)?;
+        let a = &p.forward;
+        let b = &p.reverse;
+        if p.before != current
+            || !hex(&p.after)
+            || a.start != b.start
+            || a.text.len() != b.removed
+            || raw.get(a.start..a.start.checked_add(a.removed).ok_or("Patch overflow")?)
+                != Some(&b.text)
+        {
+            return Err("Invalid recovery chain or inverse".into());
+        }
+        a.apply(raw)?;
+        current = p.after;
+    }
+    if end.is_some_and(|e| e != current) || hash(raw) != current {
+        return Err("Recovery checksum mismatch".into());
+    }
+    Ok(())
+}
+mod vertex;
+pub(crate) use vertex::VertexSession;
 pub(crate) struct Session {
     pub(super) doc: MapV2,
     raw: String,
@@ -101,14 +134,18 @@ impl Session {
         ))
     }
     fn view(&self, old: &str, created: Vec<String>, notice: String) -> View {
+        self.reply(Change::between(old, &self.raw), created, notice)
+    }
+    fn reply(&self, change: Change, created: Vec<String>, notice: String) -> View {
         View {
+            vertex: None,
             map: self.doc.id.clone(),
             token: self.token(),
             dirty: self.state.current != self.state.saved,
             conflict: self.conflict,
             undo: self.state.cursor > 0,
             redo: self.state.cursor < self.state.patches.len(),
-            change: Change::between(old, &self.raw),
+            change,
             created,
             notice,
         }
@@ -142,13 +179,23 @@ impl Session {
             forward: Change::between(&self.raw, &new),
             reverse: Change::between(&new, &self.raw),
         };
+        self.checkpoint(dir)?;
+        self.doc = doc;
+        self.raw = new;
+        self.record(dir, patch)
+    }
+    fn checkpoint(&mut self, dir: &CheckedDir) -> Result<(), String> {
+        if self.state.cursor == 0 && self.state.patches.is_empty() {
+            self.state.checkpoint = keep(dir, self.raw.as_bytes())?;
+        }
+        Ok(())
+    }
+    fn record(&mut self, dir: &CheckedDir, patch: Segment) -> Result<(), String> {
         let encoded = serde_json::to_vec(&patch).map_err(error)?;
         if encoded.len() > LIMIT * 2 {
             return Err("Too large to retain an inverse transaction".into());
         }
-        if self.state.cursor == 0 {
-            self.state.checkpoint = keep(dir, self.raw.as_bytes())?
-        }
+
         let mut expired = self.state.patches.split_off(self.state.cursor);
         self.state.patches.push(keep(dir, &encoded)?);
         self.state.cursor += 1;
@@ -161,20 +208,29 @@ impl Session {
             }
             keep_count += 1;
         }
+        // Leave space for another batch instead of rewriting the checkpoint on
+        // every subsequent gesture. Always retain the most recent inverse.
+        if self.state.cursor > 64 {
+            keep_count = keep_count.min(48)
+        }
         let trim = self.state.cursor - keep_count;
         if trim > 0 {
             let mut checkpoint =
                 String::from_utf8(blob(dir, &self.state.checkpoint)?).map_err(error)?;
-            for k in self.state.patches.drain(..trim) {
-                step(&mut checkpoint, &segment(dir, &k)?, true)?;
-                expired.push(k);
-            }
+            replay(
+                dir,
+                &mut checkpoint,
+                &self.state.checkpoint,
+                &self.state.patches[..trim],
+                None,
+            )?;
+            expired.extend(self.state.patches.drain(..trim));
+            expired.push(self.state.checkpoint.clone());
             self.state.checkpoint = keep(dir, checkpoint.as_bytes())?;
             self.state.cursor -= trim;
         }
         self.state.current = patch.after;
-        self.doc = doc;
-        self.raw = new;
+
         self.publish(dir)?;
         for k in expired {
             if !self.state.patches.contains(&k)
@@ -243,14 +299,15 @@ impl Atlas<'_> {
                 if !changed || state.current != state.saved {
                     let mut raw =
                         String::from_utf8(blob(&dir, &state.checkpoint)?).map_err(error)?;
-                    for key in &state.patches[..state.cursor] {
-                        step(&mut raw, &segment(&dir, key)?, true)?
-                    }
-                    if hash(&raw) != state.current {
-                        return Err("Bad recovered state".into());
-                    }
+                    replay(
+                        &dir,
+                        &mut raw,
+                        &state.checkpoint,
+                        &state.patches[..state.cursor],
+                        Some(&state.current),
+                    )?;
                     let doc = MapV2::parse(raw.as_bytes())?;
-                    if doc.id != id {
+                    if doc.id != id || doc.encode_validated()? != raw.as_bytes() {
                         return Err("Wrong recovery map".into());
                     }
                     let completed = digest_disk.as_ref() == Some(&state.current);
@@ -273,7 +330,7 @@ impl Atlas<'_> {
         if doc.id != id {
             return Err("Wrong map ID".into());
         }
-        let raw = String::from_utf8(doc.bytes()?).map_err(error)?;
+        let raw = String::from_utf8(doc.encode_validated()?).map_err(error)?;
         let key = hash(&raw);
         let revision = match self.vector_dir(id, false)? {
             Some(dir) => head(&dir, id)?.map(|x| x.0),
@@ -282,7 +339,7 @@ impl Atlas<'_> {
         let state = Head {
             version: 1,
             map: id.into(),
-            base: digest(&bytes),
+            base: digest_disk.ok_or("Missing disk digest")?,
             checkpoint: key.clone(),
             current: key.clone(),
             saved: key,
@@ -518,7 +575,7 @@ impl Atlas<'_> {
         let (next, created) = edit(&s.doc)?;
         let raw = String::from_utf8(next.bytes()?).map_err(error)?;
         self.check_vector(Some(&Catalog::from(&s.doc)), &next)?;
-        let mut preview = s.view("", created, String::new());
+        let mut preview = s.view(&s.raw, created, String::new());
         preview.notice = format!(
             "Preview • {} created • {} bytes after edit. Check adjacent features before applying.",
             preview.created.len(),

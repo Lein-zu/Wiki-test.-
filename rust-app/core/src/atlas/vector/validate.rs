@@ -198,6 +198,9 @@ impl MapV2 {
     }
     pub fn bytes(&self) -> Result<Vec<u8>> {
         self.validate()?;
+        self.encode_validated()
+    }
+    pub(crate) fn encode_validated(&self) -> Result<Vec<u8>> {
         super::format::encode(self)
     }
     pub fn validate(&self) -> Result<()> {
@@ -244,7 +247,7 @@ impl MapV2 {
                 return Err("Invalid layer, style or coordinate".into());
             }
             e.order()?;
-            let mut used = Set::new();
+            let mut used = std::collections::HashSet::with_capacity(e.vertices.len());
             for (id, i) in &e.items {
                 let bad = || format!("Invalid vector item {id}");
                 if !local_id(id) || !label(&i.name) || !alpha(i.opacity) {
@@ -391,5 +394,92 @@ impl MapV2 {
             return Err("Too many assets".into());
         }
         Ok(())
+    }
+}
+impl Sheet {
+    pub(super) fn vertex_owners(&self, key: &str) -> Result<Vec<String>> {
+        let mut owners = Vec::new();
+        for (id, i) in &self.items {
+            if i.shape().is_some_and(|s| s.vertices().any(|v| v == key)) {
+                if i.locked {
+                    return Err(format!("Locked neighbor: {}", i.name));
+                }
+                owners.push(id.clone());
+            }
+        }
+        if owners.is_empty() {
+            return Err("Missing vertex owner".into());
+        }
+        if self
+            .layers
+            .values()
+            .chain(self.groups.values())
+            .any(|c| c.locked)
+            && self
+                .order()?
+                .iter()
+                .any(|r| r.locked && owners.binary_search_by(|o| o.as_str().cmp(r.id)).is_ok())
+        {
+            return Err("Locked layer or group shares this vertex".into());
+        }
+        Ok(owners)
+    }
+}
+impl MapV2 {
+    /// Only called on a verified, private session. Topology and metadata are immutable.
+    pub(crate) fn preview_vertex(
+        &mut self,
+        era: &str,
+        id: &str,
+        after: Point,
+    ) -> Result<VertexDelta> {
+        if !coord(after) || !self.extent.contains(after) {
+            return Err("Invalid coordinate".into());
+        }
+        let index = self
+            .eras
+            .iter()
+            .position(|e| e.id == era)
+            .ok_or("Unknown era")?;
+        let e = &mut self.eras[index];
+        let before = *e.vertices.get(id).ok_or("Missing point")?;
+        if before == after {
+            return Err("Vertex position unchanged".into());
+        }
+        let owners = e.vertex_owners(id)?;
+        *e.vertices.get_mut(id).unwrap() = after;
+        let check = (|| {
+            let e = &self.eras[index];
+            let mut budget = 10_000_000;
+            let mut polygon = false;
+            for key in &owners {
+                let s = e.items[key].shape().unwrap();
+                if matches!(s, Shape::Territory(_)) {
+                    polygon = true
+                } else {
+                    rings(s, &e.vertices, &mut budget)?
+                }
+            }
+            // Changing an x extent can change the document-wide sweep budget.
+            if polygon {
+                for sheet in &self.eras {
+                    for i in sheet.items.values() {
+                        if let Some(s @ Shape::Territory(_)) = i.shape() {
+                            rings(s, &sheet.vertices, &mut budget)?
+                        }
+                    }
+                }
+            }
+            Ok::<_, String>(())
+        })();
+        *self.eras[index].vertices.get_mut(id).unwrap() = before;
+        check?;
+        Ok(VertexDelta {
+            era: era.into(),
+            id: id.into(),
+            before,
+            after,
+            owners,
+        })
     }
 }
