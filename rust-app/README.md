@@ -25,6 +25,8 @@ Use **Tags & filters**, **Manage tags**, **Bulk edit**, and the **Article metada
 
 Open **Atlas** to import PNG maps, draw and style features, compare eras, measure distances and areas, and link places to wiki articles. Save geography independently of Markdown. See the [atlas guide](ATLAS.md) for the editor, recovery, file formats and sync behavior.
 
+The [vector editor specification](docs/vector-editor/README.md) describes a proposed extension to Atlas. It has no runtime changes.
+
 ## Chronology and calendars
 
 Open **Timeline** to define fictional calendars, organize events, convert dates, and inspect the atlas at a shared historical date. Chronology edits and recovery work independently of Markdown. See the [chronology guide](CHRONOLOGY.md) for date notation, the calendar schema and historical validity.
