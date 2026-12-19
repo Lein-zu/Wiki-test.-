@@ -25,7 +25,7 @@ Use **Tags & filters**, **Manage tags**, **Bulk edit**, and the **Article metada
 
 Open **Atlas** to import PNG maps, draw and style features, compare eras, measure distances and areas, and link places to wiki articles. Save geography independently of Markdown. See the [atlas guide](ATLAS.md) for the editor, recovery, file formats and sync behavior.
 
-The [vector editor specification](docs/vector-editor/README.md) describes a proposed extension to Atlas. It has no runtime changes.
+Atlas includes an opt-in [vector map preview](VECTOR.md). Read the [implementation record](docs/vector-editor/implementation.md) for verified coverage and differences from the [release design](docs/vector-editor/README.md). Keep a separate backup before upgrading a v1 map.
 
 ## Chronology and calendars
 

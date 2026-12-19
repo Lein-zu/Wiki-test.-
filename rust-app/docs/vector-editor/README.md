@@ -1,6 +1,8 @@
 # Vector editing inside Loreforge Atlas
 
-**Status · Design proposal for implementation.** The baseline is [1bef2872](https://github.com/Lein-zu/Wiki-test.-/commit/1bef2872f7d22ebd1f03e50d8a82dafc210be38b) on main. No editor, new format reader, dependency, benchmark result or workspace upgrade ships with this specification. Paths below are relative to `rust-app/`. “Must” defines an acceptance condition for the proposed implementation.
+**Status · Opt-in preview under verification.** See [implementation and evidence](implementation.md) for shipped code paths, API differences and outstanding gates. The [drawing guide](../../VECTOR.md) describes the available UI. The documents below retain the approved release criteria.
+
+**Original design baseline.** The baseline is [1bef2872](https://github.com/Lein-zu/Wiki-test.-/commit/1bef2872f7d22ebd1f03e50d8a82dafc210be38b) on main. No editor, new format reader, dependency, benchmark result or workspace upgrade ships with this specification. Paths below are relative to `rust-app/`. “Must” defines an acceptance condition for the proposed implementation.
 
 An author can start with a blank extent or trace a PNG, sketch the Sere Basin, promote its coastline to a measurable territory, and cut provinces that share their border. Editing a shared node updates both provinces in one recoverable operation. An author dating a treaty can instead make an independent successor geometry. The Wiki and Timeline continue to address Atlas features throughout.
 

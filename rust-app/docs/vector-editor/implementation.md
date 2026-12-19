@@ -1,0 +1,40 @@
+# Atlas vector implementation record · 19 December 2026
+
+[Drawing guide](../../VECTOR.md) · [Approved design](README.md) · [Release criteria](delivery.md) · [Audit](../../AUDIT.md)
+
+The vector path is an opt-in engineering preview. The design documents remain the release contract. This record identifies the subset present in code, differences to close and verification scope. Opening a workspace does not run a conversion. Public availability of the controls does not certify a platform or a workload.
+
+## Implementation map
+
+| Area | Current code and behavior |
+| --- | --- |
+| Authoritative files | `core/src/atlas/document.rs` dispatches v1 and v2 and projects a shared Catalog. `vector/mod.rs`, `format.rs` and `validate.rs` own the portable schema, deterministic UTF-8 layout, structural limits and validation. No SQLite migration. |
+| Geometry | `vector/path.rs` implements affine math, finite-segment projection, cubic subdivision, bounded flattening and simplification. `vector/edit.rs` edits a candidate document, checks locked neighbors and validates before return. Semantic features use the existing Shape and per-era vertex table. Drawings retain cubic controls until explicit promotion. |
+| Spatial queries | `vector/scene.rs` builds a median-split bounding-volume hierarchy from the ordered forest and restores painter order after queries. `src/atlas_ui/vector/render.rs` uses the original camera, Canvas 2D, cached Path2D objects and binary PNG tiles. `tools.rs` handles hit testing, placement, edits, keyboard and selection. |
+| Native boundary | `core/src/atlas/storage/session.rs` handles revision checks, local recovery, save, preview and file interchange. `core/src/workspace.rs` scopes one held preview to a workspace generation. `src-tauri/src/commands.rs` owns file dialogs and invokes the native service. |
+| Integration | The date filter and existing Wiki, metadata and Timeline selectors use stable targets. Only semantic items become feature targets. `src/atlas_ui/vector.rs`, `dock.rs` and `recovery.rs` manage commands, panels and sketch state. `core/src/git/tests.rs` exercises a mixed tree using local remotes. The v0.1 prototype remains unchanged. |
+
+Native-only dependencies are `robust` for orientation, `i_overlay` for integer clipping, `quick-xml` for XML events and `svgtypes` for SVG tokenization. The WASM client enables additional web-sys bindings. Raster storage uses the existing pyramid. No external service, database authority or separate SVG document store is required.
+
+## Actual IPC and recovery
+
+All vector calls use the existing generation-scoped workspace. The preview currently multiplexes the proposed operations through these calls.
+
+| Command | Contract |
+| --- | --- |
+| `atlas_vector` | `request.action` is practice, new, open, upgrade, edit, plan, apply or history. New takes title and extent. Open takes map. Upgrade takes map and expected v1 token. Edit and plan take map, era, expected token and one typed `command.op`. Apply takes a one-use receipt. History takes map, expected and action_kind of undo, redo, save, copy or discard. |
+| `atlas_vector_file` | Kind png, svg or export plus map, era and expected. Cancel returns null. Input operations return a preview. Export uses a new .svg destination outside the workspace and app data. |
+| `atlas_vector_sketch` | Map, era and an action of read, replace or clear. Replace compares the previous digest, including null on creation. Clear requires the digest. The checksummed local record is limited to 8 MiB and 50,000 knots. |
+
+Responses use `View` with map, token, dirty, conflict, undo, redo, created, notice and a Change. Replace `removed` UTF-8 bytes at `start` with `text` on the last accepted bytes. Open, upgrade, practice, new and copy start from empty bytes. Plan returns a temporary receipt in token. Render the preview separately and keep the accepted bytes as the base for Apply. An expired receipt or changed revision requires reopening or replanning.
+
+Applied edits write content-addressed, reversible byte changes with before/after checksums under app data. An atomically replaced head selects the checkpoint and history cursor. New edits drop the redo tail. Retention targets 64 changes and 32 MiB, allowing one larger inverse. Save checks the authoritative file revision and references before replacing the JSON. Saving a conflict copy creates a new ID and retains the original recovery. Do not commit recovery files. The v1 upgrade keeps local source bytes, available journal bytes and a digest receipt. There is no automated downgrade UI.
+
+## Limits and unfinished release work
+
+- **State and latency.** The native service reconstructs the current state, clones and validates a candidate and computes a byte splice. The client reparses the resulting document and rebuilds the index on revision changes. This is a transitional implementation of the session design. Large changes can still cross IPC in one message. Native paging, persistent spatial indexes for active sessions, incremental record validation, cancellation and bounded scene deltas remain open. Compact encoding alone cannot meet the latency gates.
+- **Geometry.** Boolean inputs are limited to 2,048 points and quantized at 32,768 subdivisions per map pixel. The clipping result is revalidated. The editor keeps inputs and clears article and property bindings on the new result. Cuts support one connected territory with an exterior-to-exterior cutter. Result children share their cut vertices. Sharing with other territories requires a separate topology edit. Snapping covers anchors, straight edges and a square grid. Curved insertion estimates a parameter using 64 spans before exact subdivision. No complete topology repair or proof of numerical stability near every degeneracy is claimed.
+- **Presentation.** The scene uses a 128 CSS pixel query margin. One dense, unselected, undated vector view can retain up to 4,194,304 backing pixels. Selection and camera changes can still trigger full redraws. Raster requests are capped at six in flight with up to 128 decoded tiles. Texture uses the coarsest overview. Remaining work includes automatic label collision handling, precise text and symbol bounds, progressive detail, stronger limits for pathological paths, full keyboard parity and a virtualized hierarchical tree. Group operations use member selections. Advanced styles and properties still require JSON for some values.
+- **SVG.** The implemented mode is strict. Input is bounded to 16 MiB, 32 nesting levels, 100,000 elements, 50,000 objects and a shared 500,000-command budget. No markup is mounted or executed. Unsupported input fails the transaction. Transform and inherited paint are baked into new drawing objects. Groups flatten. The parser rejects comments, CSS, scripts, DTD, external resources, arcs, circle and ellipse elements, filters, masks and embedded images. The review-mode approximation workflow and a complete per-element warning report remain open. The [exchange decision](svg.md) keeps private semantic data out of SVG. IDs, article bindings, topology, validity and properties round-trip in Atlas JSON only. Export is a visible drawing at one pixel per unit. Text rendering depends on local fonts. Texture and hatch export are unsupported.
+- **Operational safety.** Git uses existing preflight and fast-forward rules. Concurrent divergent edits require manual reconciliation. Large or corrupt maps may block listing. Full per-file diagnostics, selective restore, reference-aware garbage collection of abandoned checkpoints and unreferenced raster imports, and exhaustive crash injection remain open. A PNG preview can leave an immutable asset after cancellation. Keep independent backups before upgrading.
+- **Verification.** See the audit for commands and observations. A synthetic browser bridge exercises the native workspace service without the installed Tauri shell. Release requires the reference-platform matrix, including fresh and warm runs, presentation traces, multiple layers, dense labels, mixed historical targets, extreme rasters, accessibility review and Windows and macOS checks.

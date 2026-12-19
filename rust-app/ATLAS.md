@@ -1,5 +1,7 @@
 # Loreforge atlas
 
+For a blank canvas, vector artwork over raster tiles or SVG interchange see the [vector map guide](VECTOR.md). Version 2 is an opt-in preview. It shares the Atlas map picker, coordinate system, units, article identities and chronology targets. The following controls describe the original v1 workflow.
+
 The Atlas tab works within the selected wiki workspace. Open an existing map or give a new map a name and import a static PNG. Imports accept non-interlaced PNGs up to 32,768 pixels on either side, 268,435,456 total pixels and 1.5 GiB on disk. Common RGB, grayscale, palette and alpha input is normalized to 8-bit RGBA. PNG color profiles and ancillary metadata are discarded. The app copies the artwork into its tile pyramid and leaves the source file in place.
 
 ## Drawing and navigation

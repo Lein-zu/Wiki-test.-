@@ -78,3 +78,7 @@ selection. It leaves the previous copy and its recovery journals intact.
 There is no automatic cleanup or in-app recursive deletion. If the previous
 regular workspace path is missing or redirects elsewhere, choose the intended
 folder explicitly. The sample stays open after a failed return.
+
+## Vector practice
+
+Choose the vector drawing topic and open the sample workspace. Follow [Sketch a new border](core/fixtures/sere-basin/articles/start-here.md) and the [vector walkthrough](VECTOR.md). The practice command creates a fresh map from the checked-in Canal districts fixture with a new map ID. This leaves the two original maps in their original v1 format. Sample reset opens a fresh copy. The previous workspace and any additional maps remain on disk.
