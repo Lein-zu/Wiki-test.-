@@ -332,6 +332,19 @@ impl Atlas<'_> {
         let _writer = self.store.begin_write()?;
         match request {
             Request::Open { .. } => unreachable!(),
+            Request::Plan { .. } | Request::Apply { .. } => Err("Use workspace planning".into()),
+            Request::Practice => {
+                let mut doc = MapV2::parse(include_bytes!(
+                    "../../../../docs/vector-editor/example-map.json"
+                ))?;
+                doc.id = new_id();
+                self.write_vector(&doc, None)?;
+                Ok(self.resume(&doc.id)?.view(
+                    "",
+                    vec![],
+                    "Practice map created. Select West and drag a border node with Nodes.".into(),
+                ))
+            }
             Request::New { title, extent } => {
                 let id = new_id();
                 self.write_vector(&MapV2::blank(id.clone(), title, extent), None)?;
@@ -473,5 +486,141 @@ impl Atlas<'_> {
         let prior = s.raw.clone();
         s.append(&dir, doc, raw)?;
         Ok(s.view(&prior, created, String::new()))
+    }
+}
+use crate::atlas::vector::{exchange, Art, Child, Container, Item};
+pub(crate) struct Plan {
+    pub preview: View,
+    expected: String,
+    next: MapV2,
+}
+impl Atlas<'_> {
+    pub(crate) fn plan(
+        &self,
+        map: &str,
+        expected: &str,
+        edit: impl FnOnce(&MapV2) -> Result<(MapV2, Vec<String>), String>,
+    ) -> Result<Plan, String> {
+        let s = self.resume(map)?;
+        if s.token() != expected || s.conflict {
+            return Err("Reopen the changed map first".into());
+        }
+        let (next, created) = edit(&s.doc)?;
+        let raw = String::from_utf8(next.bytes()?).map_err(error)?;
+        self.check_vector(Some(&Catalog::from(&s.doc)), &next)?;
+        let mut preview=s.view("",created,format!("Preview • {} created • {} bytes after edit. Check adjacent features before applying.",0,raw.len()));
+        preview.notice = format!(
+            "Preview • {} created • {} bytes after edit. Check adjacent features before applying.",
+            preview.created.len(),
+            raw.len()
+        );
+        preview.change = Change::between(&s.raw, &raw);
+        preview.token = new_id();
+        Ok(Plan {
+            preview,
+            next,
+            expected: expected.into(),
+        })
+    }
+    pub(crate) fn accept(&self, p: Plan, receipt: &str) -> Result<View, String> {
+        if receipt != p.preview.token {
+            return Err("Wrong preview receipt".into());
+        }
+        let _lock = self.store.begin_write()?;
+        self.modify(&p.preview.map, &p.expected, |_| {
+            Ok((p.next, p.preview.created))
+        })
+    }
+    pub(crate) fn import_vector(
+        &self,
+        map: &str,
+        expected: &str,
+        era: &str,
+        kind: &str,
+        path: &Path,
+    ) -> Result<Plan, String> {
+        let _lock = self.store.begin_write()?;
+        self.plan(map, expected, |doc| {
+            if kind == "svg" {
+                let bytes = read(path, 16 * 1024 * 1024)?.ok_or("Missing SVG")?;
+                let res = exchange::import(doc, era, std::str::from_utf8(&bytes).map_err(error)?)?;
+                if read(path, 16 * 1024 * 1024)?.as_ref() != Some(&bytes) {
+                    return Err("SVG changed while reading".into());
+                }
+                return Ok(res);
+            }
+            if kind != "png" {
+                return Err("Unsupported vector import".into());
+            }
+            let mut d = doc.clone();
+            let e = d
+                .eras
+                .iter_mut()
+                .find(|e| e.id == era)
+                .ok_or("Unknown era")?;
+            let (asset, size) = self.add_asset(path)?;
+            let k = (d.extent.width as f64 / size.width as f64)
+                .min(d.extent.height as f64 / size.height as f64);
+            let matrix = [
+                k,
+                0.,
+                0.,
+                k,
+                (d.extent.width as f64 - size.width as f64 * k) / 2.,
+                (d.extent.height as f64 - size.height as f64 * k) / 2.,
+            ];
+            let id = new_id();
+            let layer = new_id();
+            let mut c = Container::new("Tracing reference".into());
+            e.items.insert(
+                id.clone(),
+                Item::art(
+                    "Reference".into(),
+                    Art::Raster {
+                        asset,
+                        size,
+                        matrix,
+                    },
+                    None,
+                ),
+            );
+            c.children.push(Child::new("item", &id));
+            e.layers.insert(layer.clone(), c);
+            e.roots.insert(0, layer);
+            Ok((d, vec![id]))
+        })
+    }
+    pub(crate) fn export_vector(
+        &self,
+        map: &str,
+        expected: &str,
+        era: &str,
+        path: &Path,
+    ) -> Result<View, String> {
+        let s = self.resume(map)?;
+        if s.token() != expected || s.conflict {
+            return Err("Reopen the changed map first".into());
+        }
+        let dir = fs::canonicalize(path.parent().ok_or("Missing folder")?).map_err(error)?;
+        if dir.starts_with(self.store.root())
+            || dir.starts_with(self.data)
+            || path.extension().is_none_or(|s| s != "svg")
+        {
+            return Err("Use a new .svg file outside Loreforge and this workspace".into());
+        }
+        let dest = dir.join(path.file_name().ok_or("Invalid name")?);
+        let handle = directory_handle(&dir)?;
+        let xml = exchange::export(&s.doc, era)?;
+        write_atomic(&dest, xml.as_bytes(), true, || {
+            if handle != directory_handle(&dir)? || self.resume(map)?.token() != expected {
+                return Err("Destination or source changed".into());
+            }
+            Ok(())
+        })?;
+        Ok(s.view(
+            &s.raw,
+            vec![],
+            "Visible drawing exported. Keep the map JSON for semantic data.".into(),
+        ))
     }
 }

@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap as Table, BTreeSet as Set};
 #[cfg(feature = "storage")]
 mod edit;
+#[cfg(feature = "storage")]
+pub mod exchange;
 pub mod path;
 pub mod scene;
 #[cfg(feature = "storage")]
@@ -471,6 +473,16 @@ record!(View{map:String,token:String,dirty:bool,conflict:bool,undo:bool,redo:boo
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
+    Practice,
+    Plan {
+        map: String,
+        expected: String,
+        era: String,
+        command: Box<Command>,
+    },
+    Apply {
+        receipt: String,
+    },
     New {
         title: String,
         extent: Raster,
@@ -493,4 +505,57 @@ pub enum Request {
         expected: String,
         action_kind: String,
     },
+}
+/// Symbol templates shared by Canvas and SVG at the same CSS scale.
+pub fn symbol(icon: &str, p: Point, r: f64, degrees: f64) -> Contour {
+    if icon == "circle" {
+        return Contour::ellipse(p, [r, r]);
+    }
+    let pts = match icon {
+        "mountain" => vec![[-1., 1.], [0., -1.], [1., 1.]],
+        "tree" => vec![
+            [0., -1.],
+            [1., 0.6],
+            [0.15, 0.6],
+            [0.15, 1.],
+            [-0.15, 1.],
+            [-0.15, 0.6],
+            [-1., 0.6],
+        ],
+        "star" | "port" => (0..10)
+            .map(|i| {
+                let (s, c) = (i as f64 * std::f64::consts::PI / 5.).sin_cos();
+                let k = if i % 2 == 0 {
+                    1.
+                } else if icon == "star" {
+                    0.42
+                } else {
+                    0.74
+                };
+                [s * k, -c * k]
+            })
+            .collect(),
+        "diamond" => vec![[0., -1.], [1., 0.], [0., 1.], [-1., 0.]],
+        _ => vec![[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]],
+    };
+    let m = path::transform([0., 0.], p, degrees, [r, r]);
+    Contour::line(pts.into_iter().map(|v| path::map(m, v)).collect(), true)
+}
+pub fn outline(e: &Sheet, item: &Item, zoom: f64) -> Vec<Contour> {
+    if let Some(k) = item.style.as_ref() {
+        let ink = &e.styles[k];
+        let r = 6. / if ink.units == "screen" { zoom } else { 1. };
+        match &item.geometry {
+            Geometry::Geo(Shape::Marker(v)) => {
+                return vec![symbol(&ink.icon, e.vertices[v], r, 0.)]
+            }
+            Geometry::Art(Art::Symbol {
+                anchor,
+                scale,
+                degrees,
+            }) => return vec![symbol(&ink.icon, *anchor, r * scale, *degrees)],
+            _ => {}
+        }
+    }
+    paths(e, item)
 }

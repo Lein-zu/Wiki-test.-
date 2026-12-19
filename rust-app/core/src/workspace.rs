@@ -29,6 +29,7 @@ pub struct Workspaces {
     regular_root: PathBuf,
     // One writer across desktop instances using the same application data directory.
     _lock: File,
+    plan: Option<(u32, atlas::storage::Plan)>,
 }
 
 impl Workspaces {
@@ -92,6 +93,7 @@ impl Workspaces {
                 regular_root: selected.root().to_path_buf(),
                 store: selected,
                 _lock: lock,
+                plan: None,
             },
             warning,
         ))
@@ -277,6 +279,50 @@ impl Workspaces {
         }
     }
 
+    pub fn plan_vector(
+        &mut self,
+        req: atlas::vector::Request,
+    ) -> Result<atlas::vector::View, String> {
+        use atlas::vector::Request;
+        match req {
+            Request::Plan {
+                map,
+                expected,
+                era,
+                command,
+            } => {
+                let plan = self
+                    .atlas()
+                    .plan(&map, &expected, |doc| doc.apply(&era, *command))?;
+                Ok(self.hold(plan))
+            }
+            Request::Apply { receipt } => {
+                let (generation, plan) = self.plan.take().ok_or("Preview expired")?;
+                self.check_generation(generation)?;
+                self.atlas().accept(plan, &receipt)
+            }
+            req => self.vector(req),
+        }
+    }
+    fn hold(&mut self, plan: atlas::storage::Plan) -> atlas::vector::View {
+        let v = plan.preview.clone();
+        self.plan = Some((self.generation, plan));
+        v
+    }
+    pub fn vector_file(
+        &mut self,
+        map: &str,
+        expected: &str,
+        era: &str,
+        kind: &str,
+        path: &Path,
+    ) -> Result<atlas::vector::View, String> {
+        if kind == "export" {
+            return self.atlas().export_vector(map, expected, era, path);
+        }
+        let p = self.atlas().import_vector(map, expected, era, kind, path)?;
+        Ok(self.hold(p))
+    }
     pub fn vector(&self, request: atlas::vector::Request) -> Result<atlas::vector::View, String> {
         self.atlas().vector(request)
     }

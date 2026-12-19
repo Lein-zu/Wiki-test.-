@@ -284,7 +284,7 @@ pub async fn atlas_vector(
     request: loreforge_core::atlas::vector::Request,
 ) -> Result<loreforge_core::atlas::vector::View, String> {
     work(state, Some(generation), move |d| {
-        d.workspaces.vector(request)
+        d.workspaces.plan_vector(request)
     })
     .await
 }
@@ -864,4 +864,40 @@ mod tests {
         );
         assert!(dir.path().join("world/chronology.loreforge.json").is_file());
     }
+}
+#[tauri::command]
+pub async fn atlas_vector_file(
+    app: tauri::AppHandle,
+    generation: u32,
+    state: State<'_, Shared>,
+    map: String,
+    expected: String,
+    era: String,
+    kind: String,
+) -> Result<Option<loreforge_core::atlas::vector::View>, String> {
+    let mode = kind.clone();
+    let selected = tauri::async_runtime::spawn_blocking(move || {
+        let picker = app.dialog().file();
+        match mode.as_str() {
+            "export" => picker
+                .add_filter("SVG", &["svg"])
+                .set_file_name("drawing.svg")
+                .blocking_save_file(),
+            "svg" => picker.add_filter("SVG", &["svg"]).blocking_pick_file(),
+            "png" => picker.add_filter("PNG", &["png"]).blocking_pick_file(),
+            _ => None,
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(file) = selected else {
+        return Ok(None);
+    };
+    let file = file.into_path().map_err(|e| e.to_string())?;
+    work(state, Some(generation), move |d| {
+        d.workspaces
+            .vector_file(&map, &expected, &era, &kind, &file)
+            .map(Some)
+    })
+    .await
 }

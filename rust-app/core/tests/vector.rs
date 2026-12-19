@@ -227,3 +227,170 @@ fn sample_upgrade_keeps_links_and_blocks_deletion() {
         1
     );
 }
+#[test]
+fn exchange_adversarial_and_round_trip() {
+    let doc = sample();
+    let wrap = |body: &str| {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">{body}</svg>"#)
+    };
+    let source = wrap(
+        r##"<g transform="translate(1 2)" stroke="#abc" stroke-dasharray="2 3"><path fill="url(#sky)" opacity="0.4" d="M0 1q2 2 3 3l4 5C6 8 3 2 0 1Z"/><text x="5" y="7">Hill &amp; Vale</text></g><defs><linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" x2="20" y1="0" y2="0"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#ffaabb"/></linearGradient></defs>"##,
+    );
+    let blank = MapV2::blank(doc.id.clone(), "Proof".into(), doc.extent);
+    let (a, ids) = exchange::import(&blank, "present", &source).unwrap();
+    assert_eq!(ids.len(), 2);
+    let out = exchange::export(&a, "present").unwrap();
+    assert!(!out.contains(&a.id));
+    assert!(out.contains("Hill &amp; Vale"));
+    let (b, new) = exchange::import(&blank, "present", &out).unwrap();
+    for (x, y) in ids.iter().zip(new) {
+        let pair = |m: &MapV2, key: &str| {
+            let e = &m.eras[0];
+            let it = &e.items[key];
+            (
+                it.geometry.clone(),
+                it.opacity,
+                e.styles[it.style.as_ref().unwrap()].clone(),
+            )
+        };
+        assert_eq!(pair(&a, x), pair(&b, &y))
+    }
+    for s in [
+        r#"<path d="M0 0L1 1" onclick="alert()"/>"#,
+        r#"<script/>"#,
+        r#"<image href="file:///etc"/>"#,
+        r#"<g style="fill:red"/>"#,
+        r#"<path d="M0 0A2 3 0 1 0 1 1"/>"#,
+        r#"<path d="M0 0L1e9999 1"/>"#,
+        r#"<text>&bad;</text>"#,
+        r#"<g id="a" id="a"/>"#,
+        r#"<g xmlns="x"/>"#,
+        r#"<path fill="url(http://example)" d="M0 0L1 1"/>"#,
+        r#"<g transform="scale(0)"/>"#,
+        r#"<use/>"#,
+        "<g>",
+        "</svg>",
+    ] {
+        let hostile = wrap(&format!("<line x2=\"4\"/>{s}"));
+        assert!(
+            exchange::import(&blank, "present", &hostile).is_err(),
+            "{s}"
+        )
+    }
+    for s in [
+        format!("<!DOCTYPE svg>{source}"),
+        source.repeat(2),
+        wrap(&"<g>".repeat(50)),
+        wrap(&format!("<path d=\"M0 0L{} 0\"/>", "1".repeat(65))),
+    ] {
+        assert!(exchange::import(&blank, "present", &s).is_err())
+    }
+}
+#[test]
+fn plan_is_private_single_use_and_revision_bound() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let v = w.vector(Request::Practice).unwrap();
+    let preview = || Request::Plan {
+        map: v.map.clone(),
+        expected: v.token.clone(),
+        era: "present".into(),
+        command: Box::new(Command::Layer {
+            parent: None,
+            name: "Proof".into(),
+        }),
+    };
+    let a = w.plan_vector(preview()).unwrap();
+    assert!(
+        !w.vector(Request::Open { map: v.map.clone() })
+            .unwrap()
+            .dirty
+    );
+    let recent = w.plan_vector(preview()).unwrap();
+    assert_ne!(a.token, recent.token);
+    let apply = Request::Apply {
+        receipt: recent.token,
+    };
+    assert!(w.plan_vector(apply.clone()).unwrap().dirty);
+    assert!(w.plan_vector(apply).is_err());
+    assert!(w.plan_vector(preview()).is_err());
+}
+#[test]
+#[ignore = "release workload"]
+fn roads() {
+    use std::time::Instant;
+    let mut doc = MapV2::blank(
+        sample().id,
+        "Routes".into(),
+        Raster {
+            width: 12000,
+            height: 8000,
+        },
+    );
+    let e = &mut doc.eras[0];
+    e.styles.insert(
+        "road".into(),
+        Ink {
+            fill: Paint::None,
+            ..Ink::default()
+        },
+    );
+    for i in 0..30000 {
+        let key = format!("road{i}");
+        let p = (0..10)
+            .map(|k| {
+                [
+                    (i % 200 * 60 + k * 5) as f64,
+                    (i / 200 * 50 + k % 3 * 5) as f64,
+                ]
+            })
+            .collect();
+        e.items.insert(
+            key.clone(),
+            Item::art(
+                "Routes".into(),
+                Art::Path {
+                    contours: vec![Contour::line(p, false)],
+                    rule: "evenodd".into(),
+                },
+                Some("road".into()),
+            ),
+        );
+        e.layers
+            .get_mut("places")
+            .unwrap()
+            .children
+            .push(Child::new("item", &key));
+    }
+    let now = Instant::now();
+    let bytes = doc.bytes().unwrap();
+    let encode = now.elapsed();
+    drop(doc);
+    let now = Instant::now();
+    let loaded = MapV2::parse(&bytes).unwrap();
+    let parse = now.elapsed();
+    let now = Instant::now();
+    let idx = Index::new(&loaded.eras[0]).unwrap();
+    let index = now.elapsed();
+    let now = Instant::now();
+    let mut hits = 0;
+    for i in 0..100 {
+        let x = i as f64 * 100.;
+        hits += idx.query([x, 1000., x + 1200., 1800.]).len()
+    }
+    let query = now.elapsed();
+    let now = Instant::now();
+    let _next = loaded
+        .apply(
+            "present",
+            Command::Transform {
+                items: vec!["road1".into()],
+                matrix: [1., 0., 0., 1., 1., 1.],
+                detach: false,
+            },
+        )
+        .unwrap();
+    let edit = now.elapsed();
+    let mem = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    println!("30k objects / 300k knots {} bytes. Encode {encode:?}, parse {parse:?}, index {index:?}, 100 queries {hits} hits {query:?}, transform {edit:?}, {:?}",bytes.len(),mem.lines().find(|s|s.starts_with("VmHWM")));
+}

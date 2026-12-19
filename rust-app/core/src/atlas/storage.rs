@@ -1,4 +1,5 @@
 mod session;
+pub(crate) use session::Plan;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
@@ -646,6 +647,12 @@ impl Atlas<'_> {
         if !super::label(&title) {
             return Err("Enter a map name before importing.".into());
         }
+        let (id, dimensions) = self.add_asset(source)?;
+        let map = MapDoc::new(id.clone(), title, dimensions);
+        self.write_map(&map, None)?;
+        self.open(&id)
+    }
+    fn add_asset(&self, source: &Path) -> Result<(String, Raster), String> {
         let source = open_regular(source, raster::MAX_SOURCE_BYTES)?
             .ok_or("The selected PNG is missing.")?;
         let assets = self
@@ -664,11 +671,8 @@ impl Atlas<'_> {
             return Err("Raster already exists.".into());
         }
         fs::rename(temp.path(), &asset).map_err(error)?;
-        let map = MapDoc::new(id.clone(), title, dimensions);
-        self.write_map(&map, None)?;
-        self.open(&id)
+        Ok((id, dimensions))
     }
-
     pub(crate) fn delete(&self, id: &str, expected: &str) -> Result<(), String> {
         let _guard = self.store.begin_write()?;
         let snapshot = self.snapshot(id)?;
