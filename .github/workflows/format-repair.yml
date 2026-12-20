@@ -1,0 +1,30 @@
+name: Rust formatting repair
+on:
+  push:
+    paths: ['.github/workflows/format-repair.yml']
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt
+      - name: Produce formatted source
+        working-directory: rust-app
+        run: |
+          cargo +1.100.1 fmt --all
+          cargo +1.100.1 fmt --all -- --check
+          python3 - <<'PY'
+          import subprocess,base64
+          paths=subprocess.check_output(['git','diff','--name-only','--','*.rs'],text=True).splitlines()
+          for path in paths:
+              data=subprocess.check_output(['git','show',':'+path])
+              import pathlib
+              data=pathlib.Path('..',path).read_bytes()
+              encoded=base64.b64encode(data).decode()
+              for i in range(0,len(encoded),3000):
+                  print('FMT',path,i,encoded[i:i+3000])
+          PY
