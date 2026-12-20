@@ -1,0 +1,46 @@
+"""Render the independent production CSS fixture, not Leptos/WASM or a native app."""
+import json
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+HERE = Path(__file__).resolve().parent
+measurements = []
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"),
+                                headless=True, args=["--no-sandbox"])
+    page = browser.new_page(viewport={"width": 1366, "height": 768})
+    page.goto((HERE / "css-fixture.html").as_uri())
+    for width, height in [(1366, 768), (1920, 1080), (2560, 1440), (1092, 614), (683, 384)]:
+        page.set_viewport_size({"width": width, "height": height})
+        for module, selector in enumerate([".lf-article-body", ".atlas-viewport", ".vector-board", ".timeline-chart"]):
+            page.evaluate("(i)=>fixture(i)", module)
+            page.wait_for_timeout(30)
+            m = page.locator(selector).first.evaluate("""(e) => {
+                const b=e.getBoundingClientRect();
+                let l=Math.max(b.left,0),r=Math.min(b.right,innerWidth),t=Math.max(b.top,0),d=Math.min(b.bottom,innerHeight);
+                for(let a=e.parentElement;a;a=a.parentElement){
+                  const s=getComputedStyle(a),q=a.getBoundingClientRect();
+                  if(s.overflowX!=='visible'){l=Math.max(l,q.left);r=Math.min(r,q.right)}
+                  if(s.overflowY!=='visible'){t=Math.max(t,q.top);d=Math.min(d,q.bottom)}
+                }
+                return {width:Math.round(b.width),height:Math.round(b.height),visibleWidth:Math.max(0,Math.round(r-l)),visibleHeight:Math.max(0,Math.round(d-t)),horizontalPageOverflow:document.documentElement.scrollWidth>innerWidth};
+            }""")
+            assert m["visibleWidth"] > 0 and m["visibleHeight"] > 0, (width, height, module, m)
+            assert not m["horizontalPageOverflow"], (width, height, module, m)
+            measurements.append(dict(screen=[width,height],module=module,**m))
+            if width == 1366:
+                page.screenshot(path=HERE/f"css-{['wiki','atlas','vector','chronology'][module]}-1366.png")
+    page.set_viewport_size({"width": 1366, "height": 768})
+    page.evaluate("fixture(0,'dark')")
+    page.screenshot(path=HERE/"css-wiki-dark.png")
+    page.evaluate("fixture(0,'light',true);document.querySelector('.lf-palette').hidden=false;document.querySelector('.lf-palette-shade').hidden=false")
+    assert page.locator(".lf-palette").evaluate("(e)=>getComputedStyle(e).animationDuration") == "0s"
+    assert page.locator(".lf-palette").evaluate("(e)=>getComputedStyle(e).boxShadow") == "none"
+    page.screenshot(path=HERE/"css-palette-performance.png")
+    page.evaluate("document.querySelector('.lf-palette').hidden=true;document.querySelector('.lf-palette-shade').hidden=true;fixture(0);document.querySelector('.lf-new').hidden=false")
+    page.wait_for_timeout(260)
+    page.screenshot(path=HERE/"css-new-panel.png")
+    browser.close()
+(HERE/"css-measurements.json").write_text(json.dumps(measurements,indent=2)+"\n")
+print(f"PASS: {len(measurements)} viewport/module geometry checks; performance flyout effect check")

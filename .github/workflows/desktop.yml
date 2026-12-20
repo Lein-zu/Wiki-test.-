@@ -2,9 +2,9 @@ name: Loreforge desktop
 
 on:
   push:
-    paths: ['rust-app/**', '.github/workflows/desktop.yml']
+    paths: ['rust-app/**', 'docs/design/verification/**', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['rust-app/**', '.github/workflows/desktop.yml']
+    paths: ['rust-app/**', 'docs/design/verification/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:
@@ -15,6 +15,28 @@ defaults:
     working-directory: rust-app
 
 jobs:
+  design-css:
+    name: Meridian CSS fixture (synthetic)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Layout and token policy
+        run: node ../docs/design/validation/check.mjs
+      - name: Render production CSS fixture
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 ../docs/design/verification/check_css.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meridian-production-css-fixture
+          path: |
+            docs/design/verification/css-*.png
+            docs/design/verification/css-measurements.json
+
   chronology:
     name: Chronology workloads
     runs-on: ubuntu-22.04
@@ -106,7 +128,16 @@ jobs:
         run: |
           python3 -m pip install playwright
           python3 -m playwright install chromium
+          mkdir -p ../docs/design/verification/wasm
+          export LOREFORGE_SCREENSHOTS="$PWD/../docs/design/verification/wasm"
           python3 tests/chronology_browser_smoke.py
           python3 tests/atlas_browser_smoke.py
           cargo build --locked -p loreforge-core --example vector_bridge
           python3 tests/vector_browser_smoke.py
+
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: loreforge-wasm-screenshots
+          path: docs/design/verification/wasm/*.png
+          if-no-files-found: warn

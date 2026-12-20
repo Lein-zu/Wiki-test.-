@@ -103,6 +103,8 @@ with sync_playwright() as playwright:
     timeline = page.get_by_role("region", name="Chronology", exact=True)
     expect(timeline.locator(".timeline-event")).to_have_count(80)
     expect(timeline.locator(".timeline-event.uncertain")).to_have_count(1)
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-chronology.png")
     samples = timeline.locator(".timeline-chart").evaluate("""async el => {
         const samples = [];
         for(let i=0; i<20; i++) {
@@ -190,3 +192,4 @@ with sync_playwright() as playwright:
     chromium.close()
 
 server.shutdown()
+

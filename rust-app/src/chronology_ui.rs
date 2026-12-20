@@ -291,7 +291,11 @@ pub(crate) fn DateSelector(state: ChronologyState) -> impl IntoView {
 }
 
 #[component]
-pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl IntoView {
+pub(crate) fn ChronologyPanel(
+    state: ChronologyState,
+    atlas: AtlasState,
+    inspector_open: RwSignal<bool>,
+) -> impl IntoView {
     let show_recovery = RwSignal::new(false);
     let discard = RwSignal::new(false);
     let diagnostic_page = RwSignal::new(0_usize);
@@ -364,7 +368,9 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
             </Show>
             <Show when=move || state.open.with(Option::is_some)>
                 <DateSelector state/>
-                <Timeline state/>
+                <div class="lf-chronology-layout" class:lf-no-inspector=move || !inspector_open.get()>
+                <div class="lf-timeline-stage"><Timeline state/></div>
+                <aside class="lf-chronology-inspector" aria-label="Chronology inspector" hidden=move || !inspector_open.get()>
                 <SelectedEvent state atlas event=selected_event/>
                 <RecordEditor state selected=selected_event/>
                 <Calculator state/>
@@ -393,6 +399,8 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                             on:click=move |_| diagnostic_page.update(|p| *p += 1)>"More issues"</button>
                     </div>
                 </details>
+                </aside>
+                </div>
             </Show>
         </section>
     }
@@ -469,3 +477,4 @@ pub(crate) fn ArticleEvents(
         })}
     }
 }
+

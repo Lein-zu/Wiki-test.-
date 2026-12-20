@@ -11,7 +11,7 @@ use loreforge_core::{
     markdown, metadata, Article, GitTarget, Outcome, Revision, WorkspaceInfo,
 };
 use serde::{de::DeserializeOwned, Serialize};
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{closure::Closure, JsCast};
 use wasm_bindgen_futures::spawn_local;
 use web_sys::Element;
 
@@ -19,6 +19,7 @@ use crate::{
     api,
     atlas_ui::{ArticleMapLinks, AtlasPanel, AtlasState},
     chronology_ui::{ArticleEvents, ChronologyPanel, ChronologyState},
+    workbench::{Appearance, AppearanceControls},
 };
 
 #[derive(Clone, Default)]
@@ -504,11 +505,212 @@ struct CommitMessage {
     message: String,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+enum PaletteAction {
+    Wiki,
+    Atlas,
+    Timeline,
+    NewArticle,
+    Appearance,
+    Article(String),
+    Map(String),
+    Feature(loreforge_core::chronology::AtlasTarget),
+    Event(String),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct PaletteEntry {
+    label: String,
+    detail: String,
+    action: PaletteAction,
+}
+
 #[component]
 pub fn App() -> impl IntoView {
     let editor = Editor::new();
     let chronology = ChronologyState::new(editor);
     let atlas = AtlasState::new(editor, chronology);
+    let appearance = Appearance::new();
+    let shell_node = NodeRef::<leptos::html::Div>::new();
+    let width = RwSignal::new(
+        window()
+            .inner_width()
+            .ok()
+            .and_then(|value| value.as_f64())
+            .unwrap_or(1366.0) as u32,
+    );
+    let nav_open = RwSignal::new(appearance.nav_open.get_untracked() && width.get_untracked() >= 800);
+    let inspector_open = RwSignal::new(
+        appearance.inspector_open.get_untracked() && width.get_untracked() >= 1080,
+    );
+    let nav_override = RwSignal::new(false);
+    let inspector_override = RwSignal::new(false);
+    let resize = StoredValue::new_local(None::<(web_sys::ResizeObserver, Closure<dyn FnMut()>)>);
+    Effect::new(move |_| {
+        let Some(shell) = shell_node.get() else {
+            return;
+        };
+        let callback = Closure::wrap(Box::new(move || {
+            if let Some(shell) = shell_node.get_untracked() {
+                let next = shell.client_width().max(0) as u32;
+                if width.get_untracked() != next {
+                    width.set(next);
+                }
+            }
+        }) as Box<dyn FnMut()>);
+        if let Ok(observer) = web_sys::ResizeObserver::new(callback.as_ref().unchecked_ref()) {
+            observer.observe(&shell);
+            resize.set_value(Some((observer, callback)));
+        }
+    });
+    on_cleanup(move || {
+        resize.with_value(|value| {
+            if let Some((observer, _)) = value {
+                observer.disconnect();
+            }
+        });
+    });
+    Effect::new(move |_| {
+        let w = width.get();
+        nav_open.set(appearance.nav_open.get() && (w >= 800 || nav_override.get()));
+        inspector_open.set(
+            appearance.inspector_open.get() && (w >= 1080 || inspector_override.get()),
+        );
+    });
+    let focus = RwSignal::new(false);
+    let vector_launch = RwSignal::new(false);
+    let flyout = RwSignal::new("");
+    let query = RwSignal::new(String::new());
+    let palette_keyboard = RwSignal::new(false);
+    let palette_input = NodeRef::<leptos::html::Input>::new();
+    let palette_trigger = NodeRef::<leptos::html::Button>::new();
+    let palette_close = NodeRef::<leptos::html::Button>::new();
+    let workspace_trigger = NodeRef::<leptos::html::Button>::new();
+    let new_trigger = NodeRef::<leptos::html::Button>::new();
+    let appearance_trigger = NodeRef::<leptos::html::Button>::new();
+    let open_palette = move || {
+        query.set(String::new());
+        flyout.set("palette");
+    };
+    let close_palette = move || {
+        let trigger = match flyout.get_untracked() {
+            "workspace" => workspace_trigger,
+            "new" => new_trigger,
+            "appearance" => appearance_trigger,
+            _ => palette_trigger,
+        };
+        flyout.set("");
+        if let Some(node) = trigger.get_untracked() {
+            let _ = node.focus();
+        }
+    };
+    Effect::new(move |_| {
+        if flyout.get() == "palette" {
+            if let Some(node) = palette_input.get() {
+                let _ = node.focus();
+            }
+        }
+    });
+    let open_wiki = move || {
+        if !editor.busy.get_untracked()
+            && !editor.sketch_at_risk.get_untracked()
+            && !editor.chronology_at_risk.get_untracked()
+        {
+            editor.atlas_active.set(false);
+            editor.chronology_active.set(false);
+        }
+    };
+    let palette_results = Memo::new(move |_| {
+        if flyout.get() != "palette" {
+            return Vec::new();
+        }
+        let q = query.with(|q| q.trim().to_lowercase());
+        let mut results = Vec::new();
+        for (label, action) in [
+            ("Open Wiki", PaletteAction::Wiki),
+            ("Open Atlas", PaletteAction::Atlas),
+            ("Open Timeline", PaletteAction::Timeline),
+            ("New article", PaletteAction::NewArticle),
+            ("Appearance settings", PaletteAction::Appearance),
+        ] {
+            if label.to_lowercase().contains(&q) {
+                results.push(PaletteEntry {
+                    label: label.into(),
+                    detail: "Command".into(),
+                    action,
+                });
+            }
+        }
+        if !q.is_empty() {
+            editor.catalog.with(|catalog| {
+                results.extend(catalog.suggestions(&q).map(|article| PaletteEntry {
+                    label: article.title.clone(),
+                    detail: format!("Wiki · {}", article.id),
+                    action: PaletteAction::Article(article.id.clone()),
+                }));
+            });
+            results.extend(atlas.palette_maps(&q).into_iter().map(|(id, title)| PaletteEntry {
+                label: title,
+                detail: "Map".into(),
+                action: PaletteAction::Map(id),
+            }));
+            results.extend(atlas.palette_features(&q).into_iter().map(|(target, title)| PaletteEntry {
+                label: title,
+                detail: "Geography · current era".into(),
+                action: PaletteAction::Feature(target),
+            }));
+            chronology.open.with(|open| {
+                if let Some(open) = open {
+                    results.extend(open.document.events.iter()
+                        .filter(|event| event.title.to_lowercase().contains(&q))
+                        .take(6)
+                        .map(|event| PaletteEntry {
+                            label: event.title.clone(),
+                            detail: "Chronology event".into(),
+                            action: PaletteAction::Event(event.id.clone()),
+                        }));
+                }
+            });
+        }
+        results
+    });
+    let palette_selected = RwSignal::new(0_usize);
+    Effect::new(move |_| {
+        query.track();
+        flyout.track();
+        palette_selected.set(0);
+    });
+    let execute_palette = move |action: PaletteAction| {
+        if action == PaletteAction::Appearance {
+            flyout.set("appearance");
+            if let Some(node) = appearance_trigger.get_untracked() {
+                let _ = node.focus();
+            }
+            return;
+        }
+        if editor.locked() {
+            editor.message.set("Save or discard the protected draft before navigating.".into());
+            return;
+        }
+        close_palette();
+        match action {
+            PaletteAction::Wiki => open_wiki(),
+            PaletteAction::Atlas => atlas.enter(),
+            PaletteAction::Timeline => chronology.enter(None),
+            PaletteAction::NewArticle => {
+                open_wiki();
+                editor.reset_draft();
+            }
+            PaletteAction::Article(id) => {
+                open_wiki();
+                editor.open(id);
+            }
+            PaletteAction::Map(id) => atlas.palette_open_map(id),
+            PaletteAction::Feature(target) => atlas.open_history_target(target),
+            PaletteAction::Event(id) => chronology.enter(Some(id)),
+            PaletteAction::Appearance => {}
+        }
+    };
     let visible_articles = Memo::new(move |_| {
         editor.articles.with(|ids| {
             editor.metadata.with(|index| {
@@ -547,26 +749,113 @@ pub fn App() -> impl IntoView {
         Ok(warning.unwrap_or_default())
     });
     view! {
-        <header>
-            <h1>"Loreforge"</h1>
-            <WorkspaceControls editor/>
-            <nav class="controls app-tabs" aria-label="Sections">
-                <button aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
-                    disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
-                    on:click=move |_| { editor.atlas_active.set(false); editor.chronology_active.set(false); }>"Wiki"</button>
-                <button aria-pressed=move || editor.atlas_active.get().to_string()
-                    disabled=move || editor.locked()
-                    on:click=move |_| atlas.enter()>"Atlas"</button>
-                <button aria-pressed=move || editor.chronology_active.get().to_string()
-                    disabled=move || editor.locked()
-                    on:click=move |_| chronology.enter(None)>"Timeline"</button>
-            </nav>
+        <div class="lf-shell" node_ref=shell_node data-theme=move || appearance.theme.get()
+            data-performance=move || appearance.performance.get().to_string()
+            data-material=move || if appearance.translucent.get() && !appearance.performance.get() { "tinted" } else { "opaque" }
+            data-motion=move || if appearance.reduced.get() { "reduced" } else { "system" }
+            class:lf-focus=move || focus.get()
+            style=move || appearance.style()
+            on:click=move |event: web_sys::MouseEvent| {
+                let active = flyout.get_untracked();
+                if matches!(active, "new" | "workspace" | "appearance") {
+                    let inside = event.target()
+                        .and_then(|target| target.dyn_into::<Element>().ok())
+                        .and_then(|element| element.closest(".lf-menu-anchor, .lf-flyout").ok().flatten())
+                        .is_some();
+                    if !inside {
+                        flyout.set("");
+                    }
+                }
+            }
+            on:keydown=move |event: web_sys::KeyboardEvent| {
+                if (event.ctrl_key() || event.meta_key()) && event.key().eq_ignore_ascii_case("k") {
+                    event.prevent_default();
+                    palette_keyboard.set(true);
+                    open_palette();
+                } else if event.key() == "Escape" && flyout.get_untracked() != "" {
+                    event.prevent_default();
+                    close_palette();
+                }
+            }>
+        <header class="lf-chrome">
+            <div class="lf-title">
+                <svg class="lf-logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M3 3H17L22 8H9V15H19L14 21H9V29H3Z M19 11L29 11V17L23 23H17L23 17H19Z"/></svg>
+                <h1>"Loreforge"</h1>
+                <span class="lf-title-path">{move || editor.workspace.with(|w| w.path.clone())}</span>
+                <button class="lf-palette-trigger" node_ref=palette_trigger aria-label="Command palette"
+                    aria-expanded=move || (flyout.get() == "palette").to_string()
+                    on:click=move |_| { palette_keyboard.set(false); open_palette(); }>"Search & commands" <kbd>"Ctrl+K"</kbd></button>
+            </div>
+            <div class="lf-menu">
+                <div class="lf-menu-anchor">
+                    <button node_ref=workspace_trigger aria-expanded=move || (flyout.get() == "workspace").to_string()
+                        on:click=move |_| flyout.update(|v| *v = if *v == "workspace" { "" } else { "workspace" })>"Workspace"</button>
+                    <div class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "workspace"><WorkspaceControls editor/></div>
+                </div>
+                <div class="lf-menu-anchor">
+                    <button node_ref=new_trigger class="lf-primary" aria-expanded=move || (flyout.get() == "new").to_string()
+                        on:click=move |_| flyout.update(|v| *v = if *v == "new" { "" } else { "new" })>"+ New"</button>
+                    <div class="lf-flyout lf-new" hidden=move || flyout.get() != "new">
+                        <button disabled=move || editor.locked() on:click=move |_| {
+                            open_wiki(); editor.reset_draft(); close_palette();
+                        }>"Article"</button>
+                        <button disabled=move || editor.locked() on:click=move |_| {
+                            vector_launch.set(false); atlas.enter(); close_palette();
+                        }>"Map · import PNG"</button>
+                        <button disabled=move || editor.locked() on:click=move |_| {
+                            vector_launch.set(true); atlas.enter(); close_palette();
+                        }>"Vector map"</button>
+                        <button disabled=move || editor.locked() on:click=move |_| {
+                            chronology.enter(None); close_palette();
+                        }>"Event / calendar editor"</button>
+                    </div>
+                </div>
+                <div class="lf-menu-anchor">
+                    <button node_ref=appearance_trigger aria-expanded=move || (flyout.get() == "appearance").to_string()
+                        on:click=move |_| flyout.update(|v| *v = if *v == "appearance" { "" } else { "appearance" })>"Appearance"</button>
+                    <div class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "appearance"><AppearanceControls appearance/></div>
+                </div>
+                <div class="lf-layout-actions">
+                    <button aria-pressed=move || nav_open.get().to_string()
+                        disabled=move || editor.atlas_active.get() || editor.chronology_active.get()
+                        on:click=move |_| {
+                            focus.set(false);
+                            let open = !nav_open.get_untracked();
+                            nav_override.set(open);
+                            appearance.nav_open.set(open);
+                        }>"Navigator"</button>
+                    <button aria-pressed=move || inspector_open.get().to_string()
+                        on:click=move |_| {
+                            focus.set(false);
+                            let open = !inspector_open.get_untracked();
+                            inspector_override.set(open);
+                            appearance.inspector_open.set(open);
+                        }>"Inspector"</button>
+                    <button aria-pressed=move || focus.get().to_string()
+                        on:click=move |_| focus.update(|v| *v = !*v)>{move || if focus.get() { "Exit focus" } else { "Focus" }}</button>
+                </div>
+            </div>
         </header>
         <TutorialControls editor atlas chronology/>
-        <p class="status" role="status" aria-live="polite">
-            {move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}
-        </p>
-        <main hidden=move || editor.atlas_active.get() || editor.chronology_active.get()>
+        <div class="lf-workbench">
+            <nav class="app-tabs lf-rail" aria-label="Sections">
+                <button aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
+                    disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
+                    on:click=move |_| open_wiki()><span aria-hidden="true">"▤"</span>"Wiki"</button>
+                <button aria-pressed=move || (editor.atlas_active.get() && !atlas.has_vector()).to_string()
+                    disabled=move || editor.locked()
+                    on:click=move |_| { vector_launch.set(false); atlas.enter(); }><span aria-hidden="true">"◇"</span>"Atlas"</button>
+                <button aria-pressed=move || (editor.atlas_active.get() && atlas.has_vector()).to_string()
+                    disabled=move || editor.locked()
+                    on:click=move |_| { vector_launch.set(true); atlas.enter(); }><span aria-hidden="true">"⌁"</span>"Vector"</button>
+                <button aria-pressed=move || editor.chronology_active.get().to_string()
+                    disabled=move || editor.locked()
+                    on:click=move |_| chronology.enter(None)><span aria-hidden="true">"≋"</span>"Timeline"</button>
+            </nav>
+            <div class="lf-module">
+        <main class="lf-wiki" class:lf-no-nav=move || !nav_open.get()
+            class:lf-no-inspector=move || !inspector_open.get()
+            hidden=move || editor.atlas_active.get() || editor.chronology_active.get()>
             <aside>
                 <form on:submit=move |event| {
                     event.prevent_default();
@@ -607,8 +896,79 @@ pub fn App() -> impl IntoView {
             </aside>
             <ArticleEditor editor atlas chronology/>
         </main>
-        <AtlasPanel state=atlas/>
-        <ChronologyPanel state=chronology atlas/>
+        <AtlasPanel state=atlas inspector_open vector_launch/>
+        <ChronologyPanel state=chronology atlas inspector_open/>
+            </div>
+        </div>
+        <p class="status" role="status" aria-live="polite">
+            <span>{move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}</span>
+            <span class="lf-status-mode">{move || if editor.draft.with(Draft::dirty) { "Unsaved article" } else { "Local workspace" }}</span>
+        </p>
+        <div class="lf-palette-shade" hidden=move || flyout.get() != "palette"
+            on:click=move |_| close_palette()></div>
+        <section class="lf-palette lf-flyout" class:lf-keyboard=move || palette_keyboard.get() aria-label="Search and commands" role="dialog" aria-modal="true"
+            hidden=move || flyout.get() != "palette"
+            on:keydown=move |event: web_sys::KeyboardEvent| {
+                if event.key() != "Tab" { return; }
+                let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else { return; };
+                let Some(panel) = target.closest(".lf-palette").ok().flatten() else { return; };
+                let last = panel.query_selector(".lf-palette-results button:not(:disabled):last-of-type")
+                    .ok().flatten();
+                let is_first = target.tag_name() == "INPUT";
+                let is_last = last.as_ref().is_some_and(|element| element == &target)
+                    || (last.is_none() && target.text_content().as_deref() == Some("Close"));
+                if event.shift_key() && is_first {
+                    event.prevent_default();
+                    if let Some(button) = last.and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+                        let _ = button.focus();
+                    } else if let Some(button) = palette_close.get_untracked() {
+                        let _ = button.focus();
+                    }
+                } else if !event.shift_key() && is_last {
+                    event.prevent_default();
+                    if let Some(input) = palette_input.get_untracked() {
+                        let _ = input.focus();
+                    }
+                }
+            }>
+            <div class="controls">
+                <input node_ref=palette_input aria-label="Search commands and articles" placeholder="Find articles, maps, events or commands…"
+                    prop:value=move || query.get() on:input=move |event| query.set(event_target_value(&event))
+                    on:keydown=move |event: web_sys::KeyboardEvent| {
+                        let count = palette_results.with(Vec::len);
+                        match event.key().as_str() {
+                            "ArrowDown" if count > 0 => {
+                                event.prevent_default();
+                                palette_selected.update(|i| *i = (*i + 1).min(count - 1));
+                            }
+                            "ArrowUp" => {
+                                event.prevent_default();
+                                palette_selected.update(|i| *i = i.saturating_sub(1));
+                            }
+                            "Enter" => {
+                                event.prevent_default();
+                                if let Some(entry) = palette_results.with(|items| items.get(palette_selected.get_untracked()).cloned()) {
+                                    execute_palette(entry.action);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }/>
+                <button node_ref=palette_close on:click=move |_| close_palette()>"Close"</button>
+            </div>
+            <div class="lf-palette-results">
+                {move || palette_results.get().into_iter().enumerate().map(|(i, entry)| {
+                    let action = entry.action;
+                    let always_available = action == PaletteAction::Appearance;
+                    view! { <button class:lf-current=move || palette_selected.get() == i
+                        disabled=move || !always_available && editor.locked()
+                        on:click=move |_| execute_palette(action.clone())>{entry.label}<small>{entry.detail}</small></button> }
+                }).collect_view()}
+                <p hidden=move || !palette_results.with(Vec::is_empty)>"No matching commands or loaded world records."</p>
+            </div>
+            <small>"Arrow keys or Tab to select · Enter to open · Esc to dismiss. Maps and events use loaded data."</small>
+        </section>
+        </div>
     }
 }
 
@@ -712,8 +1072,41 @@ fn utf16_byte(value: &str, cursor: usize) -> usize {
 
 #[component]
 fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState) -> impl IntoView {
+    let mode = RwSignal::new("edit");
+    let tabs = RwSignal::new(Vec::<(String, String)>::new());
+    let tab_generation = RwSignal::new(0_u32);
+    let tab_source = Memo::new(move |_| {
+        (
+            editor.workspace.with(|w| w.generation),
+            editor.draft.with(|d| (d.id.clone(), d.expected.is_some())),
+        )
+    });
+    Effect::new(move |_| {
+        let (generation, (slug, saved)) = tab_source.get();
+        if tab_generation.get_untracked() != generation {
+            tabs.set(Vec::new());
+            tab_generation.set(generation);
+        }
+        if saved {
+            if let Some(target) = editor.current_route() {
+                tabs.update(|items| {
+                    if let Some(tab) = items.iter_mut().find(|(id, _)| *id == target) {
+                        tab.1 = slug;
+                    } else {
+                        if items.len() >= 12 {
+                            items.remove(0);
+                        }
+                        items.push((target, slug));
+                    }
+                });
+            }
+        }
+    });
     let lookup = editor.catalog;
     let preview = Memo::new(move |_| {
+        if editor.atlas_active.get() || editor.chronology_active.get() || mode.get() == "edit" {
+            return String::new();
+        }
         lookup.with(|lookup| {
             editor
                 .draft
@@ -721,6 +1114,9 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
         })
     });
     let mentions = Memo::new(move |_| {
+        if editor.atlas_active.get() || editor.chronology_active.get() {
+            return BTreeSet::new();
+        }
         lookup.with(|lookup| {
             editor.draft.with(|draft| {
                 links::mentions_with_resolver(
@@ -767,7 +1163,47 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
         })
     });
     view! {
-        <section class="editor" aria-label="Article editor">
+        <section class="editor lf-article" aria-label="Article editor">
+            <div class="lf-article-header">
+            <div class="lf-document-tab" aria-label="Open articles">
+                <For each=move || tabs.get() key=|(target, slug)| (target.clone(), slug.clone()) children=move |(target, slug)| {
+                    let close_id = target.clone();
+                    let current = slug.clone();
+                    let closing = slug.clone();
+                    let close_label = format!("Close {slug} tab");
+                    view! {
+                        <div class="lf-document-item">
+                            <button aria-pressed=move || editor.draft.with(|d| d.id == current && d.expected.is_some()).to_string()
+                                disabled=move || editor.locked() on:click=move |_| {
+                                    let route = target.clone();
+                                    if route.starts_with("id:") {
+                                        editor.follow(route);
+                                    } else if let Some(id) = editor.catalog.with_untracked(|lookup| {
+                                        match lookup.resolver().resolve(&route) {
+                                            Resolution::Found(article) => Some(article.id.clone()),
+                                            _ => None,
+                                        }
+                                    }) {
+                                        editor.open(id);
+                                    }
+                                }>{slug}</button>
+                            <button aria-label=close_label disabled=move || editor.locked()
+                                on:click=move |_| {
+                                    if editor.draft.with_untracked(|d| d.id == closing && d.expected.is_some()) {
+                                        editor.reset_draft();
+                                    }
+                                    tabs.update(|items| items.retain(|(id, _)| id != &close_id));
+                                }>"×"</button>
+                        </div>
+                    }
+                }/>
+                <span>{move || editor.draft.with(|d| {
+                    if d.expected.is_none() && d.id.is_empty() { "Untitled article".into() }
+                    else if d.expected.is_none() { d.id.clone() }
+                    else { String::new() }
+                })}</span>
+                <span>{move || if editor.draft.with(Draft::dirty) { " • Unsaved" } else { "" }}</span>
+            </div>
             <div class="controls">
                 <button disabled=move || editor.locked() || editor.back.with(Vec::is_empty)
                     on:click=move |_| editor.navigate(true)>"Back"</button>
@@ -790,9 +1226,39 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                     <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
                 </form>
             </Show>
-            <MetadataPanel editor atlas/>
-            <div class="panes">
-                <div>
+            <div class="controls lf-view-switch" aria-label="Article view">
+                <button aria-pressed=move || (mode.get() == "edit").to_string() on:click=move |_| mode.set("edit")>"Edit"</button>
+                <button aria-pressed=move || (mode.get() == "read").to_string() on:click=move |_| mode.set("read")>"Read"</button>
+                <button aria-pressed=move || (mode.get() == "split").to_string() on:click=move |_| mode.set("split")>"Split"</button>
+            </div>
+            <div class="controls lf-save-row">
+                <button disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty())
+                    on:click=move |_| editor.save()>"Save"</button>
+                <button disabled=move || editor.busy.get() || !editor.draft.with(|d| d.dirty() && d.expected.is_some())
+                    on:click=move |_| {
+                        editor.draft.update(|draft| {
+                            draft.id.clear();
+                            draft.body = links::without_aliases(&loreforge_core::atlas::without_article_id(&draft.body));
+                            draft.expected = None;
+                        });
+                        editor.history.set(None);
+                        editor.backlinks.set(Vec::new());
+                        editor.message.set("Enter a new slug and save. The original article stays on disk.".into());
+                    }>"Keep as new draft"</button>
+                <button disabled=move || editor.busy.get() || !editor.draft.with(Draft::dirty) on:click=move |_| {
+                    editor.draft.update(|draft| {
+                        if let Some(expected) = &draft.expected {
+                            draft.body.clone_from(expected);
+                        } else {
+                            *draft = Draft::default();
+                        }
+                    });
+                }>"Discard edits"</button>
+            </div>
+            </div>
+            <div class="lf-article-body">
+            <div class="panes" class:lf-split=move || mode.get() == "split">
+                <div hidden=move || mode.get() == "read">
                     <label for="article-body">"Markdown"</label>
                     <textarea id="article-body" node_ref=textarea placeholder="# Article title"
                         prop:value=move || editor.draft.with(|draft| draft.body.clone())
@@ -832,7 +1298,7 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                         </div>
                     </Show>
                 </div>
-                <div>
+                <div hidden=move || mode.get() == "edit">
                     <h2>"Preview"</h2>
                     <div class="preview" inner_html=move || preview.get() on:click=move |event: web_sys::MouseEvent| {
                         let href = event.target()
@@ -846,30 +1312,10 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                     }/>
                 </div>
             </div>
-            <div class="controls">
-                <button disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty())
-                    on:click=move |_| editor.save()>"Save"</button>
-                <button disabled=move || editor.busy.get() || !editor.draft.with(|d| d.dirty() && d.expected.is_some())
-                    on:click=move |_| {
-                        editor.draft.update(|draft| {
-                            draft.id.clear();
-                            draft.body = links::without_aliases(&loreforge_core::atlas::without_article_id(&draft.body));
-                            draft.expected = None;
-                        });
-                        editor.history.set(None);
-                        editor.backlinks.set(Vec::new());
-                        editor.message.set("Enter a new slug and save. The original article stays on disk.".into());
-                    }>"Keep as new draft"</button>
-                <button disabled=move || editor.busy.get() || !editor.draft.with(Draft::dirty) on:click=move |_| {
-                    editor.draft.update(|draft| {
-                        if let Some(expected) = &draft.expected {
-                            draft.body.clone_from(expected);
-                        } else {
-                            *draft = Draft::default();
-                        }
-                    });
-                }>"Discard edits"</button>
             </div>
+            <aside class="lf-article-inspector" aria-label="Article properties and relationships">
+            <h2>"Inspector"</h2>
+            <MetadataPanel editor atlas/>
             <Show when=move || !editor.backlinks.with(Vec::is_empty)>
                 <h2>"Backlinks"</h2>
                 <div class="controls">
@@ -897,6 +1343,7 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                 draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
             }))/>
             <History editor/>
+            </aside>
         </section>
     }
 }
@@ -946,3 +1393,4 @@ fn History(editor: Editor) -> impl IntoView {
         </Show>
     }
 }
+

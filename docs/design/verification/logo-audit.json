@@ -1,0 +1,43 @@
+[
+ {
+  "file": "meridian.svg",
+  "bytes": 326,
+  "viewBox": [
+   0.0,
+   0.0,
+   32.0,
+   32.0
+  ],
+  "aspect": 1.0,
+  "aspect_class": "square",
+  "colors": [
+   "#30363d",
+   "#f1f9ec"
+  ],
+  "gradients": 0,
+  "anchors": 28,
+  "library_anchor_percentiles": {
+   "p10": 21.0,
+   "p25": 31.0,
+   "median": 53.0,
+   "p75": 95.5,
+   "p90": 194.0,
+   "p95": 274.0
+  },
+  "content_bbox": [
+   1.0,
+   1.0,
+   31.0,
+   31.0
+  ],
+  "margins": {
+   "left": 1.0,
+   "right": 1.0,
+   "top": 1.0,
+   "bottom": 1.0
+  },
+  "bbox_fill_ratio": 0.879,
+  "score": 100,
+  "findings": []
+ }
+]

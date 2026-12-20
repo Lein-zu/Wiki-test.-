@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Loreforge Meridian</title>
+  <rect x="1" y="1" width="30" height="30" rx="6" fill="#30363D"/>
+  <g transform="translate(3.2 3.2) scale(.8)" fill="#F1F9EC">
+    <path d="M3 3H17L22 8H9V15H19L14 21H9V29H3Z M19 11L29 11V17L23 23H17L23 17H19Z"/>
+  </g>
+</svg>

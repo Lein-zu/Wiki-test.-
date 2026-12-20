@@ -123,12 +123,35 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Reset sample workspace…", exact=True).click()
     page.get_by_role("button", name="Open fresh copy", exact=True).click()
     expect(page.get_by_text("/sample/fresh", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Workspace", exact=True).click()
     page.get_by_role("button", name="Return to my workspace", exact=True).click()
+    page.get_by_role("button", name="Workspace", exact=True).click()
+    page.keyboard.press("Control+k")
+    palette = page.get_by_role("dialog", name="Search and commands")
+    expect(palette).to_be_visible()
+    search = palette.get_by_label("Search commands and articles")
+    expect(search).to_be_focused()
+    search.fill("dock")
+    expect(palette.get_by_role("button", name=re.compile("Dock"))).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(palette).to_be_hidden()
+    expect(page.get_by_role("button", name="Command palette")).to_be_focused()
+    page.get_by_role("button", name="Appearance", exact=True).click()
+    page.get_by_label("Appearance", exact=True).select_option("dark")
+    expect(page.locator(".lf-shell")).to_have_attribute("data-theme", "dark")
+    page.get_by_label("Performance mode").check()
+    expect(page.locator(".lf-shell")).to_have_attribute("data-performance", "true")
+    page.get_by_label("Appearance", exact=True).select_option("light")
+    page.get_by_label("Performance mode").uncheck()
+    page.get_by_role("button", name="Appearance", exact=True).click()
+
     expect(page.get_by_text("/synthetic/atlas", exact=True)).to_be_visible()
     page.get_by_role("button", name="Tutorials", exact=True).click()
     page.get_by_role("button", name="Atlas", exact=True).click()
     page.get_by_label("Map", exact=True).select_option("a" * 32)
     expect(page.locator("svg image").first).to_have_attribute("href", re.compile(r"^blob:"))
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-atlas.png")
     assert page.locator("svg image").first.evaluate("(e) => e.namespaceURI") == "http://www.w3.org/2000/svg"
     viewport = page.get_by_role("region", name=re.compile("Interactive map"))
     camera = page.locator(".atlas-svg")
@@ -181,8 +204,11 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Open linked article", exact=True).click()
     expect(page.get_by_label("Article slug", exact=True)).to_have_value("capital")
     # Exercise wiki navigation and draft-safe autocomplete after the Atlas jump.
+    page.get_by_role("button", name="Split", exact=True).click()
     expect(page.locator(".preview a.resolved")).to_have_count(1)
     expect(page.locator(".preview a.unresolved")).to_have_count(1)
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-wiki.png")
     expect(page.locator(".preview a.resolved")).to_have_attribute("title", re.compile("The harbor dock"))
     editor_body = page.get_by_label("Markdown", exact=True)
     editor_body.fill("🐚 \\[[Doc")
@@ -326,3 +352,4 @@ with sync_playwright() as playwright:
         assert 0 < dense.locator("svg [data-feature]").count() < 300
         assert dense.locator("svg image").count() < 100
         assert not exceptions, exceptions
+

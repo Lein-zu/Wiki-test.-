@@ -107,6 +107,9 @@ def exercise(page):
     button("Atlas").click()
     page.get_by_text("Vector maps", exact=True).click()
     button("Practice · Canal districts").click()
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        expect(page.locator(".vector-board")).to_be_visible()
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-vector.png")
     button("Focus canvas").click()
     board = page.locator(".vector-board")
     board.click(position={"x": 150, "y": 240})
@@ -233,3 +236,4 @@ if __name__ == "__main__":
             finally:
                 browser.close()
                 server.shutdown()
+

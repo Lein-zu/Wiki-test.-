@@ -275,6 +275,54 @@ impl AtlasState {
         });
     }
 
+    pub(crate) fn palette_maps(self, query: &str) -> Vec<(String, String)> {
+        self.maps.with(|maps| {
+            maps.iter()
+                .filter(|map| map.title.to_lowercase().contains(query))
+                .take(6)
+                .map(|map| (map.id.clone(), map.title.clone()))
+                .collect()
+        })
+    }
+
+    pub(crate) fn palette_features(self, query: &str) -> Vec<(AtlasTarget, String)> {
+        let era_id = self.era.get();
+        let raster = self.open.with(|open| {
+            let Some(map) = open.as_ref() else {
+                return Vec::new();
+            };
+            let era = self.epoch_era(map, &era_id);
+            era.features
+                .iter()
+                .filter(|(_, feature)| feature.name.to_lowercase().contains(query))
+                .take(6)
+                .map(|(id, feature)| {
+                    (
+                        AtlasTarget::Feature {
+                            map: map.map.id.clone(),
+                            era: era_id.clone(),
+                            feature: id.clone(),
+                        },
+                        feature.name.clone(),
+                    )
+                })
+                .collect()
+        });
+        if raster.is_empty() {
+            self.vector.palette_features(&era_id, query)
+        } else {
+            raster
+        }
+    }
+
+    pub(crate) fn palette_open_map(self, id: String) {
+        self.open_id(id, None);
+    }
+
+    pub(crate) fn has_vector(self) -> bool {
+        self.vector.id().is_some()
+    }
+
     pub(crate) fn enter(self) {
         if self.editor.locked() {
             return;
@@ -501,7 +549,11 @@ impl AtlasState {
 }
 
 #[component]
-pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
+pub(crate) fn AtlasPanel(
+    state: AtlasState,
+    inspector_open: RwSignal<bool>,
+    vector_launch: RwSignal<bool>,
+) -> impl IntoView {
     let title = RwSignal::new(String::new());
     let delete = RwSignal::new(false);
     let discard = RwSignal::new(false);
@@ -552,13 +604,13 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                             on:input=move |ev| title.set(event_target_value(&ev))/></label>
                         <button disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
                     </form>
-                    <vector::Launch state title/>
+                    <vector::Launch state title vector_launch/>
                 </div>
                 <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
                     <DateSelector state=state.chronology/>
                 </Show>
                 <Show when=move || state.open.with(Option::is_some) fallback=move || view! {
-    <Show when=move||state.vector.id().is_some() fallback=||view!{<p>"Choose a saved map, start a blank drawing or try Canal districts."</p>}><vector::Studio state/></Show>
+    <Show when=move||state.vector.id().is_some() fallback=||view!{<p>"Choose a saved map, start a blank drawing or try Canal districts."</p>}><vector::Studio state inspector_open/></Show>
                 }>
                     <div class="atlas-bar">
                         <label>"Era"
@@ -614,13 +666,15 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                             on:click=move |_| state.add_validity("feature")>"Set selected feature validity"</button>
                     </div>
                     <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
-                    <div class="atlas-layout">
+                    <div class="atlas-layout" class:lf-no-inspector=move || !inspector_open.get()>
                         <section class="atlas-map" aria-label="Map controls and viewport">
                             <Viewport state/>
                             <Show when=move || !state.historical()><MapSettings state/></Show>
                         </section>
-                        <Show when=move || !state.historical()><FeatureInspector state/></Show>
-                        <Show when=move || state.historical()><HistoricalInspector state/></Show>
+                        <div class="lf-atlas-inspector" hidden=move || !inspector_open.get()>
+                            <Show when=move || !state.historical()><FeatureInspector state/></Show>
+                            <Show when=move || state.historical()><HistoricalInspector state/></Show>
+                        </div>
                     </div>
                 </Show>
             </section>
@@ -755,3 +809,4 @@ pub(crate) fn ArticleMapLinks(atlas: AtlasState, stable: Signal<Option<String>>)
         </Show>
     }
 }
+

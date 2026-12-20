@@ -1,0 +1,41 @@
+# Phase 3 — performance and verification results
+
+Date: 2026-12-20 (America/Bogota). Baseline: [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md), original production revision 5a13330665326bba99057a63a44dd1f935af6aee (historical evidence); Phase 2 handoff e7e5d1dc4e7e9102318eaf35fd7fb0fd1afd032b (same production source).
+
+## Executed locally
+
+| Test | Actual result | Scope |
+|---|---|---|
+| Node docs/design/validation/check.mjs | PASS, 196,656 policy cases; 15 color ratios | Phase 2 **independent model**, not production layout measurements |
+| Python py_compile rust-app/tests/*browser*.py docs/design/verification/check_css.py | PASS | Python syntax only; not test execution |
+| Original upstream logo svg_audit.py, svglib.py and stats.json fetched at 9e92d677c1c4b971c13f492d62d81a3de7d27442, inspected then executed | 100/100 heuristic, 28 anchors, 0 findings, 2 flat colors, 0 gradients; [raw JSON](verification/logo-audit.json) | SVG structure and geometry; not legal clearance |
+| PNG and ICO decode with Pillow, manual size-sheet inspection | 32/128/256 PNG RGBA; 16/24/32/48/64/128/256 ICO; [size sheet](verification/icon-size-check.png) | Local logo pixels, not native taskbar capture |
+| Playwright production CSS fixture invocation | BLOCKED: missing /tmp, then with TMPDIR in workspace Chromium launcher reported /usr/lib/chromium/chromium not found | No browser measurements/screenshots from this invocation |
+| cargo / rustc / trunk discovery | Unavailable locally | Build, fmt, clippy, core/native tests, packaging and release-WASM tests remain unexecuted here |
+
+The browser fixture is explicitly synthetic HTML exercising production CSS against representative structures. CI also captures live Leptos/WASM DOM with simulated IPC. Both are distinct from native WebView rendering.
+
+## Benchmark matrix
+
+Original figures below are historical, drawn from the baseline and its documented conditions. No equivalent Phase 3 paired measurements were possible. Do **not** interpret these as an improvement, regression, or pass against thresholds.
+
+| Metric | Original | Redesign default | Performance mode |
+|---|---|---|---|
+| Wiki 10k FTS core p50/p95 | 20.248/22.450 ms | Not measured | Not measured |
+| Atlas 3000 labels, mock pan median | 98.7 ms; labels off 20.2 ms | Not measured | Not measured |
+| Vector 30k/300k service durable edit p95 | 152.33 ms (over prior 150 ms threshold) | Not measured | Not measured |
+| Vector mock pan p50/p95/p99 | 16.7/16.8/16.8 ms | Not measured | Not measured |
+| Chronology mock pan median/p95 | 16.6/18.4 ms | Not measured | Not measured |
+| Core peak RSS, vector service | 254.4 MiB | Not measured | Not measured |
+| NSIS and Debian installer bytes | 5,470,527 / 7,834,324 | Not measured | Same binary once built |
+| Cold/warm startup, idle/peak app/WebView memory, idle CPU/GPU | Original unmeasured | Not measured | Not measured |
+| Actual input-to-present, search result latency, command palette | Original native unmeasured, palette absent | Not measured | Not measured |
+| Effective workspace area | Static original estimate, see baseline | CSS fixture pending CI; native unmeasured | Native unmeasured |
+
+No new Cargo dependencies or native services. No file I/O per palette query; bounded lookup against loaded records. No blur filters on live content. Performance mode removes flyout shadows and selection drop-shadow, and animations. Guarded vector frame/gesture effects avoid drawing while Atlas is hidden; retained index logic, path caching and camera transform. Unsampled effects: inactive chronology/raster subscriptions, the cost of layout ResizeObserver, CSS restyle on appearance changes, repeated query scan of large loaded datasets, localStorage writes during width slider motion. The prior p95 exceedance is not resolved by shell changes.
+
+## Reproduce
+
+Run the existing locked desktop workflow (Ubuntu 22.04 and Windows 2022) as-is, with Rust 1.100.1, Trunk 0.21.14 and Tauri CLI 2.13.1. The new independent design-css job runs the existing policy model and production CSS fixture at 1366×768, 1920×1080, 2560×1440, 1092×614 and 683×384 CSS-pixel viewports. It uploads screenshots and actual visible rectangle JSON when successful. Release WASM harnesses capture Wiki, Atlas, Vector and Chronology screenshots to their own artifact on Linux. None of these is a native WebView2/GTK measurement.
+
+Use baseline steps with identical data and hardware for original/default/performance. Track exact OS/display scaling, cold and warm timing, memory process tree, GPU, direct input presentation, screen area and installer sizes. Preserve the vector benchmarks and service thresholds. Native Mica remains disabled until isolated testing proves supported host alpha, composed contrast and acceptable costs. Follow-up must inspect actual CI results and evaluate the desktop on the user's Windows machine. No invented measurements or completion claim.

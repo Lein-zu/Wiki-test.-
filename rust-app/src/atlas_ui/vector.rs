@@ -74,6 +74,33 @@ impl State {
     pub(super) fn id(self) -> Option<String> {
         self.saved.with(|m| m.as_ref().map(|d| d.doc.id.clone()))
     }
+    pub(super) fn palette_features(self, era: &str, query: &str) -> Vec<(AtlasTarget, String)> {
+        self.saved.with(|saved| {
+            let Some(document) = saved.as_ref() else {
+                return Vec::new();
+            };
+            let Ok(sheet) = document.doc.sheet(era) else {
+                return Vec::new();
+            };
+            sheet
+                .items
+                .iter()
+                .filter(|(_, item)| item.semantic.is_some() && item.name.to_lowercase().contains(query))
+                .take(6)
+                .map(|(id, item)| {
+                    (
+                        AtlasTarget::Feature {
+                            map: document.doc.id.clone(),
+                            era: era.to_owned(),
+                            feature: id.clone(),
+                        },
+                        item.name.clone(),
+                    )
+                })
+                .collect()
+        })
+    }
+
     fn cancel(self) {
         self.drag.set(None);
         self.space.set(false);
@@ -399,12 +426,16 @@ fn confirm(s: &str) -> bool {
     window().confirm_with_message(s).unwrap_or(false)
 }
 #[component]
-pub(super) fn Launch(state: AtlasState, title: RwSignal<String>) -> impl IntoView {
+pub(super) fn Launch(
+    state: AtlasState,
+    title: RwSignal<String>,
+    vector_launch: RwSignal<bool>,
+) -> impl IntoView {
     let w = RwSignal::new(2048);
     let h = RwSignal::new(1536);
     let locked = move || state.editor.locked() || state.historical();
     view! {
-    <details><summary>"Vector maps"</summary>
+    <details class="lf-vector-launch" prop:open=move || vector_launch.get()><summary>"Vector maps"</summary>
     <label>"Width" <input type="number" min="1" prop:value=move||w.get() on:input=move|e|w.set(event_target_value(&e).parse().unwrap_or(0))/></label>
     <label>"Height" <input type="number" min="1" prop:value=move||h.get() on:input=move|e|h.set(event_target_value(&e).parse().unwrap_or(0))/></label>
     <button disabled=locked on:click=move|_|{let mut name=title.get_untracked();if name.trim().is_empty(){name="Untitled map".into()}state.invoke_vector(Request::New{title:name,extent:Raster{width:w.get_untracked(),height:h.get_untracked()}})}>"New vector map"</button>
@@ -422,7 +453,7 @@ pub(super) fn Launch(state: AtlasState, title: RwSignal<String>) -> impl IntoVie
     }
 }
 #[component]
-pub(super) fn Studio(state: AtlasState) -> impl IntoView {
+pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl IntoView {
     let a = state;
     let v = a.vector;
     let blocked = move || {
@@ -441,7 +472,7 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <section class="vector-studio" class:vector-focus=move||v.focus.get()>
     <div class="vector-row">
     <button on:click=move|_|v.focus.update(|x|*x = !*x)>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
-    <button on:click=move|_|v.dock.update(|x|*x = !*x)>"Inspector"</button>
+    <button aria-pressed=move || (v.dock.get() && inspector_open.get()).to_string() on:click=move|_| { if !inspector_open.get_untracked() { inspector_open.set(true); v.dock.set(true); } else { v.dock.update(|x|*x = !*x); } }>"Vector inspector"</button>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
     <button on:click=move|_|a.zoom_vector(0.,None)>"Fit"</button>
     <button aria-label="Zoom in" on:click=move|_|a.zoom_vector(1.25,None)>"+"</button>
@@ -471,9 +502,10 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     </div>
     <div class="vector-main">
     <Board a/>
-    <aside hidden=move||!v.dock.get() aria-label="Vector inspector"><Dock a/></aside>
+    <aside hidden=move||!v.dock.get()||!inspector_open.get() aria-label="Vector inspector"><Dock a/></aside>
     </div>
     <div role="status">{move||format!("{} · {} selected · {:.0}% · {}",if a.historical(){"Inspect date".into()}else{v.tool.get()},v.selection.with(Vec::len),a.camera.get().zoom*100.,v.message.get())}</div>
     </section>
     }
 }
+

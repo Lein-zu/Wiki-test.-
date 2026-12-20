@@ -553,6 +553,9 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
     let node = NodeRef::<leptos::html::Canvas>::new();
     let overlay = NodeRef::<leptos::html::Canvas>::new();
     Effect::new(move |_| {
+        if !a.editor.atlas_active.get() {
+            return;
+        }
         if let Some(el) = overlay.get() {
             gesture(a, &el)
         }
@@ -634,6 +637,9 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
         }
     });
     Effect::new(move |_| {
+        if !a.editor.atlas_active.get() {
+            return;
+        }
         frame.tick.track();
         if let (Some(el), Some(d), Some((key, era, idx))) =
             (node.get(), a.vector.active(), index.get())
@@ -661,3 +667,4 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
     on:wheel=move|ev|{ev.prevent_default();a.zoom_vector((-ev.delta_y()*0.002).clamp(-1.,1.).exp(),Some([ev.offset_x().into(),ev.offset_y().into()]))}
     ></canvas><canvas node_ref=overlay aria-hidden="true" class="vector-gesture"></canvas></div>}
 }
+
