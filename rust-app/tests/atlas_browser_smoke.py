@@ -132,7 +132,7 @@ with sync_playwright() as playwright:
     expect(page.get_by_label("Topic", exact=True)).to_have_value("0")
     page.get_by_role("button", name="Open sample workspace", exact=True).click()
     expect(page.get_by_label("Article slug", exact=True)).to_have_value("start-here")
-    expect(page.get_by_text("Sample · Sere Basin", exact=True)).to_be_visible()
+    expect(page.locator(".status")).to_contain_text("Opened the Sere Basin sample workspace.")
     page.get_by_role("button", name="Reset sample workspace…", exact=True).click()
     page.get_by_role("button", name="Cancel reset", exact=True).click()
     assert not page.evaluate("window.__ATLAS_CALLS.some(([cmd,args]) => cmd === 'sample_workspace' && args.reset)")
