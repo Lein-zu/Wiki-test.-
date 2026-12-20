@@ -539,7 +539,8 @@ pub fn App() -> impl IntoView {
             .and_then(|value| value.as_f64())
             .unwrap_or(1366.0) as u32,
     );
-    let nav_open = RwSignal::new(appearance.nav_open.get_untracked() && width.get_untracked() >= 800);
+    let nav_open =
+        RwSignal::new(appearance.nav_open.get_untracked() && width.get_untracked() >= 800);
     let inspector_open = RwSignal::new(
         appearance.inspector_open.get_untracked() && width.get_untracked() >= 1080,
     );
@@ -649,26 +650,40 @@ pub fn App() -> impl IntoView {
                     action: PaletteAction::Article(article.id.clone()),
                 }));
             });
-            results.extend(atlas.palette_maps(&q).into_iter().map(|(id, title)| PaletteEntry {
-                label: title,
-                detail: "Map".into(),
-                action: PaletteAction::Map(id),
-            }));
-            results.extend(atlas.palette_features(&q).into_iter().map(|(target, title)| PaletteEntry {
-                label: title,
-                detail: "Geography · current era".into(),
-                action: PaletteAction::Feature(target),
-            }));
+            results.extend(
+                atlas
+                    .palette_maps(&q)
+                    .into_iter()
+                    .map(|(id, title)| PaletteEntry {
+                        label: title,
+                        detail: "Map".into(),
+                        action: PaletteAction::Map(id),
+                    }),
+            );
+            results.extend(
+                atlas
+                    .palette_features(&q)
+                    .into_iter()
+                    .map(|(target, title)| PaletteEntry {
+                        label: title,
+                        detail: "Geography · current era".into(),
+                        action: PaletteAction::Feature(target),
+                    }),
+            );
             chronology.open.with(|open| {
                 if let Some(open) = open {
-                    results.extend(open.document.events.iter()
-                        .filter(|event| event.title.to_lowercase().contains(&q))
-                        .take(6)
-                        .map(|event| PaletteEntry {
-                            label: event.title.clone(),
-                            detail: "Chronology event".into(),
-                            action: PaletteAction::Event(event.id.clone()),
-                        }));
+                    results.extend(
+                        open.document
+                            .events
+                            .iter()
+                            .filter(|event| event.title.to_lowercase().contains(&q))
+                            .take(6)
+                            .map(|event| PaletteEntry {
+                                label: event.title.clone(),
+                                detail: "Chronology event".into(),
+                                action: PaletteAction::Event(event.id.clone()),
+                            }),
+                    );
                 }
             });
         }
@@ -772,7 +787,7 @@ pub fn App() -> impl IntoView {
                     event.prevent_default();
                     palette_keyboard.set(true);
                     open_palette();
-                } else if event.key() == "Escape" && flyout.get_untracked() != "" {
+                } else if event.key() == "Escape" && !flyout.get_untracked().is_empty() {
                     event.prevent_default();
                     close_palette();
                 }
@@ -841,16 +856,16 @@ pub fn App() -> impl IntoView {
             <nav class="app-tabs lf-rail" aria-label="Sections">
                 <button aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
                     disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
-                    on:click=move |_| open_wiki()><span aria-hidden="true">"▤"</span>"Wiki"</button>
+                    on:click=move |_| open_wiki()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Zm0 13h14M9 8h6M9 12h6"/></svg>"Wiki"</button>
                 <button aria-pressed=move || (editor.atlas_active.get() && !atlas.has_vector()).to_string()
                     disabled=move || editor.locked()
-                    on:click=move |_| { vector_launch.set(false); atlas.enter(); }><span aria-hidden="true">"◇"</span>"Atlas"</button>
+                    on:click=move |_| { vector_launch.set(false); atlas.enter(); }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg>"Atlas"</button>
                 <button aria-pressed=move || (editor.atlas_active.get() && atlas.has_vector()).to_string()
                     disabled=move || editor.locked()
-                    on:click=move |_| { vector_launch.set(true); atlas.enter(); }><span aria-hidden="true">"⌁"</span>"Vector"</button>
+                    on:click=move |_| { vector_launch.set(true); atlas.enter(); }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6v12h12M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z"/></svg>"Vector"</button>
                 <button aria-pressed=move || editor.chronology_active.get().to_string()
                     disabled=move || editor.locked()
-                    on:click=move |_| chronology.enter(None)><span aria-hidden="true">"≋"</span>"Timeline"</button>
+                    on:click=move |_| chronology.enter(None)><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18M7 4v4m5 2v4m5 2v4"/></svg>"Timeline"</button>
             </nav>
             <div class="lf-module">
         <main class="lf-wiki" class:lf-no-nav=move || !nav_open.get()
@@ -912,8 +927,12 @@ pub fn App() -> impl IntoView {
                 if event.key() != "Tab" { return; }
                 let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else { return; };
                 let Some(panel) = target.closest(".lf-palette").ok().flatten() else { return; };
-                let last = panel.query_selector(".lf-palette-results button:not(:disabled):last-of-type")
-                    .ok().flatten();
+                let mut last = panel.query_selector(".lf-palette-results")
+                    .ok().flatten().and_then(|results| results.last_element_child());
+                while let Some(element) = last.as_ref() {
+                    if element.matches("button:not(:disabled)").unwrap_or(false) { break; }
+                    last = element.previous_element_sibling();
+                }
                 let is_first = target.tag_name() == "INPUT";
                 let is_last = last.as_ref().is_some_and(|element| element == &target)
                     || (last.is_none() && target.text_content().as_deref() == Some("Close"));

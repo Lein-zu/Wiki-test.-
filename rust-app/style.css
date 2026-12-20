@@ -709,3 +709,4 @@ small { color: var(--lf-secondary); }
 @media (forced-colors: active) {
     .lf-shell[data-material=tinted] .lf-menu, .lf-shell[data-material=tinted] .lf-wiki > aside { background: Canvas; }
 }
+.lf-rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

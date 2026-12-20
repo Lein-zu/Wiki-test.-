@@ -85,7 +85,9 @@ impl State {
             sheet
                 .items
                 .iter()
-                .filter(|(_, item)| item.semantic.is_some() && item.name.to_lowercase().contains(query))
+                .filter(|(_, item)| {
+                    item.semantic.is_some() && item.name.to_lowercase().contains(query)
+                })
                 .take(6)
                 .map(|(id, item)| {
                     (
