@@ -45,3 +45,22 @@ Use baseline steps with identical data and hardware for original/default/perform
 Commit [e2d3ecb31d8083da6d780487122898e28a9e8ba2](https://github.com/Lein-zu/Wiki-test.-/commit/e2d3ecb31d8083da6d780487122898e28a9e8ba2) triggered [desktop workflow run 50625535035](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50625535035), run number 23. It returned completed/failure. All five jobs (CSS fixture, Ubuntu desktop, Windows desktop, chronology workloads, RustSec) reported failure with **zero available step summaries**. Job log requests for the CSS, Ubuntu and Windows jobs returned HTTP 404 BlobNotFound. Artifact listing returned empty. Therefore neither a compile failure nor an infrastructure/billing cause can be established from the retrieved evidence. No successful test or rendered browser screenshot can be inferred. Repository readback verified all 25 implementation tree entries against the written content/blob SHAs.
 
 Follow-up implementation commit [e680b29eb21f0288ce73c0e7c97a17084c0afef2](https://github.com/Lein-zu/Wiki-test.-/commit/e680b29eb21f0288ce73c0e7c97a17084c0afef2) triggered [run 50625807196](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50625807196), workflow run number 24. Again all five jobs completed/failure, CSS job steps empty, CSS job logs 404 BlobNotFound, artifacts empty. Verified all seven follow-up file contents by pinned GitHub readback. The second run supplies no build, layout or benchmark results, and the underlying failure reason is still unknown. Phase 3 remains unverified; no Phase 4 was started.
+
+## Phase 4 evidence · 2026-12-20
+
+Compared Phase 3 handoff 09f4841 to [32696c5](https://github.com/Lein-zu/Wiki-test.-/commit/32696c51b98dd08892acf1fdc96ee9cddee242d8). [Run 25](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50629123866) failed. All five job step lists were empty, each log request returned HTTP 404 BlobNotFound and the artifact list was empty. There is no measured build, UI latency or installer result from that run.
+
+| Comparable observation | Handoff | Phase 4 default | Phase 4 performance |
+|---|---:|---:|---:|
+| Raw production style.css bytes | 33,987 | 34,924 | Same file |
+| CSS gzip bytes, Python gzip.compress with mtime=0 | 7,551 | 7,737 | Same file |
+| Opaque dark secondary on selection | 4.40:1 | 4.55:1 | 4.55:1 |
+| Close-warning IPC concurrency by source inspection | No explicit limit | One in flight | One in flight |
+| Hidden raster detail tile enumeration | Remains subscribed | Early return | Early return |
+| Collapsed Wiki mentions | Resolves prose | Early return | Early return |
+
+File sizes describe source only. The two modes share all source code. No runtime or binary cost follows directly from the CSS delta. Measure both hidden idle and reactivation. Removing hidden tile nodes can increase return-to-Atlas requests. Visible drawing, tile caps, gesture overlays, spatial refit and native receipts keep their existing paths. Timeline suppresses hidden visible-row evaluation but retains document state. Other reactive subscriptions may still execute. Measure drag, return to tab and large text input in addition to first load.
+
+The independent Phase 2 Node model ran 196,656 cases. Its 1366 × 768 default Wiki example budgets 832 px across the center versus the legacy 535 px per split pane. This is an arithmetic example with different arrangements. No gain in actual visible surface is established. Production can stack Split below 808 px of article body while preserving manually revealed panels. The model instead prioritizes reserving horizontal Split. Record real scroll owners, headers and clipped rectangles with the CSS fixture and production WASM before estimating usable area.
+
+The original/default/performance runtime matrix above remains open for both OS hosts. Follow [baseline conditions](PERFORMANCE_BASELINE.md) with a clean empty workspace, fresh sample and matched Wiki, Atlas, vector and chronology stress workloads. Keep the pre-existing 152.33 ms service p95 overrun separate. Include CPU/GPU, process-tree memory, startup, input-to-present, search and palette, installer and executable size. No production timing, native material cost or hardware regression verdict is available.

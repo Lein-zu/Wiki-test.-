@@ -430,3 +430,22 @@ Other upstream executable utility workflows requiring a functional browser, rend
 **CI follow-up:** GitHub run 50625535035 completed with failure across all five jobs, no steps returned and no artifacts. Three job log downloads returned 404 BlobNotFound; the actual failure cause was not exposed. The [performance report](docs/design/PERFORMANCE_RESULTS.md#github-actions-observation-first-implementation-commit) records this evidence. Repository readback verified all 25 first-commit entries, not runtime correctness.
 
 The follow-up implementation commit e680b29eb21f0288ce73c0e7c97a17084c0afef2 triggered run 50625807196 with the same failure/no-artifact pattern. Verified seven follow-up changed files by exact readback. Pending verification statuses are unchanged; no claim of completed production verification.
+
+## Phase 4 · Independent source review · 2026-12-20
+
+Re-fetched the six pinned reference paths below and the three logo utility inputs via GitHub. Repository URLs, license findings, earlier source inventory and rejected framework guidance remain in the preceding sections. No new upstream runtime asset or library was introduced. The implementation under review is [32696c5](https://github.com/Lein-zu/Wiki-test.-/commit/32696c51b98dd08892acf1fdc96ee9cddee242d8).
+
+| Repository | Commit | Source file | Instruction | Implementation location | Verification method | Status |
+|---|---|---|---|---|---|---|
+| heydamir/unslop | 7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd | skills/unslop/references/tokens.md | Keep text legible against accents | rust-app/style.css, docs/design/DESIGN_SYSTEM.md | check_production.mjs checks foreground on accent in both themes and other opaque pairs | Verified for tested opaque pairs |
+| kaankiziltug/logo-design-skill | 9e92d677c1c4b971c13f492d62d81a3de7d27442 | skills/logo-design/references/testing-checklist.md | Check silhouette and small sizes | rust-app/src-tauri/icons/meridian.svg and src/ui.rs under rust-app | Compared path, inspected 16–64 px sheet, reran structural check | Verified for source and sheet only |
+| emilkowalski/skills | 82d613b20ae1ef6e8c1951232d8f8edabf784f95 | skills/animation-performance/SKILL.md | Prefer transform and opacity | rust-app/style.css, lf-enter | Keyframe inspection, no timing trace | Implemented |
+| pbakaus/impeccable | ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f | .agent/skills/impeccable/reference/mode-operate.md | Keep tools near the task | rust-app/src/ui.rs, atlas_ui/vector.rs | Reviewed disclosure for rename, inspector ownership and module controls | Implemented |
+| Leonxlnx/taste-skill | bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb | skills/taste-skill/subskills/workspace/SKILL.md | Separate preview from saved work and restore focus | rust-app/src/ui.rs, atlas_ui.rs, atlas_ui/vector.rs | Added delayed IPC, selection restoration and plan protection cases to browser suites | Pending verification |
+| RavindraDave/ui-taste-kit | f15f422b3395c613f3fc317558204e4dbce60577 | skills/ui-taste-kit-animation/SKILL.md | Avoid delay on repeated keyboard invocation | rust-app/src/ui.rs, rust-app/style.css | Checked shortcut path and lf-keyboard CSS, WebView behavior unmeasured | Implemented |
+
+The last row overlaps the performance guidance. Count it once. The Ctrl/Meta+K route suppresses entrance animation. The blanket recommendation to remove every keyboard animation is only partially applied. Pointer flyouts retain the approved durations. Avoid extrapolating these results to all menus or to reduced-motion OS behavior.
+
+At the logo revision above, rechecked skills/logo-design/scripts/svg_audit.py, skills/logo-design/scripts/svglib.py and skills/logo-design/assets/library/stats.json against upstream Git blobs before the run. Invoking the original SVG audit with rust-app/src-tauri/icons/meridian.svg and --json reproduced [logo-audit.json](docs/design/verification/logo-audit.json) byte for byte, 100/100 heuristic and no findings. The dark outer tile blends into the dark sheet at small sizes while the pale cutout remains discernible. OS-level icon recognition remains untested.
+
+The 4.40 to 4.55 dark secondary correction, guard serialization and responsive panel budget are project decisions. See [results](docs/design/PERFORMANCE_RESULTS.md) for evidence boundaries and [audit](docs/design/FINAL_DESIGN_AUDIT.md) for open checks. No repository receives full integration credit based on retrieval.
