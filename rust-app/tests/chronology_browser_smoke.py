@@ -102,7 +102,11 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Timeline", exact=True).click()
     timeline = page.get_by_role("region", name="Chronology", exact=True)
     expect(timeline.locator(".timeline-event")).to_have_count(80)
-    expect(timeline.locator(".timeline-event.uncertain")).to_have_count(1)
+    uncertain = timeline.locator(".timeline-event.uncertain")
+    expect(uncertain).to_have_count(1)
+    expect(uncertain).to_have_css("border-top-style", "dashed")
+    expect(uncertain).to_have_css("background-image", re.compile("repeating-linear-gradient"))
+    expect(timeline.locator(".timeline-event.instant").first).to_have_css("min-height", "0px")
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-chronology.png")
     samples = timeline.locator(".timeline-chart").evaluate("""async el => {
@@ -136,6 +140,7 @@ with sync_playwright() as playwright:
     expect(timeline.locator(".timeline-event")).to_have_count(1)
     timeline.get_by_role("button", name="Harbor founded", exact=True).click()
     timeline.get_by_role("button", name=re.compile("Open article")).click()
+    page.get_by_role("button", name="Read", exact=True).click()
     expect(page.get_by_role("heading", name="Harbor", exact=True)).to_be_visible()
     page.get_by_role("button", name="Harbor founded", exact=True).click()
     expect(timeline.get_by_role("heading", name="Harbor founded", exact=True)).to_be_visible()

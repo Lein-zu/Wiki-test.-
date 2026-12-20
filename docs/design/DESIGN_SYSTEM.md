@@ -25,7 +25,7 @@ Use each name below prefixed with `--lf-` under one shell root including overlay
 | status | #E6E8EB | #202625 | footer |
 | ink | #273632 | #E9EEEA | primary |
 | prose | #36403B | #E9EEEA | long-form reading |
-| secondary | #586861 | #A3B1A9 | supporting text |
+| secondary | #586861 | #A6B4AC | supporting text |
 | rule | #D0D9CE | #35433D | decorative dividers |
 | control | #68796C | #82978A | essential edges and resize affordance |
 | accent | #3D6657 | #B7D28F | actions and active tab marker |
@@ -35,6 +35,8 @@ Use each name below prefixed with `--lf-` under one shell root including overlay
 | danger | #902C31 | #FFB3AA | errors, unresolved links with label |
 | warning | #75420B | #FFD08A | recoverable or uncertain with explanation |
 | success | #345F45 | #B7D28F | acknowledged success with text |
+
+Phase 4 adjusts dark secondary from #A3B1A9 to #A6B4AC. Opaque secondary text on selected rows increases from 4.40 to 4.55 against 1. All other palette roles retain their Phase 2 values.
 
 Active tab uses title and an accent line. Tooltips use ink with paper foreground. Quiet hover uses a subtle selection tint, press adds a control edge. Selection also uses a check, bold label or geometric marker. Disabled actions retain readable text and expose a reason. Status and notifications pair severity with text. Only subtle dividers may use rule. The prototype border #A5B4A9 on white gives 2.16:1, so use control for field recognition. The eight light title choices are White #FFFFFF, Pale Gold #FFF4CE, Snow #FFFAFA, Antique White #FAEBD7, Ivory #FCF5E5, Seashell #FFF5EE, Lavender Gray #F6F1F4 and Sage #F1F9EC. Store a named preset separately from theme. Changing title does not recolor other surfaces. Dark uses its own title.
 

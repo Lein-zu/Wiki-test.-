@@ -23,7 +23,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Layout and token policy
-        run: node ../docs/design/validation/check.mjs
+        run: |
+          node ../docs/design/validation/check.mjs
+          node ../docs/design/verification/check_production.mjs
       - name: Render production CSS fixture
         run: |
           python3 -m pip install playwright

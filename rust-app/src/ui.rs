@@ -41,6 +41,7 @@ impl Draft {
 #[derive(Clone, Copy)]
 pub(crate) struct Editor {
     draft: RwSignal<Draft>,
+    article_mode: RwSignal<&'static str>,
     pub(crate) workspace: RwSignal<WorkspaceInfo>,
     search: RwSignal<String>,
     articles: RwSignal<Vec<String>>,
@@ -57,6 +58,7 @@ pub(crate) struct Editor {
     pub(crate) atlas_active: RwSignal<bool>,
     pub(crate) chronology_active: RwSignal<bool>,
     pub(crate) chronology_at_risk: RwSignal<bool>,
+    pub(crate) vector_pending: RwSignal<bool>,
     pub(crate) sketch_at_risk: RwSignal<bool>,
     pub(crate) atlas_epoch: RwSignal<u32>,
     private_confirmed: RwSignal<bool>,
@@ -66,6 +68,7 @@ impl Editor {
     fn new() -> Self {
         Self {
             draft: RwSignal::new(Draft::default()),
+            article_mode: RwSignal::new("edit"),
             workspace: RwSignal::new(WorkspaceInfo::default()),
             search: RwSignal::new(String::new()),
             articles: RwSignal::new(Vec::new()),
@@ -82,6 +85,7 @@ impl Editor {
             atlas_active: RwSignal::new(false),
             chronology_active: RwSignal::new(false),
             chronology_at_risk: RwSignal::new(false),
+            vector_pending: RwSignal::new(false),
             sketch_at_risk: RwSignal::new(false),
             atlas_epoch: RwSignal::new(0),
             private_confirmed: RwSignal::new(false),
@@ -90,6 +94,7 @@ impl Editor {
 
     pub(crate) fn locked(self) -> bool {
         self.busy.get()
+            || self.vector_pending.get()
             || self.sketch_at_risk.get()
             || self.chronology_at_risk.get()
             || self.draft.with(Draft::dirty)
@@ -157,6 +162,9 @@ impl Editor {
     }
 
     pub(crate) fn reset_draft(self) {
+        if self.article_mode.get_untracked() == "read" {
+            self.article_mode.set("edit");
+        }
         self.draft.set(Draft::default());
         self.backlinks.set(Vec::new());
         self.history.set(None);
@@ -555,6 +563,9 @@ pub fn App() -> impl IntoView {
             if let Some(shell) = shell_node.get_untracked() {
                 let next = shell.client_width().max(0) as u32;
                 if width.get_untracked() != next {
+                    // Temporary panel reveals apply only to the current viewport.
+                    nav_override.set(false);
+                    inspector_override.set(false);
                     width.set(next);
                 }
             }
@@ -573,9 +584,17 @@ pub fn App() -> impl IntoView {
     });
     Effect::new(move |_| {
         let w = width.get();
-        nav_open.set(appearance.nav_open.get() && (w >= 800 || nav_override.get()));
+        let wiki = !editor.atlas_active.get() && !editor.chronology_active.get();
+        let available = w.saturating_sub(if w < 480 { 0 } else { 48 });
+        let nav_width = appearance.nav.get();
+        let nav = appearance.nav_open.get()
+            && (nav_override.get() || (w >= 800 && available >= nav_width + 560));
+        let occupied = if wiki && nav { nav_width } else { 0 };
+        let reserve = if wiki { 560 } else { 640 };
+        let fits = available >= occupied + appearance.inspector.get() + reserve;
+        nav_open.set(nav);
         inspector_open.set(
-            appearance.inspector_open.get() && (w >= 1080 || inspector_override.get()),
+            appearance.inspector_open.get() && (inspector_override.get() || (w >= 1080 && fits)),
         );
     });
     let focus = RwSignal::new(false);
@@ -589,11 +608,49 @@ pub fn App() -> impl IntoView {
     let workspace_trigger = NodeRef::<leptos::html::Button>::new();
     let new_trigger = NodeRef::<leptos::html::Button>::new();
     let appearance_trigger = NodeRef::<leptos::html::Button>::new();
+    let origin = StoredValue::new_local(None::<web_sys::HtmlElement>);
+    // Keep the mounted editors and their selections, but exclude the background
+    // from focus and accessibility navigation while the command dialog is open.
+    let isolate = move |modal: bool| {
+        if let Some(shell) = shell_node.get_untracked() {
+            for selector in [".lf-chrome", ".tutorials", ".lf-workbench", ".status"] {
+                if let Ok(Some(node)) = shell.query_selector(selector) {
+                    let _ = node.toggle_attribute_with_force("inert", modal);
+                }
+            }
+        }
+    };
     let open_palette = move || {
+        if flyout.get_untracked() == "palette" {
+            return;
+        }
+        origin.set_value(
+            document()
+                .active_element()
+                .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok()),
+        );
+        isolate(true);
         query.set(String::new());
         flyout.set("palette");
     };
+    let shortcut = window_event_listener(leptos::ev::keydown, move |event| {
+        if (event.ctrl_key() || event.meta_key())
+            && !event.alt_key()
+            && !event.shift_key()
+            && !event.is_composing()
+            && !event.default_prevented()
+            && event.key().eq_ignore_ascii_case("k")
+        {
+            event.prevent_default();
+            if !event.repeat() {
+                palette_keyboard.set(true);
+                open_palette();
+            }
+        }
+    });
+    on_cleanup(move || shortcut.remove());
     let close_palette = move || {
+        let modal = flyout.get_untracked() == "palette";
         let trigger = match flyout.get_untracked() {
             "workspace" => workspace_trigger,
             "new" => new_trigger,
@@ -601,6 +658,18 @@ pub fn App() -> impl IntoView {
             _ => palette_trigger,
         };
         flyout.set("");
+        if modal {
+            isolate(false);
+            if let Some(node) = origin.get_value() {
+                origin.set_value(None);
+                if node.tag_name() != "BODY" && node.is_connected() && node.offset_width() > 0 {
+                    let _ = node.focus();
+                    if node.matches(":focus").unwrap_or(false) {
+                        return;
+                    }
+                }
+            }
+        }
         if let Some(node) = trigger.get_untracked() {
             let _ = node.focus();
         }
@@ -614,6 +683,7 @@ pub fn App() -> impl IntoView {
     });
     let open_wiki = move || {
         if !editor.busy.get_untracked()
+            && !editor.vector_pending.get_untracked()
             && !editor.sketch_at_risk.get_untracked()
             && !editor.chronology_at_risk.get_untracked()
         {
@@ -691,12 +761,29 @@ pub fn App() -> impl IntoView {
     });
     let palette_selected = RwSignal::new(0_usize);
     Effect::new(move |_| {
+        let index = palette_selected.get();
+        if flyout.get() != "palette" {
+            return;
+        }
+        if let Some(row) = document().get_element_by_id(&format!("lf-result-{index}")) {
+            if let Some(list) = row.parent_element() {
+                let bounds = list.get_bounding_client_rect();
+                let item = row.get_bounding_client_rect();
+                if item.top() < bounds.top() || item.bottom() > bounds.bottom() {
+                    row.scroll_into_view_with_bool(item.top() < bounds.top());
+                }
+            }
+        }
+    });
+    Effect::new(move |_| {
         query.track();
         flyout.track();
         palette_selected.set(0);
     });
     let execute_palette = move |action: PaletteAction| {
         if action == PaletteAction::Appearance {
+            isolate(false);
+            origin.set_value(None);
             flyout.set("appearance");
             if let Some(node) = appearance_trigger.get_untracked() {
                 let _ = node.focus();
@@ -704,7 +791,6 @@ pub fn App() -> impl IntoView {
             return;
         }
         if editor.locked() {
-            editor.message.set("Save or discard the protected draft before navigating.".into());
             return;
         }
         close_palette();
@@ -716,10 +802,7 @@ pub fn App() -> impl IntoView {
                 open_wiki();
                 editor.reset_draft();
             }
-            PaletteAction::Article(id) => {
-                open_wiki();
-                editor.open(id);
-            }
+            PaletteAction::Article(id) => editor.open(id),
             PaletteAction::Map(id) => atlas.palette_open_map(id),
             PaletteAction::Feature(target) => atlas.open_history_target(target),
             PaletteAction::Event(id) => chronology.enter(Some(id)),
@@ -736,19 +819,36 @@ pub fn App() -> impl IntoView {
         })
     });
     let pending = Memo::new(move |_| editor.locked());
+    // Send only one guard update at a time. A delayed clean acknowledgement
+    // must never overwrite a newer dirty state. Coalesce changes while waiting.
+    let syncing = RwSignal::new(false);
+    let guard_warning = RwSignal::new(false);
     Effect::new(move |_| {
-        let pending = pending.get();
+        pending.get();
+        if syncing.get_untracked() {
+            return;
+        }
+        syncing.set(true);
         spawn_local(async move {
-            if let Err(error) = api::call::<()>(
-                "editor_pending",
-                std::collections::BTreeMap::from([("pending", pending)]),
-            )
-            .await
-            {
-                editor.message.set(format!(
-                    "Could not update the window close warning: {error}"
-                ));
+            let mut retried = false;
+            loop {
+                let value = pending.get_untracked();
+                let failed = api::call::<()>(
+                    "editor_pending",
+                    std::collections::BTreeMap::from([("pending", value)]),
+                )
+                .await
+                .is_err();
+                guard_warning.set(failed);
+                if pending.get_untracked() != value {
+                    retried = false;
+                } else if failed && !retried {
+                    retried = true;
+                } else {
+                    break;
+                }
             }
+            syncing.set(false);
         });
     });
     editor.run(async move {
@@ -783,11 +883,8 @@ pub fn App() -> impl IntoView {
                 }
             }
             on:keydown=move |event: web_sys::KeyboardEvent| {
-                if (event.ctrl_key() || event.meta_key()) && event.key().eq_ignore_ascii_case("k") {
-                    event.prevent_default();
-                    palette_keyboard.set(true);
-                    open_palette();
-                } else if event.key() == "Escape" && !flyout.get_untracked().is_empty() {
+                if !event.is_composing() && !event.default_prevented()
+                    && event.key() == "Escape" && !flyout.get_untracked().is_empty() {
                     event.prevent_default();
                     close_palette();
                 }
@@ -797,20 +894,20 @@ pub fn App() -> impl IntoView {
                 <svg class="lf-logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M3 3H17L22 8H9V15H19L14 21H9V29H3Z M19 11L29 11V17L23 23H17L23 17H19Z"/></svg>
                 <h1>"Loreforge"</h1>
                 <span class="lf-title-path">{move || editor.workspace.with(|w| w.path.clone())}</span>
-                <button class="lf-palette-trigger" node_ref=palette_trigger aria-label="Command palette"
+                <button class="lf-palette-trigger" aria-controls="lf-palette" node_ref=palette_trigger aria-label="Command palette" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
                     aria-expanded=move || (flyout.get() == "palette").to_string()
                     on:click=move |_| { palette_keyboard.set(false); open_palette(); }>"Search & commands" <kbd>"Ctrl+K"</kbd></button>
             </div>
             <div class="lf-menu">
                 <div class="lf-menu-anchor">
-                    <button node_ref=workspace_trigger aria-expanded=move || (flyout.get() == "workspace").to_string()
+                    <button aria-controls="lf-workspace" node_ref=workspace_trigger aria-expanded=move || (flyout.get() == "workspace").to_string()
                         on:click=move |_| flyout.update(|v| *v = if *v == "workspace" { "" } else { "workspace" })>"Workspace"</button>
-                    <div class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "workspace"><WorkspaceControls editor/></div>
+                    <div id="lf-workspace" class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "workspace"><WorkspaceControls editor/></div>
                 </div>
                 <div class="lf-menu-anchor">
-                    <button node_ref=new_trigger class="lf-primary" aria-expanded=move || (flyout.get() == "new").to_string()
+                    <button aria-controls="lf-new" node_ref=new_trigger class="lf-primary" aria-expanded=move || (flyout.get() == "new").to_string()
                         on:click=move |_| flyout.update(|v| *v = if *v == "new" { "" } else { "new" })>"+ New"</button>
-                    <div class="lf-flyout lf-new" hidden=move || flyout.get() != "new">
+                    <div id="lf-new" class="lf-flyout lf-new" hidden=move || flyout.get() != "new">
                         <button disabled=move || editor.locked() on:click=move |_| {
                             open_wiki(); editor.reset_draft(); close_palette();
                         }>"Article"</button>
@@ -826,23 +923,23 @@ pub fn App() -> impl IntoView {
                     </div>
                 </div>
                 <div class="lf-menu-anchor">
-                    <button node_ref=appearance_trigger aria-expanded=move || (flyout.get() == "appearance").to_string()
+                    <button aria-controls="lf-appearance" node_ref=appearance_trigger aria-expanded=move || (flyout.get() == "appearance").to_string()
                         on:click=move |_| flyout.update(|v| *v = if *v == "appearance" { "" } else { "appearance" })>"Appearance"</button>
-                    <div class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "appearance"><AppearanceControls appearance/></div>
+                    <div id="lf-appearance" class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "appearance"><AppearanceControls appearance/></div>
                 </div>
                 <div class="lf-layout-actions">
-                    <button aria-pressed=move || nav_open.get().to_string()
+                    <button aria-pressed=move || (!focus.get() && nav_open.get()).to_string()
                         disabled=move || editor.atlas_active.get() || editor.chronology_active.get()
                         on:click=move |_| {
+                            let open = focus.get_untracked() || !nav_open.get_untracked();
                             focus.set(false);
-                            let open = !nav_open.get_untracked();
                             nav_override.set(open);
                             appearance.nav_open.set(open);
                         }>"Navigator"</button>
-                    <button aria-pressed=move || inspector_open.get().to_string()
+                    <button aria-pressed=move || (!focus.get() && inspector_open.get()).to_string()
                         on:click=move |_| {
+                            let open = focus.get_untracked() || !inspector_open.get_untracked();
                             focus.set(false);
-                            let open = !inspector_open.get_untracked();
                             inspector_override.set(open);
                             appearance.inspector_open.set(open);
                         }>"Inspector"</button>
@@ -855,7 +952,7 @@ pub fn App() -> impl IntoView {
         <div class="lf-workbench">
             <nav class="app-tabs lf-rail" aria-label="Sections">
                 <button aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
-                    disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
+                    disabled=move || editor.busy.get() || editor.vector_pending.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
                     on:click=move |_| open_wiki()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Zm0 13h14M9 8h6M9 12h6"/></svg>"Wiki"</button>
                 <button aria-pressed=move || (editor.atlas_active.get() && !atlas.has_vector()).to_string()
                     disabled=move || editor.locked()
@@ -909,7 +1006,7 @@ pub fn App() -> impl IntoView {
                     }/>
                 </nav>
             </aside>
-            <ArticleEditor editor atlas chronology/>
+            <ArticleEditor editor atlas chronology show_mentions=Signal::derive(move || inspector_open.get() && !focus.get())/>
         </main>
         <AtlasPanel state=atlas inspector_open vector_launch/>
         <ChronologyPanel state=chronology atlas inspector_open/>
@@ -917,11 +1014,12 @@ pub fn App() -> impl IntoView {
         </div>
         <p class="status" role="status" aria-live="polite">
             <span>{move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}</span>
+            <span hidden=move || !guard_warning.get() role="alert">"Close warning unavailable. Save before closing."</span>
             <span class="lf-status-mode">{move || if editor.draft.with(Draft::dirty) { "Unsaved article" } else { "Local workspace" }}</span>
         </p>
         <div class="lf-palette-shade" hidden=move || flyout.get() != "palette"
             on:click=move |_| close_palette()></div>
-        <section class="lf-palette lf-flyout" class:lf-keyboard=move || palette_keyboard.get() aria-label="Search and commands" role="dialog" aria-modal="true"
+        <section id="lf-palette" class="lf-palette lf-flyout" class:lf-keyboard=move || palette_keyboard.get() aria-label="Search and commands" role="dialog" aria-modal="true"
             hidden=move || flyout.get() != "palette"
             on:keydown=move |event: web_sys::KeyboardEvent| {
                 if event.key() != "Tab" { return; }
@@ -954,6 +1052,7 @@ pub fn App() -> impl IntoView {
                 <input node_ref=palette_input aria-label="Search commands and articles" placeholder="Find articles, maps, events or commands…"
                     prop:value=move || query.get() on:input=move |event| query.set(event_target_value(&event))
                     on:keydown=move |event: web_sys::KeyboardEvent| {
+                        if event.is_composing() { return; }
                         let count = palette_results.with(Vec::len);
                         match event.key().as_str() {
                             "ArrowDown" if count > 0 => {
@@ -975,16 +1074,27 @@ pub fn App() -> impl IntoView {
                     }/>
                 <button node_ref=palette_close on:click=move |_| close_palette()>"Close"</button>
             </div>
+            <span class="lf-sr-only" role="status" aria-atomic="true">{move || {
+                let index = palette_selected.get();
+                palette_results.with(|items| {
+                    items.get(index).map_or_else(|| "No matching results".to_owned(), |row| {
+                        let blocked = row.action != PaletteAction::Appearance && editor.locked();
+                        format!("{} of {}, {}, {}{}", index + 1, items.len(), row.label, row.detail,
+                            if blocked { ", unavailable until edits are resolved" } else { "" })
+                    })
+                })
+            }}</span>
             <div class="lf-palette-results">
                 {move || palette_results.get().into_iter().enumerate().map(|(i, entry)| {
                     let action = entry.action;
                     let always_available = action == PaletteAction::Appearance;
-                    view! { <button class:lf-current=move || palette_selected.get() == i
+                    view! { <button id=format!("lf-result-{i}") class:lf-current=move || palette_selected.get() == i
                         disabled=move || !always_available && editor.locked()
                         on:click=move |_| execute_palette(action.clone())>{entry.label}<small>{entry.detail}</small></button> }
                 }).collect_view()}
                 <p hidden=move || !palette_results.with(Vec::is_empty)>"No matching commands or loaded world records."</p>
             </div>
+            <small hidden=move || !editor.locked()>"Navigation is unavailable during an operation or unresolved edit. Finish it or cancel the preview first."</small>
             <small>"Arrow keys or Tab to select · Enter to open · Esc to dismiss. Maps and events use loaded data."</small>
         </section>
         </div>
@@ -1090,8 +1200,13 @@ fn utf16_byte(value: &str, cursor: usize) -> usize {
 }
 
 #[component]
-fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState) -> impl IntoView {
-    let mode = RwSignal::new("edit");
+fn ArticleEditor(
+    editor: Editor,
+    atlas: AtlasState,
+    chronology: ChronologyState,
+    show_mentions: Signal<bool>,
+) -> impl IntoView {
+    let mode = editor.article_mode;
     let tabs = RwSignal::new(Vec::<(String, String)>::new());
     let tab_generation = RwSignal::new(0_u32);
     let tab_source = Memo::new(move |_| {
@@ -1133,7 +1248,7 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
         })
     });
     let mentions = Memo::new(move |_| {
-        if editor.atlas_active.get() || editor.chronology_active.get() {
+        if !show_mentions.get() || editor.atlas_active.get() || editor.chronology_active.get() {
             return BTreeSet::new();
         }
         lookup.with(|lookup| {
@@ -1184,7 +1299,7 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
     view! {
         <section class="editor lf-article" aria-label="Article editor">
             <div class="lf-article-header">
-            <div class="lf-document-tab" aria-label="Open articles">
+            <div class="lf-document-tab" role="group" aria-label="Open articles">
                 <For each=move || tabs.get() key=|(target, slug)| (target.clone(), slug.clone()) children=move |(target, slug)| {
                     let close_id = target.clone();
                     let current = slug.clone();
@@ -1235,6 +1350,7 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                 disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
                 on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
             <Show when=move || editor.draft.with(|draft| draft.expected.is_some())>
+                <details class="lf-rename"><summary>"Rename / move"</summary>
                 <form class="controls" on:submit=move |event| {
                     event.prevent_default();
                     editor.rename(rename_to.get_untracked());
@@ -1244,8 +1360,9 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                         disabled=move || editor.locked() on:input=move |event| rename_to.set(event_target_value(&event))/>
                     <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
                 </form>
+                </details>
             </Show>
-            <div class="controls lf-view-switch" aria-label="Article view">
+            <div class="controls lf-view-switch" role="group" aria-label="Article view">
                 <button aria-pressed=move || (mode.get() == "edit").to_string() on:click=move |_| mode.set("edit")>"Edit"</button>
                 <button aria-pressed=move || (mode.get() == "read").to_string() on:click=move |_| mode.set("read")>"Read"</button>
                 <button aria-pressed=move || (mode.get() == "split").to_string() on:click=move |_| mode.set("split")>"Split"</button>

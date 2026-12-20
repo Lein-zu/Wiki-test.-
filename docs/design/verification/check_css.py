@@ -29,6 +29,10 @@ with sync_playwright() as p:
             assert m["visibleWidth"] > 0 and m["visibleHeight"] > 0, (width, height, module, m)
             assert not m["horizontalPageOverflow"], (width, height, module, m)
             measurements.append(dict(screen=[width,height],module=module,**m))
+            if module == 3:
+                event = page.locator(".timeline-event.uncertain").first
+                assert event.evaluate("e=>getComputedStyle(e).borderTopStyle") == "dashed"
+                assert "repeating-linear-gradient" in event.evaluate("e=>getComputedStyle(e).backgroundImage")
             if width == 1366:
                 page.screenshot(path=HERE/f"css-{['wiki','atlas','vector','chronology'][module]}-1366.png")
     page.set_viewport_size({"width": 1366, "height": 768})

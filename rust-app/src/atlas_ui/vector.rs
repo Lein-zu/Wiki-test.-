@@ -29,7 +29,6 @@ pub(super) struct State {
     preview: RwSignal<Option<Arc<Document>>>,
     selection: RwSignal<Vec<String>>,
     focus: RwSignal<bool>,
-    dock: RwSignal<bool>,
     tool: RwSignal<String>,
     knots: RwSignal<Vec<Knot>>,
     drag: RwSignal<Option<tools::Drag>>,
@@ -44,6 +43,9 @@ pub(super) struct State {
     offer: RwSignal<Option<v::SketchData>>,
 }
 impl State {
+    pub(super) fn preview_pending(self) -> bool {
+        self.preview.with(Option::is_some)
+    }
     pub(super) fn can_date(self) -> bool {
         self.knots.with(Vec::is_empty) && self.preview.with(Option::is_none)
     }
@@ -53,7 +55,6 @@ impl State {
             preview: RwSignal::new(None),
             selection: RwSignal::new(vec![]),
             focus: RwSignal::new(false),
-            dock: RwSignal::new(true),
             tool: RwSignal::new("Select".into()),
             knots: RwSignal::new(vec![]),
             drag: RwSignal::new(None),
@@ -474,7 +475,8 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
     <section class="vector-studio" class:vector-focus=move||v.focus.get()>
     <div class="vector-row">
     <button on:click=move|_|v.focus.update(|x|*x = !*x)>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
-    <button aria-pressed=move || (v.dock.get() && inspector_open.get()).to_string() on:click=move|_| { if !inspector_open.get_untracked() { inspector_open.set(true); v.dock.set(true); } else { v.dock.update(|x|*x = !*x); } }>"Vector inspector"</button>
+    <button hidden=move || !v.focus.get() aria-pressed=move || inspector_open.get().to_string()
+        on:click=move |_| inspector_open.update(|open| *open = !*open)>"Vector inspector"</button>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
     <button on:click=move|_|a.zoom_vector(0.,None)>"Fit"</button>
     <button aria-label="Zoom in" on:click=move|_|a.zoom_vector(1.25,None)>"+"</button>
@@ -504,7 +506,7 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
     </div>
     <div class="vector-main">
     <Board a/>
-    <aside hidden=move||!v.dock.get()||!inspector_open.get() aria-label="Vector inspector"><Dock a/></aside>
+    <aside hidden=move||!inspector_open.get() aria-label="Vector inspector"><Dock a/></aside>
     </div>
     <div role="status">{move||format!("{} · {} selected · {:.0}% · {}",if a.historical(){"Inspect date".into()}else{v.tool.get()},v.selection.with(Vec::len),a.camera.get().zoom*100.,v.message.get())}</div>
     </section>

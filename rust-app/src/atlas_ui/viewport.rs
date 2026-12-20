@@ -126,6 +126,9 @@ struct TileImageData {
 }
 
 fn tiles(state: AtlasState) -> Vec<TileImageData> {
+    if !state.editor.atlas_active.get() {
+        return Vec::new();
+    }
     let Some(map) = state.open.get() else {
         return Vec::new();
     };
@@ -647,12 +650,15 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
     let drawn = StoredValue::new_local(Vec::<Drawn>::new());
     let drawn_version = RwSignal::new(0_u32);
     Effect::new(move |_| {
+        if !state.editor.atlas_active.get() {
+            return;
+        }
         drawn.set_value(draw_features(state));
         drawn_version.update(|version| *version = version.wrapping_add(1));
     });
     let zoom = Memo::new(move |_| state.camera.get().zoom);
     let handles = Memo::new(move |_| {
-        if state.historical() {
+        if !state.editor.atlas_active.get() || state.historical() {
             return Vec::new();
         }
         if state.topology.get() == Topology::Select
@@ -670,13 +676,16 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             .collect::<Vec<_>>()
     });
     let preview = Memo::new(move |_| {
-        if state.historical() {
+        if !state.editor.atlas_active.get() || state.historical() {
             (String::new(), Vec::new())
         } else {
             sketch_path(state)
         }
     });
     let feature_handle = move || {
+        if !state.editor.atlas_active.get() {
+            return Vec::new();
+        }
         let Some(map) = state.open.get() else {
             return Vec::new();
         };
@@ -741,6 +750,7 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
                 }
             }
             on:keydown=move |ev: web_sys::KeyboardEvent| {
+                if ev.ctrl_key() || ev.meta_key() || ev.alt_key() || ev.is_composing() || ev.default_prevented() { return; }
                 let delta = match ev.key().as_str() {
                     "ArrowLeft" => [75.0, 0.0],
                     "ArrowRight" => [-75.0, 0.0],
@@ -782,7 +792,12 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             on:pointerleave=move |_| {
                 if !drag.with_untracked(|d| d.is_some_and(|d| d.panning)) { drag.set(None); }
             }
-            on:pointercancel=move |_| drag.set(None)
+            on:pointercancel=move |ev: PointerEvent| {
+                if drag.with_untracked(|d| d.is_some_and(|d| d.id == ev.pointer_id())) { drag.set(None); }
+            }
+            on:lostpointercapture=move |ev: PointerEvent| {
+                if drag.with_untracked(|d| d.is_some_and(|d| d.id == ev.pointer_id())) { drag.set(None); }
+            }
             on:pointerup=move |ev: PointerEvent| {
                 let Some(current) = drag.get_untracked().filter(|d| d.id == ev.pointer_id()) else { return; };
                 drag.set(None);

@@ -78,6 +78,8 @@ impl AtlasState {
     pub(crate) fn new(editor: Editor, chronology: ChronologyState) -> Self {
         let open: RwSignal<Option<Arc<OpenMap>>> = RwSignal::new(None);
         let vector = vector::State::new();
+        // Recovery persists knots, not the outstanding native plan receipt.
+        Effect::new(move |_| editor.vector_pending.set(vector.preview_pending()));
         let map_id = Memo::new(move |_| {
             open.with(|m| m.as_ref().map(|m| m.map.id.clone()))
                 .or_else(|| vector.id())
@@ -409,13 +411,13 @@ impl AtlasState {
     }
 
     fn open_id(self, id: String, focus: Option<FeatureLink>) {
+        if self.editor.locked() {
+            return;
+        }
         if id.is_empty() {
             self.open.set(None);
             self.vector.clear();
             self.sketch.set(None);
-            return;
-        }
-        if self.editor.locked() {
             return;
         }
         self.editor.run(async move {
@@ -569,7 +571,7 @@ pub(crate) fn AtlasPanel(
             <section class="atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
                 <div class="atlas-bar">
                     <label>"Map"
-                        <select aria-label="Map" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
+                        <select aria-label="Map" disabled=move || editor.locked()
                             prop:value=move || state.open.with(|map| map.as_ref().map(|m| m.map.id.clone()).or_else(||state.vector.id()).unwrap_or_default())
                             on:change=move |ev| {
                                 delete.set(false);
@@ -587,6 +589,7 @@ pub(crate) fn AtlasPanel(
                     <button disabled=move || editor.busy.get() on:click=move |_| state.refresh()>"Reload map list"</button>
                     <form class="controls" on:submit=move |ev| {
                         ev.prevent_default();
+                        if editor.locked() { return; }
                         #[derive(Serialize)]
                         struct Import { title: String }
                         editor.run(async move {
@@ -602,7 +605,7 @@ pub(crate) fn AtlasPanel(
                     }>
                         <label>"Map name" <input prop:value=move || title.get() maxlength="100"
                             on:input=move |ev| title.set(event_target_value(&ev))/></label>
-                        <button disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
+                        <button disabled=move || editor.locked() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
                     </form>
                     <vector::Launch state title vector_launch/>
                 </div>

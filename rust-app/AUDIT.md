@@ -1,5 +1,15 @@
 # Loreforge desktop engineering audit
 
+## Phase 4 · Meridian Pastel · December 20, 2026
+
+Audited the design branch at 09f484168f6c79457dc88b662b24e2fb25b228e6. See the [final design audit](../docs/design/FINAL_DESIGN_AUDIT.md) and [performance evidence](../docs/design/PERFORMANCE_RESULTS.md). **Keep the desktop build in preview.** Previous native results below belong to the revisions named there.
+
+- Editor now serializes close-guard updates, resamples after completion, retries one failed update and retains a separate failure warning. There is still a delivery interval before native acknowledgement. Kill, crash and failed IPC cannot guarantee recovery of unsaved Wiki text.
+- Pending vector plans block replacement and workspace navigation independently of durable sketch recovery. Apply and Cancel retain their existing receipt path. Control shortcuts no longer fall through to letter tools. The vector inspector uses one visibility source, with a temporary control in fullscreen.
+- Hidden work skips raster tile enumeration, feature drawing, handle and sketch generation, Timeline visible rows and collapsed Wiki mention resolution. On return raster tiles may need fresh requests. Measure this tradeoff. No changes to core, Tauri, storage, permissions, dependencies, cache sizes, refitting, Git or the fixture content.
+- The command dialog tracks the invoking control, excludes the mounted background from focus, exposes keyboard selection feedback and uses a cleaned-up window listener. Scope and verify these behaviors in the three release-WASM smoke tests. Browser bridges cannot establish native keyboard or close interception behavior.
+- Node layout policy and production token checks passed locally, as did Python syntax and the pinned SVG audit. Cargo, Trunk, Chromium and the compiled vector bridge were unavailable. Run locked tests, lint, packaging, actual WebView interactions and paired profiling before release.
+
 ## Vector editor stabilization · December 20, 2026
 
 The editor remains an engineering preview. The desktop command path is much faster, but a 30,000-road edit still exceeded the 50 ms target at the median. The original functional API has no demonstrated speedup. See the [implementation record](docs/vector-editor/implementation.md) for the wire contract and [drawing guide](VECTOR.md) for the user workflow.

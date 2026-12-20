@@ -136,7 +136,7 @@ pub(crate) fn AppearanceControls(appearance: Appearance) -> impl IntoView {
             <label><input type="checkbox" prop:checked=move || appearance.reduced.get()
                 on:change=move |e| appearance.reduced.set(event_target_checked(&e))/>"Reduce motion"</label>
             <label>"Navigator width"
-                <input type="range" min="180" max="340" step="4" prop:value=move || appearance.nav.get()
+                <input type="range" min="180" max="340" step="2" prop:value=move || appearance.nav.get()
                     on:input=move |e| {
                         if let Ok(width) = event_target_value(&e).parse::<u32>() {
                             appearance.nav.set(width.clamp(180, 340));
@@ -145,7 +145,7 @@ pub(crate) fn AppearanceControls(appearance: Appearance) -> impl IntoView {
                 <output>{move || format!("{} px", appearance.nav.get())}</output>
             </label>
             <label>"Inspector width"
-                <input type="range" min="240" max="360" step="4" prop:value=move || appearance.inspector.get()
+                <input type="range" min="240" max="360" step="2" prop:value=move || appearance.inspector.get()
                     on:input=move |e| {
                         if let Ok(width) = event_target_value(&e).parse::<u32>() {
                             appearance.inspector.set(width.clamp(240, 360));

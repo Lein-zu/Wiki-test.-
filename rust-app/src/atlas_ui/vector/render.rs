@@ -661,7 +661,7 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
         }
     };
     view! {<div class="vector-stage"><canvas node_ref=node tabindex="0" class="vector-board" aria-label="Vector map. V selects, N edits nodes, P draws, Enter finishes, Escape cancels."
-    on:pointerdown=pointer("down") on:pointermove=pointer("move") on:pointerup=pointer("up") on:pointercancel=pointer("cancel")
+    on:pointerdown=pointer("down") on:pointermove=pointer("move") on:pointerup=pointer("up") on:pointercancel=pointer("cancel") on:lostpointercapture=pointer("cancel")
     on:keydown=move|ev|tools::shortcut(a,ev) on:keyup=move|ev|if ev.key()==" "{a.vector.space.set(false)}
     on:blur=move|_|a.vector.space.set(false)
     on:wheel=move|ev|{ev.prevent_default();a.zoom_vector((-ev.delta_y()*0.002).clamp(-1.,1.).exp(),Some([ev.offset_x().into(),ev.offset_y().into()]))}

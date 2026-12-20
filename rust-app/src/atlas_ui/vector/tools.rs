@@ -505,10 +505,19 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
 pub(super) fn shortcut(a: AtlasState, ev: web_sys::KeyboardEvent) {
     let v = a.vector;
     let key = ev.key().to_lowercase();
-    let ids = v.selection.get_untracked();
     let cmd = ev.ctrl_key() || ev.meta_key();
+    if ev.is_composing()
+        || ev.default_prevented()
+        || ev.alt_key()
+        || (cmd && !matches!(key.as_str(), "z" | "y" | "s" | "d" | "g"))
+    {
+        return;
+    }
+    let ids = v.selection.get_untracked();
     match key.as_str() {
         " " => v.space.set(true),
+        "escape" if a.editor.busy.get_untracked() => return,
+        "escape" if v.preview.with_untracked(Option::is_some) => v.preview.set(None),
         "escape" => v.cancel(),
         "0" => a.zoom_vector(0., None),
         "+" | "=" => a.zoom_vector(1.25, None),

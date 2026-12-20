@@ -25,10 +25,20 @@ let article = "# Capital\n\n[[Dock]] and [[Missing Place]].\n\n<!-- loreforge-id
 let workspace = {generation:1,path:"/synthetic/atlas",is_default:true,is_git:false,git:null,git_note:null};
 const save = () => {localStorage.setItem("mock-map",JSON.stringify(current)); return structuredClone(current);};
 window.__ATLAS_CALLS = [];
+window.guard = {active:0, peak:0, fail:false, hold:false, last:null};
 window.__TAURI__ = { core: { invoke: async (cmd, args) => {
     window.__ATLAS_CALLS.push([cmd,args]);
     switch(cmd) {
-      case "editor_pending": return null;
+      case "editor_pending": {
+        const guard = window.guard;
+        guard.peak = Math.max(++guard.active,guard.peak);
+        try {
+          if (guard.hold) await new Promise(resolve => { guard.release = resolve; });
+          if (guard.fail) throw "mock guard unavailable";
+          guard.last = args.pending;
+          return null;
+        } finally { guard.active--; }
+      }
       case "workspace": return [workspace,null];
       case "sample_workspace":
         if (args.generation !== workspace.generation) throw "stale workspace";
@@ -102,6 +112,12 @@ with sync_playwright() as playwright:
     page.on("pageerror", lambda error: exceptions.append(str(error)))
     page.add_init_script(bridge)
     page.goto(f"http://127.0.0.1:{server.server_port}")
+    expect(page.locator(".lf-shell")).to_be_visible()
+    page.keyboard.press("Control+k")  # No prior focus inside the workbench.
+    expect(page.get_by_label("Search commands and articles")).to_be_focused()
+    expect(page.locator(".lf-workbench")).to_have_attribute("inert", "")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="Command palette")).to_be_focused()
     page.get_by_role("button", name="Skip onboarding", exact=True).click()
     expect(page.get_by_role("button", name="Skip onboarding", exact=True)).to_have_count(0)
     assert not page.evaluate("window.__ATLAS_CALLS.some(([cmd]) => cmd === 'sample_workspace')")
@@ -122,7 +138,7 @@ with sync_playwright() as playwright:
     assert not page.evaluate("window.__ATLAS_CALLS.some(([cmd,args]) => cmd === 'sample_workspace' && args.reset)")
     page.get_by_role("button", name="Reset sample workspace…", exact=True).click()
     page.get_by_role("button", name="Open fresh copy", exact=True).click()
-    expect(page.get_by_text("/sample/fresh", exact=True)).to_be_visible()
+    expect(page.locator(".lf-title-path")).to_have_text("/sample/fresh")
     page.get_by_role("button", name="Workspace", exact=True).click()
     page.get_by_role("button", name="Return to my workspace", exact=True).click()
     page.get_by_role("button", name="Workspace", exact=True).click()
@@ -135,18 +151,26 @@ with sync_playwright() as playwright:
     expect(palette.get_by_role("button", name=re.compile("Dock"))).to_be_visible()
     page.keyboard.press("Escape")
     expect(palette).to_be_hidden()
-    expect(page.get_by_role("button", name="Command palette")).to_be_focused()
+    expect(page.get_by_role("button", name="Workspace", exact=True)).to_be_focused()
     page.get_by_role("button", name="Appearance", exact=True).click()
-    page.get_by_label("Appearance", exact=True).select_option("dark")
+    page.get_by_role("combobox", name="Appearance", exact=True).select_option("dark")
     expect(page.locator(".lf-shell")).to_have_attribute("data-theme", "dark")
     page.get_by_label("Performance mode").check()
     expect(page.locator(".lf-shell")).to_have_attribute("data-performance", "true")
-    page.get_by_label("Appearance", exact=True).select_option("light")
+    expect(page.locator("#lf-appearance")).to_have_css("box-shadow", "none")
+    expect(page.locator("#lf-appearance")).to_have_css("animation-duration", "0s")
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-dark-performance.png")
+    page.get_by_role("combobox", name="Appearance", exact=True).select_option("light")
     page.get_by_label("Performance mode").uncheck()
     page.get_by_role("button", name="Appearance", exact=True).click()
 
-    expect(page.get_by_text("/synthetic/atlas", exact=True)).to_be_visible()
+    expect(page.locator(".lf-title-path")).to_have_text("/synthetic/atlas")
     page.get_by_role("button", name="Tutorials", exact=True).click()
+    page.get_by_role("button", name="Read", exact=True).click()
+    page.get_by_role("button", name="+ New", exact=True).click()
+    page.locator("#lf-new").get_by_role("button", name="Article", exact=True).click()
+    expect(page.get_by_label("Markdown", exact=True)).to_be_visible()
     page.get_by_role("button", name="Atlas", exact=True).click()
     page.get_by_label("Map", exact=True).select_option("a" * 32)
     expect(page.locator("svg image").first).to_have_attribute("href", re.compile(r"^blob:"))
@@ -203,6 +227,7 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Harbor", exact=True).click()
     page.get_by_role("button", name="Open linked article", exact=True).click()
     expect(page.get_by_label("Article slug", exact=True)).to_have_value("capital")
+    expect(page.locator(".atlas-svg image")).to_have_count(0)
     # Exercise wiki navigation and draft-safe autocomplete after the Atlas jump.
     page.get_by_role("button", name="Split", exact=True).click()
     expect(page.locator(".preview a.resolved")).to_have_count(1)
@@ -211,6 +236,37 @@ with sync_playwright() as playwright:
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-wiki.png")
     expect(page.locator(".preview a.resolved")).to_have_attribute("title", re.compile("The harbor dock"))
     editor_body = page.get_by_label("Markdown", exact=True)
+    page.wait_for_function("guard.active === 0 && guard.last === false")
+    page.evaluate("guard.hold = true")
+    editor_body.fill("Protected text")
+    page.wait_for_function("typeof guard.release === 'function'")
+    editor_body.evaluate("(e) => e.setSelectionRange(2,5)")
+    page.keyboard.press("Control+k")
+    expect(search).to_be_focused()
+    expect(palette.get_by_role("button", name=re.compile("Open Atlas"))).to_be_disabled()
+    page.keyboard.press("Escape")
+    expect(editor_body).to_be_focused()
+    assert editor_body.evaluate("e => [e.selectionStart,e.selectionEnd]") == [2,5]
+    page.get_by_role("button", name="Focus", exact=True).click()
+    expect(page.locator(".lf-article-inspector")).to_be_hidden()
+    page.get_by_role("button", name="Inspector", exact=True).click()
+    expect(page.locator(".lf-article-inspector")).to_be_visible()
+    page.set_viewport_size({"width": 683, "height": 384})
+    expect(page.locator(".lf-article-inspector")).to_be_hidden()
+    expect(editor_body).to_have_value("Protected text")
+    page.set_viewport_size({"width": 1280, "height": 920})
+    expect(page.locator(".lf-article-inspector")).to_be_visible()
+    page.get_by_role("button", name="Discard edits", exact=True).click()
+    page.evaluate("guard.hold = false; guard.release()")
+    page.wait_for_function("guard.active === 0 && guard.last === false")
+    assert page.evaluate("guard.peak") == 1
+    page.evaluate("guard.fail = true")
+    editor_body.fill("Guard error")
+    warning = page.locator(".status [role=alert]")
+    expect(warning).to_be_visible()
+    page.evaluate("guard.fail = false")
+    page.get_by_role("button", name="Discard edits", exact=True).click()
+    expect(warning).to_be_hidden()
     editor_body.fill("🐚 \\[[Doc")
     expect(page.locator(".wiki-suggestions")).to_have_count(0)
     editor_body.fill("🐚 [[Doc|the pier]]")
@@ -299,7 +355,9 @@ with sync_playwright() as playwright:
     form.get_by_label("Name",exact=True).fill("Retain me")
     expect(page.get_by_role("alert")).to_be_visible()
     expect(page.get_by_label("Map",exact=True)).to_be_disabled()
+    page.get_by_role("button", name="Workspace", exact=True).click()
     expect(page.get_by_role("button",name="Refresh disk")).to_be_disabled()
+    page.keyboard.press("Escape")
     expect(page.get_by_role("button",name="Wiki",exact=True)).to_be_disabled()
     expect(page.get_by_role("button",name="Apply feature")).to_be_enabled()
     page.get_by_role("button",name="Discard sketch").click()

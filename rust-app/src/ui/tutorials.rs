@@ -9,7 +9,7 @@ const TOPICS: &[(&str, &[&str])] = &[
     (
         "Workspaces",
         &[
-            "To start a world, create an empty folder (in the folder chooser or your file manager), then open it with Choose workspace. Default workspace opens the app-managed folder.",
+            "To start a world, create an empty folder (in the folder chooser or your file manager), then open it with Workspace → Choose workspace. Default workspace opens the app-managed folder.",
             "Loreforge remembers your regular workspace. Use Refresh disk after making changes from a text editor. Save or discard active drafts before switching.",
             "Open the sample workspace to practice. Its edits stay in its own folder. Return to my workspace switches back to the folder you were using.",
         ],
@@ -17,14 +17,14 @@ const TOPICS: &[(&str, &[&str])] = &[
     (
         "Writing articles",
         &[
-            "In Wiki, choose New article. Give it a unique slug like river-notes, then write a Markdown heading and a few lines. The preview updates while you type.",
+            "In Wiki, choose New article. Give it a unique slug like river-notes, then write a Markdown heading and a few lines. Choose Split to preview while you type, or Read to follow links.",
             "Save before closing the app. Unsaved Wiki text is kept in memory only. Search for a phrase from the article. Use the tag and property filters to organize related entries. Use Rename / move article to change a slug while keeping existing internal links resolvable.",
         ],
     ),
     (
         "Links and backlinks",
         &[
-            "In the sample, open Start Here and follow The Sere Basin. Hover a blue link for a preview. Open Fenward and look for Backlinks to find articles that point to it.",
+            "In the sample, open Start Here, choose Read and follow The Sere Basin. Hover a blue link for a preview. Open Fenward and look in the Inspector for Backlinks to find articles that point to it.",
             "In a practice article, type [[Fen to find suggestions, or use [[Fenward|western ferry town]] for a custom label. After saving, click a missing title to start a draft. A missing stable ID needs the original article restored. For an ambiguous title, choose a specific article with autocomplete.",
         ],
     ),
@@ -32,7 +32,7 @@ const TOPICS: &[(&str, &[&str])] = &[
         "Tags and properties",
         &[
             "In Wiki, open Tags & filters. Select geography/settlements and search for ferry. Tag filters include descendants and combine with the search field.",
-            "Open Fenward and expand Article metadata. Its Population is a number, Ferry landing is a boolean and Map position points to an Atlas marker. Try sorting by Population in Tags & filters.",
+            "Open Fenward and expand Article metadata in the Inspector. Its Population is a number, Ferry landing is a boolean and Map position points to an Atlas marker. Try sorting by Population in Tags & filters.",
             "Use Manage tags to create a colored practice tag such as geography/river-towns. Assign it using autocomplete, or select article rows and apply it under Bulk edit. Article metadata also lets you apply or save a property template.",
         ],
     ),
@@ -56,7 +56,7 @@ const TOPICS: &[(&str, &[&str])] = &[
     (
         "Git sync and recovery",
         &[
-            "Use a separate private GitHub lore repository. Clone it with system Git, set up your credential helper or SSH agent, then open the clone with Choose workspace. The practice copy has Git controls disabled.",
+            "Use a separate private GitHub lore repository. Clone it with system Git, set up your credential helper or SSH agent, then open the clone with Workspace → Choose workspace. The practice copy has Git controls disabled.",
             "Save each module, commit from its tab, then Pull. Review your commits and verify the destination is private before enabling Push. A diverged branch needs reconciliation in Git.",
             "If an article save conflicts, keep the draft under a new slug. Show revisions can load a Git version as a draft. Atlas and Timeline can reopen applied recovery drafts. Save a recovery copy of a conflicted map, or copy the Timeline recovery JSON before discarding its draft.",
         ],

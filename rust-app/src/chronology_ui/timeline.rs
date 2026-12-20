@@ -165,6 +165,9 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
         })
     });
     let visible = Memo::new(move |_| {
+        if !state.editor.chronology_active.get() {
+            return Vec::new();
+        }
         let window = state.window.get();
         let search = search.with(|s| s.trim().to_lowercase());
         let status = status.get();
@@ -428,6 +431,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                     }
                 }
                 on:keydown=move |ev: web_sys::KeyboardEvent| {
+                if ev.ctrl_key() || ev.meta_key() || ev.alt_key() || ev.is_composing() || ev.default_prevented() { return; }
                     match ev.key().as_str() {
                         "ArrowLeft" => nav(-1), "ArrowRight" => nav(1), "+" | "=" => zoom(true), "-" => zoom(false),
                         _ => return,
