@@ -667,4 +667,3 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
     on:wheel=move|ev|{ev.prevent_default();a.zoom_vector((-ev.delta_y()*0.002).clamp(-1.,1.).exp(),Some([ev.offset_x().into(),ev.offset_y().into()]))}
     ></canvas><canvas node_ref=overlay aria-hidden="true" class="vector-gesture"></canvas></div>}
 }
-

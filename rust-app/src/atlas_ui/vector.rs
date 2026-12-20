@@ -512,4 +512,3 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
     </section>
     }
 }
-

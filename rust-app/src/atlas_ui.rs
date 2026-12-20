@@ -812,4 +812,3 @@ pub(crate) fn ArticleMapLinks(atlas: AtlasState, stable: Signal<Option<String>>)
         </Show>
     }
 }
-

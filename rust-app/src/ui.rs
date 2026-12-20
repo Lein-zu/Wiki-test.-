@@ -549,9 +549,8 @@ pub fn App() -> impl IntoView {
     );
     let nav_open =
         RwSignal::new(appearance.nav_open.get_untracked() && width.get_untracked() >= 800);
-    let inspector_open = RwSignal::new(
-        appearance.inspector_open.get_untracked() && width.get_untracked() >= 1080,
-    );
+    let inspector_open =
+        RwSignal::new(appearance.inspector_open.get_untracked() && width.get_untracked() >= 1080);
     let nav_override = RwSignal::new(false);
     let inspector_override = RwSignal::new(false);
     let resize = StoredValue::new_local(None::<(web_sys::ResizeObserver, Closure<dyn FnMut()>)>);
@@ -691,74 +690,72 @@ pub fn App() -> impl IntoView {
             editor.chronology_active.set(false);
         }
     };
-    let palette_results = Memo::new(move |_| {
-        if flyout.get() != "palette" {
-            return Vec::new();
-        }
-        let q = query.with(|q| q.trim().to_lowercase());
-        let mut results = Vec::new();
-        for (label, action) in [
-            ("Open Wiki", PaletteAction::Wiki),
-            ("Open Atlas", PaletteAction::Atlas),
-            ("Open Timeline", PaletteAction::Timeline),
-            ("New article", PaletteAction::NewArticle),
-            ("Appearance settings", PaletteAction::Appearance),
-        ] {
-            if label.to_lowercase().contains(&q) {
-                results.push(PaletteEntry {
-                    label: label.into(),
-                    detail: "Command".into(),
-                    action,
-                });
+    let palette_results =
+        Memo::new(move |_| {
+            if flyout.get() != "palette" {
+                return Vec::new();
             }
-        }
-        if !q.is_empty() {
-            editor.catalog.with(|catalog| {
-                results.extend(catalog.suggestions(&q).map(|article| PaletteEntry {
-                    label: article.title.clone(),
-                    detail: format!("Wiki · {}", article.id),
-                    action: PaletteAction::Article(article.id.clone()),
-                }));
-            });
-            results.extend(
-                atlas
-                    .palette_maps(&q)
-                    .into_iter()
-                    .map(|(id, title)| PaletteEntry {
+            let q = query.with(|q| q.trim().to_lowercase());
+            let mut results = Vec::new();
+            for (label, action) in [
+                ("Open Wiki", PaletteAction::Wiki),
+                ("Open Atlas", PaletteAction::Atlas),
+                ("Open Timeline", PaletteAction::Timeline),
+                ("New article", PaletteAction::NewArticle),
+                ("Appearance settings", PaletteAction::Appearance),
+            ] {
+                if label.to_lowercase().contains(&q) {
+                    results.push(PaletteEntry {
+                        label: label.into(),
+                        detail: "Command".into(),
+                        action,
+                    });
+                }
+            }
+            if !q.is_empty() {
+                editor.catalog.with(|catalog| {
+                    results.extend(catalog.suggestions(&q).map(|article| PaletteEntry {
+                        label: article.title.clone(),
+                        detail: format!("Wiki · {}", article.id),
+                        action: PaletteAction::Article(article.id.clone()),
+                    }));
+                });
+                results.extend(atlas.palette_maps(&q).into_iter().map(|(id, title)| {
+                    PaletteEntry {
                         label: title,
                         detail: "Map".into(),
                         action: PaletteAction::Map(id),
-                    }),
-            );
-            results.extend(
-                atlas
-                    .palette_features(&q)
-                    .into_iter()
-                    .map(|(target, title)| PaletteEntry {
-                        label: title,
-                        detail: "Geography · current era".into(),
-                        action: PaletteAction::Feature(target),
-                    }),
-            );
-            chronology.open.with(|open| {
-                if let Some(open) = open {
-                    results.extend(
-                        open.document
-                            .events
-                            .iter()
-                            .filter(|event| event.title.to_lowercase().contains(&q))
-                            .take(6)
-                            .map(|event| PaletteEntry {
-                                label: event.title.clone(),
-                                detail: "Chronology event".into(),
-                                action: PaletteAction::Event(event.id.clone()),
-                            }),
-                    );
-                }
-            });
-        }
-        results
-    });
+                    }
+                }));
+                results.extend(
+                    atlas
+                        .palette_features(&q)
+                        .into_iter()
+                        .map(|(target, title)| PaletteEntry {
+                            label: title,
+                            detail: "Geography · current era".into(),
+                            action: PaletteAction::Feature(target),
+                        }),
+                );
+                chronology.open.with(|open| {
+                    if let Some(open) = open {
+                        results.extend(
+                            open.document
+                                .events
+                                .iter()
+                                .filter(|event| event.title.to_lowercase().contains(&q))
+                                .take(6)
+                                .map(|event| PaletteEntry {
+                                    label: event.title.clone(),
+                                    detail: "Chronology event".into(),
+                                    action: PaletteAction::Event(event.id.clone()),
+                                }),
+                        );
+                    }
+                });
+            }
+            results
+        });
     let palette_selected = RwSignal::new(0_usize);
     Effect::new(move |_| {
         let index = palette_selected.get();
@@ -1529,4 +1526,3 @@ fn History(editor: Editor) -> impl IntoView {
         </Show>
     }
 }
-

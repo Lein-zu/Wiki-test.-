@@ -477,4 +477,3 @@ pub(crate) fn ArticleEvents(
         })}
     }
 }
-
