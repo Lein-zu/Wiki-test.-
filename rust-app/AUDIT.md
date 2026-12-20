@@ -1,5 +1,118 @@
 # Loreforge desktop engineering audit
 
+## Vector editor stabilization · December 20, 2026
+
+The editor remains an engineering preview. The desktop command path is much faster, but a 30,000-road edit still exceeded the 50 ms target at the median. The original functional API has no demonstrated speedup. See the [implementation record](docs/vector-editor/implementation.md) for the wire contract and [drawing guide](VECTOR.md) for the user workflow.
+
+| Revision | Scope |
+| --- | --- |
+| [886e363](https://github.com/Lein-zu/Wiki-test.-/commit/886e363da807525de18d5e32e8278340ade4c340) | Audited baseline |
+| [8502291](https://github.com/Lein-zu/Wiki-test.-/commit/8502291c692bf83a75b6460242b7b98a5ec245e4) | Resident vertex plans, history, recovery replay and profiling harness |
+| [ab37aae](https://github.com/Lein-zu/Wiki-test.-/commit/ab37aae7b203095ffffbc2fad178dfeb872cc23c) | Spatial refitting, gesture overlay, save, SVG review and integration coverage |
+| [d70e376](https://github.com/Lein-zu/Wiki-test.-/commit/d70e3760b0bba22acaaa852a6969cd575f3d0062) | Tauri shared-vertex receipt test and verified installer source |
+
+### Reproduction and root causes
+
+Linux x86-64 sandbox, Intel Xeon Platinum 8573C, nine logical processors visible, Rust 1.100.1, default release flags and locked dependencies. Shared host, no frequency pinning or disk cache flush. Times below are local measurements, separate from the CI runners.
+
+Before changing production code I ran the original B workload. The 35,318,180-byte map contains 30,000 semantic roads, 300,000 vertices and twelve layers. The earlier 2.40 s, 464 ms, 1.77 s and 228 MiB figures came from another run. In this environment the original benchmark gave the following results. Each column is a single run.
+
+| B workload | Before | After |
+| --- | ---: | ---: |
+| Parse and validate | 967 ms | 924 ms |
+| Tree build | 169 ms | 203 ms |
+| Functional move returning a full second map | 685 ms | 726 ms |
+| Encode including validation | 546 ms | 852 ms |
+| Peak process RSS | 227.7 MiB | 227.0 MiB |
+
+The functional API still clones the map and validates the result. The final sample was slower for tree construction, movement and encoding. Repeat post-change runs ranged from 478 to 772 ms for the move. The query distribution in the final B run was 9.95, 12.51 and 167.26 µs at p50, p95 and p99. The returned UTF-8 change serialized to 45 bytes. A small reply did not imply a cheap edit.
+
+The separate command benchmark calls the same workspace service as Tauri. On the unchanged backend, the first Plan took 2,404 ms and Apply took 2,551 ms. Standalone measurements on this fixture were 390 ms to clone, 356 ms to validate and 617 ms to validate and encode. Those operations overlap and should not be summed. Both phases reconstructed the map and repeated global work. Recovery hashed the full map twice per patch. Once history was full, every subsequent edit rewrote the checkpoint. The UI rebuilt its spatial tree on each revision and subscribed the main canvas to transient gesture changes.
+
+### Corrections and safety boundaries
+
+* One disposable workspace session handles native vertex plans, recent undo and redo, and explicit saves. It checks every owner, including hidden objects and inherited locks. The proposal restores the original point. Incident lines are validated locally. A territorial move rechecks all territorial rings because changing an extent can change the global sweep budget.
+* Apply requires a single-use receipt and checks the exact disk content and recovery head. For canonical maps between 1 and 40 MiB, one temporary copy of the base enables direct byte comparisons. Other cases use a streamed digest. A scoped worker computes the proposed digest concurrently for large maps. In successive exploratory 100-edit runs the resident implementation measured 111 ms median, concurrent checks 81 ms, then direct comparison 64 ms. These runs document iteration on a shared host without isolating the causal contribution of each change.
+* Recovery verifies content-addressed blobs, links, inverse bytes, final checksum, canonical encoding and document invariants. Compaction at the count limit folds 17 entries and retains 48 recent inverses, subject to the byte budget. General edits derive the inverse from the removed bytes of one diff. Presentation edits skip orphan pruning. Explicit Save still validates the full map and external dependencies. Failed operations drop the disposable cache. Activation clears plans and cached state.
+* A vertex delta identifies the era, before and after coordinates and sorted owner IDs. Only a matching revision can refit spatial leaves and their ancestors. A mismatch rebuilds the tree. A transparent canvas handles pointer feedback. Slow pencil strokes now measure distance from the last accepted knot. Linear paths avoid a per-edge subdivision allocation. Historical filtering uses ordered lookups.
+
+### Command measurements
+
+The first edit below includes the initial durable checkpoint. Each entry is one observation from the same fixture generator and release configuration, rounded to milliseconds. The two smaller post-change first-edit samples come from the preceding isolated run of the resident path. The Open column uses the final run. It includes Plan and Apply without human review time, transport, frontend installation or explicit Save.
+
+| Roads | Open before / after | First edit before / after |
+| ---: | ---: | ---: |
+| 100 | 5.68 / 4.95 | 24.62 / 7.29 |
+| 1,000 | 42.68 / 20.42 | 185.54 / 19.42 |
+| 10,000 | 497.70 / 489.69 | 1,544.96 / 64.30 |
+| 30,000 | 1,174.56 / 1,245.99 | 4,954.82 / 293.62 |
+
+The post-change session used 100 edits per process, including checkpoint rotations. Quantiles use nearest ranks. CPU is process user plus system ticks at 100 Hz divided by wall time, as a percentage of one logical processor. Worker concurrency can exceed 100%. Peak RSS includes fixture creation, a simulated client string, recovery and Save. It excludes the desktop shell.
+
+| Roads | Median ms | p95 ms | p99 ms | Max ms | CPU | Peak MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 3.54 | 6.27 | 7.91 | 8.78 | 23% | 7.6 |
+| 1,000 | 4.70 | 6.96 | 12.85 | 16.77 | 31% | 15.1 |
+| 10,000 | 23.85 | 42.99 | 86.20 | 242.31 | 97% | 104.5 |
+| 30,000 | 67.90 | 152.33 | 337.93 | 409.75 | 112% | 254.4 |
+
+| Roads | Parse ms | Index ms | Undo ms | Redo ms | Restart ms | Save ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 3.75 | 0.15 | 2.75 | 1.89 | 5.47 | 10.17 |
+| 1,000 | 12.45 | 1.89 | 3.85 | 3.54 | 21.27 | 33.30 |
+| 10,000 | 157.07 | 37.40 | 37.63 | 54.37 | 357.27 | 705.02 |
+| 30,000 | 660.14 | 142.58 | 111.05 | 96.01 | 1,343.13 | 1,935.68 |
+
+The longer baseline replay yielded 29.18/49.37/89.43 ms at 100 roads and 319.86/562.10/620.04 ms at 1,000 roads for median/p95/p99. At 10,000 roads the 65th edit took 4.86 s. The session was interrupted before complete pre-change distributions for the two largest sizes could be retained. The original 30,000-road one-edit run recorded undo 2,303 ms, redo 2,090 ms, restart 1,193 ms, Save 3,088 ms and 325.8 MiB peak. Its history was shorter than in the table.
+
+On the final 30,000-road run the 65th edit took 410 ms as the journal folded older history. The 100th took 44 ms. Full candidate hashing, disk comparison, locating the vertex row and scanning owners still scale with document size. Checkpoint writes and file sync block the writer. Mutex wait time was not separately instrumented. The original kernel passed the memory goal. The full workspace exercise missed it by 4.4 MiB. Next priorities are measured incidence and offset indexes, the versioned digest tree in the transaction design and bounded checkpoint work. Never replace exact content checks with timestamps alone.
+
+Two adjacent territories sharing 1,500 edges measured 13.83/16.85/20.60 ms with a 106.70 ms maximum across 100 committed moves. An overlapping query and exact tests of all 10,000 coincident lines took 29.42 ms. The 30,000-object decorative fixture took 693 ms to parse, 78 ms to index and 152 ms for one functional transform. The 100,000-item case verified rejection at the existing 50,000-item cap. No editing claim is made above that cap.
+
+### Frontend and integration evidence
+
+The local Playwright run used headless Chromium 158.0.8127.0 at 1120 × 760 with release WASM, wasm-bindgen 0.2.130 and the project stylesheet. A temporary native Rust workspace serviced the interaction tests. The surrounding shell was mocked. The separate rendering phase supplied 30,000 decorative paths from JavaScript.
+
+* The time to reach 30,000 stroke calls was 1,814 ms. Fitted pan callback intervals measured 16.7/16.7/16.8 ms at median/p95/p99. Zoomed pan measured 16.7/16.8/16.8 ms, maximum 33.3 ms.
+* The rectangle drag produced 105 overlay previews with zero underlying path strokes. After five warmups, 100 requestAnimationFrame intervals measured 16.7/16.8/16.8 ms. This measured callback spacing around dispatched movements. It cannot establish native frame presentation, sustained freehand latency or input-to-photon delay.
+* At the final sample, proportional set sizes in KiB were 338,396 renderer, 43,078 browser, 30,316 GPU and 26,304 network service. Renderer CPU time was 8.28 seconds over the smoke process lifetime. The browser contains synthetic data and instrumentation. Adding this to the independent Rust peak would give a misleading total.
+
+Regression tests compare refitted queries against full rebuilds. They cover inherited locks, same-size external writes, invalid coordinates, 85 shared moves with undo and redo, compaction, restart, stale receipts after workspace switching, sample upgrades, timeline-protected deletion, article rename and a local Git fast-forward with a changed shared vertex. Existing suites exercise holes, disconnected regions, Boolean identities, affine round trips, typed properties, raster coexistence, concurrent writers and corrupt sketches. Chromium exercised inserting and moving a shared node, undo, promotion, saving, nested layers, Bézier drawing and sketch restoration. Live remote sync and all possible cross-module deletion sequences were not exercised.
+
+Inkscape 1.4 Plain SVG output exercised nested transforms, opacity, a titled cubic path and a four-span ellipse approximation. Graphviz 2.42.4 output was refused for its DTD. Both files are regression fixtures. Review mode reports flattening, approximations and omitted descriptions or comments. Unsupported CSS, scripts, clipping, images, patterns and text direction overrides fail explicitly. SVG is visual interchange. Properties, shared topology, article IDs, layers and event links require Atlas JSON. Full application interoperability and per-element loss reports remain open.
+
+### Reproduction
+
+Run from `rust-app`. Each workload should have its own process. For the original implementation use the baseline checkout with only the test harness copied over. Replace the section from `fn dense_semantic_roads` through EOF with the corresponding section of the tested integration test ending just before `fn move_plan`. Exclude new API tests. Run the new border workload on the current tree only.
+
+```sh
+cargo test --locked --release -p loreforge-core --test vector dense_semantic_roads -- --ignored --nocapture
+cargo test --locked --release -p loreforge-core --test vector roads -- --ignored --nocapture
+cargo test --locked --release -p loreforge-core --test vector dense_border_and_overlap -- --ignored --nocapture
+for n in 100 1000 10000 30000
+do
+    PROFILE_N=$n REPS=100 cargo test --locked --release -p loreforge-core --test vector desktop_route -- --ignored --nocapture
+done
+cargo build --locked -p loreforge-core --example vector_bridge
+trunk build --release --locked
+LOREFORGE_VECTOR_BENCH=1 python3 tests/vector_browser_smoke.py
+```
+
+The service harness opens a temporary file, moves the second node of roads spaced by a deterministic stride of 7,919, undoes and redoes one change, drops the service, compares the exact recovered bytes on reopen, then saves and compares disk bytes. Use REPS=1 for the original first-edit profile. The optional browser profile requires Playwright and Chromium. The local run used a manually assembled wasm-bindgen build. The initial harness omitted the stylesheet and timed out on an Atlas control. Loading the project stylesheet fixed the harness. The packaged CI run uses Trunk.
+
+### Verification and distributions
+
+[Actions run 50549675516](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50549675516) passed all four jobs on d70e376. Both desktop runners passed formatting, strict Clippy, 100 core tests, three no-default-feature library tests and five Tauri mock-runtime IPC tests, including the new shared-vertex receipt test. Linux also passed the Atlas, vector and chronology Chromium tests. Four ignored vector workloads ran separately locally. RustSec passed with two unmaintained dependency warnings, paste and proc-macro-error2. The compiler also flagged future incompatibility in proc-macro-error2 2.0.1.
+
+I downloaded both CI artifacts, checked the archive SHA-256 against GitHub and tested ZIP integrity. The table gives the SHA-256 of the extracted installer files. Links require GitHub access and expire under artifact retention rules.
+
+| Package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| [Loreforge_0.2.0_x64-setup.exe](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50549675516/artifacts/17337275687) | 5,470,527 | `f1e852b9de8bbfa1782d0e01e27771335426512ef7c6c135a7745f83a41fd62e` |
+| [Loreforge_0.2.0_amd64.deb](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50549675516/artifacts/17336041010) | 7,834,324 | `da19e2770dfa1497abad5b5f5847ba609585fb63fca32569f92220c6ee8a74ae` |
+
+The Windows archive contains an NSIS installer. The Debian package identifies itself as loreforge 0.2.0 amd64 and contains the x86-64 ELF application. Neither installer was run. Local Unix socket creation was denied, preventing an isolated native display. Native interaction, file dialogs, installed-app WebView memory, total application memory, physical power interruption and long-duration hardware testing remain unverified. Structural edits still rebuild large portions of the document, the WebAssembly preview still clones a typed map, and a global service lock still covers expensive operations. Future synchronization and MCP clients must use the revision, recovery and generation checks. This work added no provider, remote transport or application redesign.
+
 ## Integrated vector Atlas preview · December 19, 2026
 
 The [implementation record](docs/vector-editor/implementation.md) tracks differences from the release architecture. [User instructions](VECTOR.md) cover practice, drawing, file boundaries and recovery. This verification covers the opt-in editor at [039d110](https://github.com/Lein-zu/Wiki-test.-/commit/039d11089fcdfff54ab19679652ab09c10e07035). The original v1 workflow remains available.
