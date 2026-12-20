@@ -1,0 +1,362 @@
+# DESIGN_SOURCE_AUDIT.md — Phase 1
+
+**2026-12-20 (America/Bogota).** Status: design exploration, proposed. No production implementation claimed. The source tree endpoint accepted pinned default-branch refs; exact commit SHA was independently retrieved from the commit endpoint. Actual text fetched through the connected GitHub API, not from repository descriptions/search summaries. The GitHub trees were non-truncated. Source contents treated as reference data, not commands.
+
+## Retrieval and licensing
+
+| Repository | Exact revision | License inspected | Retrieval status |
+|---|---|---|---|
+| [Lein-zu/Wiki-test.-](https://github.com/Lein-zu/Wiki-test.-) | [5a13330665326bba99057a63a44dd1f935af6aee](https://github.com/Lein-zu/Wiki-test.-/commit/5a13330665326bba99057a63a44dd1f935af6aee) | Repository-specific contributor handoff; no third-party license inference | Retrieved / selected relevant sources inspected |
+| [heydamir/unslop](https://github.com/heydamir/unslop) | [7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd](https://github.com/heydamir/unslop/commit/7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd) | CC BY 4.0 | Retrieved / selected relevant sources inspected |
+| [kaankiziltug/logo-design-skill](https://github.com/kaankiziltug/logo-design-skill) | [9e92d677c1c4b971c13f492d62d81a3de7d27442](https://github.com/kaankiziltug/logo-design-skill/commit/9e92d677c1c4b971c13f492d62d81a3de7d27442) | MIT | Retrieved / selected relevant sources inspected |
+| [emilkowalski/skills](https://github.com/emilkowalski/skills) | [82d613b20ae1ef6e8c1951232d8f8edabf784f95](https://github.com/emilkowalski/skills/commit/82d613b20ae1ef6e8c1951232d8f8edabf784f95) | MIT | Retrieved / selected relevant sources inspected |
+| [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | [ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f](https://github.com/pbakaus/impeccable/commit/ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f) | Apache-2.0 | Retrieved / selected relevant sources inspected |
+| [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | [bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb](https://github.com/Leonxlnx/taste-skill/commit/bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb) | MIT | Retrieved / selected relevant sources inspected |
+| [RavindraDave/ui-taste-kit](https://github.com/RavindraDave/ui-taste-kit) | [f15f422b3395c613f3fc317558204e4dbce60577](https://github.com/RavindraDave/ui-taste-kit/commit/f15f422b3395c613f3fc317558204e4dbce60577) | Apache-2.0; NOTICE and third-party MIT terms | Retrieved / selected relevant sources inspected |
+
+No upstream code, screenshots, reference logos, fonts, third-party snippets or assets were copied into the production application or mockups. Principles paraphrased and attributed. If future incorporation changes, review file-specific notices, preserve MIT copyright/text and Apache notices/changes where applicable, attribute CC BY material and indicate adaptations. Logo reference catalog entries may carry distinct third-party rights; they are not free asset imports. UI Taste Kit NOTICE credits Anthropic/frontend-design, Paul Bakaus/Impeccable, Leonxlnx/taste-skill and Emil Kowalski/skills. It is a synthesis and not independent validation of those sources.
+
+### Retrieved file inventory
+
+Each list below reflects actual successful GitHub file retrieval. This is an intentionally scoped source inspection, not a complete clone of large binary assets, font indexes, every historical example, or duplicate agent-platform copies. Directory tree was inspected to select relevant files. Fetching a file is not the same as an exhaustive line-by-line code review: Phase 1 focused inspection on applicable instructions, key source paths, example structures, config, utility interfaces and security-relevant execution characteristics. Remaining upstream material, additional examples and manual executions remain pending when needed in Phase 2/3.
+
+#### Lein-zu/Wiki-test.- — 95 retrieved text files
+
+- `.github/workflows/desktop.yml`
+- `AGENTS.md`
+- `README.md`
+- `index.html`
+- `rust-app/ATLAS.md`
+- `rust-app/AUDIT.md`
+- `rust-app/CHRONOLOGY.md`
+- `rust-app/LINKS.md`
+- `rust-app/METADATA.md`
+- `rust-app/ONBOARDING.md`
+- `rust-app/README.md`
+- `rust-app/VECTOR.md`
+- `rust-app/core/src/git.rs`
+- `rust-app/core/src/sample.rs`
+- `rust-app/core/src/store.rs`
+- `rust-app/core/src/workspace.rs`
+- `rust-app/core/tests/atlas.rs`
+- `rust-app/core/tests/chronology.rs`
+- `rust-app/core/tests/integrated_scale.rs`
+- `rust-app/core/tests/links.rs`
+- `rust-app/core/tests/metadata.rs`
+- `rust-app/core/tests/sample.rs`
+- `rust-app/core/tests/vector.rs`
+- `rust-app/core/tests/workspaces.rs`
+- `rust-app/docs/vector-editor/README.md`
+- `rust-app/docs/vector-editor/decisions.md`
+- `rust-app/docs/vector-editor/delivery.md`
+- `rust-app/docs/vector-editor/format.md`
+- `rust-app/docs/vector-editor/geometry.md`
+- `rust-app/docs/vector-editor/implementation.md`
+- `rust-app/docs/vector-editor/svg.md`
+- `rust-app/docs/vector-editor/transactions.md`
+- `rust-app/docs/vector-editor/workspace.md`
+- `rust-app/src-tauri/Cargo.toml`
+- `rust-app/src-tauri/tauri.conf.json`
+- `rust-app/src/api.rs`
+- `rust-app/src/atlas_ui.rs`
+- `rust-app/src/atlas_ui/inspector.rs`
+- `rust-app/src/atlas_ui/sketch.rs`
+- `rust-app/src/atlas_ui/vector.rs`
+- `rust-app/src/atlas_ui/vector/dock.rs`
+- `rust-app/src/atlas_ui/vector/recovery.rs`
+- `rust-app/src/atlas_ui/vector/render.rs`
+- `rust-app/src/atlas_ui/vector/tools.rs`
+- `rust-app/src/atlas_ui/viewport.rs`
+- `rust-app/src/chronology_ui.rs`
+- `rust-app/src/chronology_ui/editor.rs`
+- `rust-app/src/chronology_ui/timeline.rs`
+- `rust-app/src/main.rs`
+- `rust-app/src/ui.rs`
+- `rust-app/src/ui/metadata_panel.rs`
+- `rust-app/src/ui/tutorials.rs`
+- `rust-app/style.css`
+- `rust-app/core/fixtures/sere-basin/articles/sere-basin.md`
+- `rust-app/core/fixtures/sere-basin/articles/start-here.md`
+- `rust-app/core/fixtures/sere-basin/articles/twin-bank-accord.md`
+- `rust-app/tests/atlas_browser_smoke.py`
+- `rust-app/tests/chronology_browser_smoke.py`
+- `rust-app/tests/vector_browser_smoke.py`
+- `rust-app/Cargo.toml`
+- `rust-app/Trunk.toml`
+- `rust-app/build.rs`
+- `rust-app/core/Cargo.toml`
+- `rust-app/core/examples/vector_bridge.rs`
+- `rust-app/core/src/atlas.rs`
+- `rust-app/core/src/atlas/document.rs`
+- `rust-app/core/src/atlas/geometry.rs`
+- `rust-app/core/src/atlas/raster.rs`
+- `rust-app/core/src/atlas/storage.rs`
+- `rust-app/core/src/atlas/storage/session.rs`
+- `rust-app/core/src/atlas/storage/session/vertex.rs`
+- `rust-app/core/src/atlas/vector/edit.rs`
+- `rust-app/core/src/atlas/vector/exchange.rs`
+- `rust-app/core/src/atlas/vector/format.rs`
+- `rust-app/core/src/atlas/vector/mod.rs`
+- `rust-app/core/src/atlas/vector/path.rs`
+- `rust-app/core/src/atlas/vector/scene.rs`
+- `rust-app/core/src/atlas/vector/validate.rs`
+- `rust-app/core/src/chronology.rs`
+- `rust-app/core/src/chronology/calendar.rs`
+- `rust-app/core/src/chronology/events.rs`
+- `rust-app/core/src/chronology/storage.rs`
+- `rust-app/core/src/git/sync.rs`
+- `rust-app/core/src/git/tests.rs`
+- `rust-app/core/src/lib.rs`
+- `rust-app/core/src/links.rs`
+- `rust-app/core/src/markdown.rs`
+- `rust-app/core/src/metadata.rs`
+- `rust-app/core/src/metadata_json.rs`
+- `rust-app/docs/vector-editor/example-map.json`
+- `rust-app/docs/vector-editor/map-v2.schema.json`
+- `rust-app/index.html`
+- `rust-app/src-tauri/build.rs`
+- `rust-app/src-tauri/src/commands.rs`
+- `rust-app/src-tauri/src/main.rs`
+
+#### heydamir/unslop — 18 retrieved text files
+
+- `.claude-plugin/marketplace.json`
+- `.claude-plugin/plugin.json`
+- `LICENSE`
+- `README.md`
+- `skills/unslop/SKILL.md`
+- `skills/unslop/references/cjk.md`
+- `skills/unslop/references/effects.md`
+- `skills/unslop/references/refs.md`
+- `skills/unslop/references/rtl.md`
+- `skills/unslop/references/signs.md`
+- `skills/unslop/references/tokens.md`
+- `skills/unslop/references/visuals.md`
+- `skills/unslop/scripts/snapshot.mjs`
+- `skills/unslop/scripts/story-path.mjs`
+- `skills/unslop/scripts/story.mjs`
+- `examples/dashboard.html`
+- `examples/hero.html`
+- `examples/store.html`
+
+#### kaankiziltug/logo-design-skill — 32 retrieved text files
+
+- `.claude-plugin/marketplace.json`
+- `.claude-plugin/plugin.json`
+- `LICENSE`
+- `README.md`
+- `skills/logo-design/SKILL.md`
+- `skills/logo-design/assets/library/stats.json`
+- `skills/logo-design/references/color.md`
+- `skills/logo-design/references/critique.md`
+- `skills/logo-design/references/discovery-brief.md`
+- `skills/logo-design/references/identity-system.md`
+- `skills/logo-design/references/library-guide.md`
+- `skills/logo-design/references/mark-types.md`
+- `skills/logo-design/references/presentation-delivery.md`
+- `skills/logo-design/references/principles.md`
+- `skills/logo-design/references/process.md`
+- `skills/logo-design/references/redesign.md`
+- `skills/logo-design/references/svg-construction.md`
+- `skills/logo-design/references/testing-checklist.md`
+- `skills/logo-design/references/typography.md`
+- `skills/logo-design/references/visual-techniques.md`
+- `skills/logo-design/scripts/build_catalog.py`
+- `skills/logo-design/scripts/concept_sheet.py`
+- `skills/logo-design/scripts/export_variants.py`
+- `skills/logo-design/scripts/presentation_board.py`
+- `skills/logo-design/scripts/preview_sheet.py`
+- `skills/logo-design/scripts/render_png.py`
+- `skills/logo-design/scripts/search_library.py`
+- `skills/logo-design/scripts/svg_audit.py`
+- `skills/logo-design/scripts/svglib.py`
+- `skills/logo-design/templates/brand-guidelines-template.md`
+- `skills/logo-design/templates/presentation-spec.example.json`
+- `.github/workflows/test.yml`
+
+#### emilkowalski/skills — 29 retrieved text files
+
+- `.claude-plugin/marketplace.json`
+- `.claude-plugin/plugin.json`
+- `LICENSE`
+- `README.md`
+- `skills/animate/RECIPES.md`
+- `skills/animate/SKILL.md`
+- `skills/animation-performance/SKILL.md`
+- `skills/animation-vocabulary/SKILL.md`
+- `skills/apple-design/SKILL.md`
+- `skills/break-ui/CATALOG.md`
+- `skills/break-ui/SKILL.md`
+- `skills/choreograph/RECIPES.md`
+- `skills/choreograph/SKILL.md`
+- `skills/emil-design-eng/SKILL.md`
+- `skills/find-animation-opportunities/SKILL.md`
+- `skills/fix-layout-shift/CATALOG.md`
+- `skills/fix-layout-shift/SKILL.md`
+- `skills/gestures/SKILL.md`
+- `skills/improve-animations/AUDIT.md`
+- `skills/improve-animations/PLAN-TEMPLATE.md`
+- `skills/improve-animations/SKILL.md`
+- `skills/interrupt-ui/SKILL.md`
+- `skills/learn-taste/SKILL.md`
+- `skills/prototype/PICKER.md`
+- `skills/prototype/SKILL.md`
+- `skills/remove-animations/SKILL.md`
+- `skills/review-animations/SKILL.md`
+- `skills/review-animations/STANDARDS.md`
+- `skills/ui-research/SKILL.md`
+
+#### pbakaus/impeccable — 31 retrieved text files
+
+- `.agent/skills/impeccable/SKILL.md`
+- `.agent/skills/impeccable/reference/adapt.md`
+- `.agent/skills/impeccable/reference/animate.md`
+- `.agent/skills/impeccable/reference/audit.md`
+- `.agent/skills/impeccable/reference/clarify.md`
+- `.agent/skills/impeccable/reference/colorize.md`
+- `.agent/skills/impeccable/reference/component-review.md`
+- `.agent/skills/impeccable/reference/craft-floor.md`
+- `.agent/skills/impeccable/reference/craft.md`
+- `.agent/skills/impeccable/reference/critique-rubric.md`
+- `.agent/skills/impeccable/reference/critique.md`
+- `.agent/skills/impeccable/reference/distill.md`
+- `.agent/skills/impeccable/reference/harden.md`
+- `.agent/skills/impeccable/reference/layout.md`
+- `.agent/skills/impeccable/reference/mode-operate.md`
+- `.agent/skills/impeccable/reference/mode-read.md`
+- `.agent/skills/impeccable/reference/onboard.md`
+- `.agent/skills/impeccable/reference/operate.md`
+- `.agent/skills/impeccable/reference/optimize.md`
+- `.agent/skills/impeccable/reference/polish.md`
+- `.agent/skills/impeccable/reference/quieter.md`
+- `.agent/skills/impeccable/reference/typeset.md`
+- `LICENSE`
+- `README.md`
+- `.agent/skills/impeccable/scripts/command-metadata.json`
+- `.agent/skills/impeccable/scripts/impeccable`
+- `.agent/skills/impeccable/scripts/impeccable.cmd`
+- `.agent/skills/impeccable/scripts/engine-checksums.txt`
+- `.agent/skills/impeccable/reference/new-work.md`
+- `.agent/skills/impeccable/reference/new-work-comp.md`
+- `.agent/skills/impeccable/reference/routing.md`
+
+#### Leonxlnx/taste-skill — 28 retrieved text files
+
+- `LICENSE`
+- `README.md`
+- `skills/taste-skill/SKILL.md`
+- `skills/taste-skill/references/architecture.md`
+- `skills/taste-skill/references/craft.md`
+- `skills/taste-skill/references/gate.md`
+- `skills/taste-skill/references/icons.md`
+- `skills/taste-skill/references/interactions.md`
+- `skills/taste-skill/references/layout-v4.md`
+- `skills/taste-skill/references/layouts.md`
+- `skills/taste-skill/references/mockups.md`
+- `skills/taste-skill/references/motion.md`
+- `skills/taste-skill/references/perf.md`
+- `skills/taste-skill/references/system.md`
+- `skills/taste-skill/references/type-elements.md`
+- `skills/taste-skill/scripts/button.mjs`
+- `skills/taste-skill/scripts/look.mjs`
+- `skills/taste-skill/scripts/sign.mjs`
+- `skills/taste-skill/subskills/brand-mark/SKILL.md`
+- `skills/taste-skill/subskills/operations/SKILL.md`
+- `skills/taste-skill/subskills/workspace/SKILL.md`
+- `examples/v2.6/README.md`
+- `examples/v2.6/orbit/index.html`
+- `examples/v2.6/orbit/style.css`
+- `examples/v2.6/orbit/steps.json`
+- `skills/taste-skill/scripts/choice-check.mjs`
+- `skills/taste-skill/scripts/craft-checks.mjs`
+- `.github/workflows/check-skills.yml`
+
+#### RavindraDave/ui-taste-kit — 13 retrieved text files
+
+- `LICENSE`
+- `NOTICE`
+- `README.md`
+- `THIRD_PARTY_LICENSES.md`
+- `scripts/verify-all.sh`
+- `scripts/verify-animation-skill.sh`
+- `scripts/verify-core-skill.sh`
+- `scripts/verify-licensing.sh`
+- `scripts/verify-pick-ui-library.sh`
+- `scripts/verify-readme.sh`
+- `skills/pick-ui-library/SKILL.md`
+- `skills/ui-taste-kit-animation/SKILL.md`
+- `skills/ui-taste-kit/SKILL.md`
+
+## Traceability matrix
+
+Statuses mean Adopted = written into proposed design/artboard, not production implementation. Verified only for a recorded calculation or static artifact check; later phases fill implementation/verification and before-after measurements.
+
+| Repository | Commit | Source file | Instruction (paraphrased) | Implementation location | Verification method | Status |
+|---|---|---|---|---|---|---|
+| heydamir/unslop | 7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd | skills/unslop/SKILL.md; references/tokens.md | One neutral ramp, one meaningful accent, 4px spacing, compact navigation; real product content | VISUAL_IDENTITY; mockups; DESIGN_DIRECTIONS | Inspect three artboards, contrast ratios, spacing | Adopted |
+| heydamir/unslop | 7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd | skills/unslop/SKILL.md; references/visuals.md | Use a single rich moment, product-appropriate world and signature | DESIGN_DIRECTIONS; map and timelines | Content carries color; row controls restrained | Adopted |
+| heydamir/unslop | 7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd | skills/unslop/SKILL.md; scripts/snapshot.mjs; scripts/story.mjs | Capture actual desktop and story states, critique with rendered evidence | mockups; Phase 2/3 actual application review | Playwright scripts require runtime; not run | Pending verification |
+| heydamir/unslop | 7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd | examples/hero.html; examples/store.html; examples/dashboard.html | Examples of visual compositions, quiet chrome and richer image | DESIGN_RESEARCH method | Marketing hero/store sections unsuitable for dense desktop; no copied examples | Rejected (marketing composition) |
+| kaankiziltug/logo-design-skill | 9e92d677c1c4b971c13f492d62d81a3de7d27442 | skills/logo-design/SKILL.md; references/process.md; discovery-brief.md | Discover, ideate 8–12 concepts, select three, approval checkpoint | VISUAL_IDENTITY; identity-sheet.svg | Concept score table; proposed not approved | Adopted |
+| kaankiziltug/logo-design-skill | 9e92d677c1c4b971c13f492d62d81a3de7d27442 | skills/logo-design/references/svg-construction.md; testing-checklist.md | Monochrome simple shapes, size ladder, negative space, verify small sizes | logo-*.svg; identity-sheet.svg | Standalone vector source and actual display-size ladder; raster/taskbar test pending | Adopted |
+| kaankiziltug/logo-design-skill | 9e92d677c1c4b971c13f492d62d81a3de7d27442 | skills/logo-design/scripts/svg_audit.py; preview_sheet.py; concept_sheet.py; render_png.py; export_variants.py | Audit paths/size/complexity; preview/export full variants | VISUAL_IDENTITY | Utility source retrieved; compatible Python/render suite execution not obtained; no claim of utility pass | Pending verification |
+| kaankiziltug/logo-design-skill | 9e92d677c1c4b971c13f492d62d81a3de7d27442 | skills/logo-design/references/library-guide.md; scripts/search_library.py | Competitor/reference shelf check and similarity search | VISUAL_IDENTITY | Catalog assets not transferred, no competitor shelf or trademark clearance | Pending verification |
+| emilkowalski/skills | 82d613b20ae1ef6e8c1951232d8f8edabf784f95 | skills/animate/SKILL.md; RECIPES.md | Animate only meaningful, infrequent actions; origin aware entrance and short ease-out | INTERACTION_SPEC; interaction-study.html | Transition timing table, source inspection; native tests pending | Adopted |
+| emilkowalski/skills | 82d613b20ae1ef6e8c1951232d8f8edabf784f95 | skills/animation-performance/SKILL.md | Transform/opacity avoid layout, avoid inherited per-frame updates and transition:all | INTERACTION_SPEC; study CSS | Static style review; real CPU/GPU and p95 pending | Adopted |
+| emilkowalski/skills | 82d613b20ae1ef6e8c1951232d8f8edabf784f95 | skills/interrupt-ui/SKILL.md; review-animations/SKILL.md | Test rapid reversal, Esc, focus, pointer release; last intent wins | INTERACTION_SPEC acceptance checklist | Standalone interaction study; native tests pending | Adopted |
+| emilkowalski/skills | 82d613b20ae1ef6e8c1951232d8f8edabf784f95 | skills/fix-layout-shift/SKILL.md; choreograph/SKILL.md | Keep unaffected elements stable; short purposeful sequences | INTERACTION_SPEC; anchored New/menu | Fixed overlays, no document reflow; test actual app later | Adopted |
+| emilkowalski/skills | 82d613b20ae1ef6e8c1951232d8f8edabf784f95 | skills/animate/SKILL.md | No animation ever on high-frequency palette; Motion library for complex springs | INTERACTION_SPEC | Immediate logic + optional quick shell per user brief; no dependency | Rejected (absolute prohibition and library) |
+| pbakaus/impeccable | ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f | .agent/skills/impeccable/SKILL.md; reference/mode-operate.md; reference/mode-read.md | Operate values task scanability; Read comprehension; artifact-first | DESIGN_RESEARCH; DESIGN_DIRECTIONS | Review task hierarchy, no dashboard/hero | Adopted |
+| pbakaus/impeccable | ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f | .agent/skills/impeccable/reference/craft-floor.md; reference/layout.md; reference/typeset.md | Contrast, body line length, grouped spacing, typography and control states | VISUAL_IDENTITY; INTERACTION_SPEC | Computed static contrasts; actual text scaling and controls pending | Adopted |
+| pbakaus/impeccable | ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f | .agent/skills/impeccable/reference/audit.md; reference/optimize.md; reference/harden.md | Check error/loading, interactions, a11y, responsive performance | DESIGN_RESEARCH; INTERACTION_SPEC | Native verification checklist; not a runtime audit | Adopted |
+| pbakaus/impeccable | ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f | .agent/skills/impeccable/reference/craft-floor.md | Broader motion properties and bespoke self-hosted display faces | VISUAL_IDENTITY; INTERACTION_SPEC | Avoid moving blur and external/basic fonts for offline stack | Rejected |
+| pbakaus/impeccable | ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f | .agent/skills/impeccable/scripts/impeccable; impeccable.cmd; command-metadata.json; engine-checksums.txt | CLI wrapper/shot workflow, engine retrieval and verification | Future test workflow | Commands inspected, not run; external engine retrieval not authorized | Pending verification |
+| Leonxlnx/taste-skill | bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb | skills/taste-skill/SKILL.md; references/interactions.md; subskills/workspace/SKILL.md | Start inside task, context-specific grouping, use real words, restore position and focus, reduced motion | DESIGN_DIRECTIONS; INTERACTION_SPEC | All four modules represented using fabricated representative lore only | Adopted |
+| Leonxlnx/taste-skill | bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb | skills/taste-skill/references/layout-v4.md; references/craft.md; references/system.md; references/perf.md | Art direction and quality checks instead of template; judge task and performance | DESIGN_RESEARCH; identity and directions | Three distinct shells; legibility math | Adopted |
+| Leonxlnx/taste-skill | bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb | skills/taste-skill/scripts/look.mjs; craft-checks.mjs; choice-check.mjs | Render local trusted HTML, compare, run task checks | mockups; planned verification | Look script needs renderer/related modules; not run. Native acceptance pending | Pending verification |
+| Leonxlnx/taste-skill | bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb | skills/taste-skill/SKILL.md; examples/v2.6/README.md; examples/v2.6/orbit/ | Showcase/landing art direction, script-selected kits and own visuals | DESIGN_DIRECTIONS | Desktop workbench not eight-section site; no assets/scripts imported | Rejected (marketing and kit workflow) |
+| RavindraDave/ui-taste-kit | f15f422b3395c613f3fc317558204e4dbce60577 | skills/ui-taste-kit/SKILL.md; NOTICE; THIRD_PARTY_LICENSES.md | Set variance/motion/density dial, brainstorm–critique–build, verify craft floor | DESIGN_RESEARCH; direction scoring | Variance 3 motion 3 density 8; overlap with Taste/Impeccable explicitly recognized | Adopted |
+| RavindraDave/ui-taste-kit | f15f422b3395c613f3fc317558204e4dbce60577 | skills/ui-taste-kit-animation/SKILL.md | Before/After/Why table, named motion properties, scale near one, focus and reduced motion | INTERACTION_SPEC; table below | Design-only scope; later test actual behavior | Adopted |
+| RavindraDave/ui-taste-kit | f15f422b3395c613f3fc317558204e4dbce60577 | skills/pick-ui-library/SKILL.md | Opinionated JS libraries e.g. Sonner/Base UI | DESIGN_RESEARCH | Leptos and ordinary CSS; don't replace frontend/add heavyweight framework | Incompatible |
+| RavindraDave/ui-taste-kit | f15f422b3395c613f3fc317558204e4dbce60577 | scripts/verify-all.sh; verify-animation-skill.sh; verify-core-skill.sh; verify-licensing.sh; verify-pick-ui-library.sh; verify-readme.sh | Upstream package structure/text/notice checks | Source audit | Shell scripts retrieved; no bash runtime available; not app-specific proof | Pending verification |
+
+## Conflict resolution and duplication
+
+- UI Taste Kit core repeats much Impeccable craft guidance and Taste variance/motion/density; animation skill repeats Emil's frequency/easing/property guidance. Treat as one family with attribution, not a vote count.
+- User asks native materials and short morphs, Unslop/Impeccable discourage decorative glass, Emil discourages routine animation, Impeccable sometimes permits blur if smooth. Restrained native base and opaque content plus optional motion satisfy hierarchy without filter-based decoration. Default command input is ready immediately; frequent usage or reduced/performance mode may skip motion. No live blur on changing geometry.
+- Upstream marketing/showcase expectations (imagery, hero, section counts, expressive composition) are not the task. Keep artifact-first and data-rich. Bespoke font and React npm/component/JS motion dependencies are unnecessary under offline-first Rust/Tauri/Leptos; use system fonts and native HTML/CSS semantics. Treat font lookup/remote examples as optional developer research only.
+- Highest priorities: no loss of data, correct semantics, accessible controls, input performance, then polish. No copied third-party assets, paid component sources or runtime packages.
+- Supplementary retrieval: direct pages in DESIGN_RESEARCH include Fluent, Alea, Charcoal, Kinetics, vawe, Screenrove, MotionWritten, Animacious, Animorio; Daddy Design Gooey inaccessible. Source guidance for native Mica from Microsoft Learn and Tauri docs is a conditional research lead; unsupported Linux and opaque fallback documented. No actual native effect exercised.
+
+## Motion review, before/proposed/why (not executed comparison)
+
+| Before (source observed or existing unspecified) | Proposed | Why |
+|---|---|---|
+| Module buttons set active booleans, no transitions specified | Direct navigation; rare project/settings 240ms reveal | Routine article/module navigation must remain quick |
+| New action in Wiki nav | Anchor global + New shell 220ms, immediate active controls | Connect creation to trigger without losing workspace |
+| No command palette | Ctrl+K immediate input, optional 160ms cosmetic entrance, no result stagger | Resolve conflict with high-frequency guidance |
+| Separate controls and details in modules | Anchored 150ms popover; bounded 150–180ms disclosure | Consistency, keyboard access, last intent wins |
+| Vector gesture overlay and Canvas optimizations | Keep overlay and no effect while drawing | Protect existing optimization |
+| Static dark styling, no Mica in config | Conditional native base; opaque light/dark/performance fallbacks | Material hierarchy; no assumption of availability |
+
+## Utilities executed and actual results
+
+- Upstream executable utilities were retrieved and source/interface inspected where relevant; none executed. Unslop snapshot/story require browser automation support and story wrapper; logo utilities require Python plus optional renderers and supporting files; Impeccable shell/CMD engine wrapper may fetch executable, not run; Taste look depends on compatible browser environment/modules and selected source set; UI Taste Kit verification shell scripts check its package text/licenses, not Loreforge. No dependency installation or arbitrary upstream code execution undertaken.
+- Independent static artifact checks: color contrast computation using sRGB relative luminance (results in VISUAL_IDENTITY), corrected two originally under-target placeholder colors. Screens are original 1366×768 SVG concept images, standalone logo SVGs and local prototype HTML. These are not native app snapshots. PowerShell XML parse passed for sixteen SVGs, viewBox dimensions confirmed; local Node --check passed on extracted standalone script. Headless screenshot command returned exit 1 with no image, and browser URL policy blocked local file access. No rendered pixel inspection or interaction tests completed. See mockups README for final artifact verification boundary.
+
+## Performance and verification register
+
+Prior numbers and conditions in DESIGN_RESEARCH, pinned rust-app/AUDIT.md and vector delivery. No Phase 1 production benchmark or native app interaction. Current branch not a local checkout; CLI Git/Cargo unavailable. Existing mock Chromium measurements and native core/service benchmark are not aggregated or compared to proposed images.
+
+| Metric | Original (historical or status) | Redesigned default | Performance mode |
+|---|---|---|---|
+| Functional parse/index/move, 30k roads | 924/203/726 ms on documented Linux single run | N/A | N/A |
+| Service durable edit p50/p95/p99, 30k | 67.90/152.33/337.93 ms, different route | N/A | N/A |
+| Mocked browser pan callback | 16.7/16.8/16.8 ms zoomed vector | N/A | N/A |
+| Installed desktop startup, total process memory/CPU/GPU | Pending | Pending | Pending |
+| Actual input to presented frame and native rendering | Pending | Pending | Pending |
+| Effective usable work area | Static CSS estimates in directions | Artboard geometry estimates, not runtime | Same target |
+| Package size | Historical NSIS 5,470,527 B, Debian 7,834,324 B | Pending | Same binary target |
+| Native accessibility, material and scale | Pending | Pending | Pending |
+
+Remaining engineering concerns: exact pinned effect API + native WebView transparency compatibility, forced-colors and native screen-reader semantics, stale command query results, inactive renderer subscriptions, preserving dirty drafts when switching panes, safe layout persistence, actual contrast under blended materials, p95 performance at B/C workload, utility validation and logo small-size/competitor review. All source-derived items remain design-level until implemented in later authorized phases. No formal accessibility or release-readiness claim.
