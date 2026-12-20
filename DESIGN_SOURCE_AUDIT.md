@@ -1,4 +1,8 @@
-# DESIGN_SOURCE_AUDIT.md — Phase 1
+# Loreforge design source audit
+
+**Current decision** — Meridian Pastel approved. [Phase 2 architecture and evidence](#phase-2-architecture) follow the original record.
+
+## Phase 1 exploration
 
 **2026-12-20 (America/Bogota).** Status: design exploration, proposed. No production implementation claimed. The source tree endpoint accepted pinned default-branch refs; exact commit SHA was independently retrieved from the commit endpoint. Actual text fetched through the connected GitHub API, not from repository descriptions/search summaries. The GitHub trees were non-truncated. Source contents treated as reference data, not commands.
 
@@ -360,3 +364,39 @@ Prior numbers and conditions in DESIGN_RESEARCH, pinned rust-app/AUDIT.md and ve
 | Native accessibility, material and scale | Pending | Pending | Pending |
 
 Remaining engineering concerns: exact pinned effect API + native WebView transparency compatibility, forced-colors and native screen-reader semantics, stale command query results, inactive renderer subscriptions, preserving dirty drafts when switching panes, safe layout persistence, actual contrast under blended materials, p95 performance at B/C workload, utility validation and logo small-size/competitor review. All source-derived items remain design-level until implemented in later authorized phases. No formal accessibility or release-readiness claim.
+
+
+## Phase 2 architecture
+
+20 December 2026, America/Bogota. The approved [Meridian Pastel study](docs/design/mockups/meridian-pastel-sample.html) supersedes earlier pending approval and primary dark-palette proposals. The master [brief](DESIGN_SPEC.md) remains unchanged. Production interface and dependencies are unchanged.
+
+### Inspection scope
+
+Read the committed brief, this record, four Phase 1 design documents, mockup README, both HTML studies and 16 SVGs at [b7b8045a163a177901bb04a9aa8022173692ccf0](https://github.com/Lein-zu/Wiki-test.-/tree/b7b8045a163a177901bb04a9aa8022173692ccf0). Source-level artboard inspection only. Fetched the complete recursive tree and 162 UTF-8 blobs, checking returned SHA against each tree entry. Included every frontend, core and native Rust source, test, manifest, lockfile, workflow and text fixture. Six binary maps and app icons were inventoried only. Review concentrated on state ownership, IPC, draft paths, rendering and existing benchmarks. This is a design review, without a full line-by-line correctness audit.
+
+Significant paths beyond the Phase 1 inventory include docs/design/mockups/meridian-pastel-sample.html and the complete rust-app/core/fixtures/sere-basin article set. Observed constraints include Editor::set_workspace clearing the draft, record form closure on atlas_epoch, single native vector plan, separate local sketch recovery paths and a serialized desktop mutex. The architecture defines a route migration, explicit guard aggregation and local preference schema to protect these boundaries. No storage schema or upstream code was imported.
+
+### Traceability matrix
+
+Re-read the following source files at the original pinned commits. Phase 1 licensing and duplication rulings above still apply. Locations in this section are under docs/design unless qualified. Adopted refers to design decisions. Runtime integration is pending.
+
+| Repository | Commit | Source file | Instruction | Implementation location | Verification method | Status |
+|---|---|---|---|---|---|---|
+| [heydamir/unslop](https://github.com/heydamir/unslop) | 7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd | [skills/unslop/references/tokens.md](https://github.com/heydamir/unslop/blob/7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd/skills/unslop/references/tokens.md) | Use a coherent spacing scale and preserve established values | DESIGN_SYSTEM metrics | 4 px scale, smaller optical correction | Adopted |
+| [kaankiziltug/logo-design-skill](https://github.com/kaankiziltug/logo-design-skill) | 9e92d677c1c4b971c13f492d62d81a3de7d27442 | [skills/logo-design/references/testing-checklist.md](https://github.com/kaankiziltug/logo-design-skill/blob/9e92d677c1c4b971c13f492d62d81a3de7d27442/skills/logo-design/references/testing-checklist.md) | Inspect the mark at small sizes | DESIGN_SYSTEM metrics and IMPLEMENTATION_PLAN slice 9 | Mark geometry retained, OS pixel tests open | Adopted |
+| [emilkowalski/skills](https://github.com/emilkowalski/skills) | 82d613b20ae1ef6e8c1951232d8f8edabf784f95 | [skills/animation-performance/SKILL.md](https://github.com/emilkowalski/skills/blob/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/animation-performance/SKILL.md) | Prefer transform and opacity and avoid inherited per-frame updates | DESIGN_SYSTEM motion, UI_ARCHITECTURE rendering | Shell-only presentation and direct manipulation | Adopted |
+| [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f | [.agent/skills/impeccable/reference/mode-operate.md](https://github.com/pbakaus/impeccable/blob/ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f/.agent/skills/impeccable/reference/mode-operate.md) | Scope filters and keep conventional controls around working data | COMPONENT_CONTRACTS controls | Scoped fields, navigator and contextual inspector | Adopted |
+| [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb | [skills/taste-skill/subskills/workspace/SKILL.md](https://github.com/Leonxlnx/taste-skill/blob/bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb/skills/taste-skill/subskills/workspace/SKILL.md) | Preserve work on errors and restore focus | UI_ARCHITECTURE draft protocol and IMPLEMENTATION_PLAN tests | Conflict and rapid-navigation matrix | Adopted |
+| [RavindraDave/ui-taste-kit](https://github.com/RavindraDave/ui-taste-kit) | f15f422b3395c613f3fc317558204e4dbce60577 | [skills/ui-taste-kit-animation/SKILL.md](https://github.com/RavindraDave/ui-taste-kit/blob/f15f422b3395c613f3fc317558204e4dbce60577/skills/ui-taste-kit-animation/SKILL.md) | Tie popover origin to trigger and remove repetitive motion | DESIGN_SYSTEM motion | Immediate keyboard behavior, no JS library | Adopted |
+| Lein-zu/Wiki-test.- | b7b8045a163a177901bb04a9aa8022173692ccf0 | DESIGN_SPEC.md §16, approved mockup | Adaptive panels and temporary collapse | validation/meridian.rs and validation/probe.rs | Rust tests and WASM build provided for follow-up | Implemented |
+| Lein-zu/Wiki-test.- | b7b8045a163a177901bb04a9aa8022173692ccf0 | rust-app/style.css and approved mockup | Compare effective layout budgets and opaque color pairs | validation/check.mjs | V8 arithmetic assertions in this phase, limited to model | Verified |
+| Lein-zu/Wiki-test.- | d70e3760b0bba22acaaa852a6969cd575f3d0062 | .github/workflows/desktop.yml, core/tests/chronology.rs and tests/chronology_browser_smoke.py under rust-app | Preserve workload semantics | PERFORMANCE_BASELINE | Compared revisions and inspected job logs 155975715349, 155975715538 and 155975715599 | Inspected |
+
+Pinned platform checks used [Leptos v0.7.8 arena signal source](https://github.com/leptos-rs/leptos/blob/v0.7.8/reactive_graph/src/signal/rw.rs) and [Tauri tauri-v2.13.1 window source](https://github.com/tauri-apps/tauri/blob/tauri-v2.13.1/crates/tauri/src/window/mod.rs), [dispatch](https://github.com/tauri-apps/tauri/blob/tauri-v2.13.1/crates/tauri/src/vibrancy/mod.rs) and [Windows effect selection](https://github.com/tauri-apps/tauri/blob/tauri-v2.13.1/crates/tauri/src/vibrancy/windows.rs). Versioned docs pages were unavailable, so the tagged source is the API reference. Native execution remains pending. [DESIGN_SYSTEM](docs/design/DESIGN_SYSTEM.md) links Microsoft and Tauri documentation. Window::set_effects returning success cannot establish that Mica became visible.
+
+### Decisions, evidence and limitations
+
+- The surface assignments are user-approved. Dock breakpoints, persistence bounds, first-use light theme, single heavy renderer, query paging, command routing and regression triggers are Loreforge engineering proposals. Accessibility requires stronger essential borders than the sample. Keep native caption behavior where color cannot be controlled. Skip production CSS backdrop blur over moving content. Reject heavy animation libraries, automatic palette typing and any paid component dependency. UI Taste Kit overlaps Emil and Taste. Count shared recommendations once.
+- Ran validation/check.mjs in the available V8 runtime. All 196,656 layout cases passed. Four sizes at four scales were calculated. Fifteen opaque comparisons include the expected under-target sample border at 2.16:1 on white. Proposed boundary #68796C on antique white measured 3.95:1. Secondary on sage measured 5.47:1, link on paper 6.65:1, rail icons 9.58:1, dark article text 14.83:1. Blended, native and assistive technology checks remain open. No upstream scripts ran.
+- [Performance evidence and procedures](docs/design/PERFORMANCE_BASELINE.md) supersede the Phase 1 register where newer job evidence is available. Source-equivalent CI measured 16.6/18.4 ms median/p95 for the mocked chronology pan callback. The previous vector service p95 of 152.33 ms exceeds the existing 150 ms budget. New shell geometry at 1366 × 768 projects 832 × 592 before inner insets. Original Wiki split width was modeled at 535 px per pane. Actual before/after native results, resource costs and both redesigned variants remain unmeasured.
+- Desktop execution became unavailable. The validation Rust module and CSR wiring probe have not been compiled. Browser, OS material, profiling and screen-reader work remains in [IMPLEMENTATION_PLAN](docs/design/IMPLEMENTATION_PLAN.md). No Phase 3 migration, release or native conformance claim.
