@@ -449,3 +449,7 @@ The last row overlaps the performance guidance. Count it once. The Ctrl/Meta+K r
 At the logo revision above, rechecked skills/logo-design/scripts/svg_audit.py, skills/logo-design/scripts/svglib.py and skills/logo-design/assets/library/stats.json against upstream Git blobs before the run. Invoking the original SVG audit with rust-app/src-tauri/icons/meridian.svg and --json reproduced [logo-audit.json](docs/design/verification/logo-audit.json) byte for byte, 100/100 heuristic and no findings. The dark outer tile blends into the dark sheet at small sizes while the pale cutout remains discernible. OS-level icon recognition remains untested.
 
 The 4.40 to 4.55 dark secondary correction, guard serialization and responsive panel budget are project decisions. See [results](docs/design/PERFORMANCE_RESULTS.md) for evidence boundaries and [audit](docs/design/FINAL_DESIGN_AUDIT.md) for open checks. No repository receives full integration credit based on retrieval.
+
+### CI verification update
+
+[Run 27](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50636174744) passed the CSS fixture and Linux Chromium smoke suites after formatting and a stale test assertion were corrected. The Linux job produced screenshot artifacts. This verifies the exercised paths with synthetic IPC. Source attribution and opaque contrast checks retain their earlier scope. Native accessibility, material behavior and paired profiling remain pending.

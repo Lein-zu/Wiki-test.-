@@ -2,7 +2,7 @@
 
 20 December 2026 · Meridian Pastel · design/phase-1-exploration
 
-**Release decision — hold.** Corrections and regression cases are committed in [32696c5](https://github.com/Lein-zu/Wiki-test.-/commit/32696c51b98dd08892acf1fdc96ee9cddee242d8). Compilation, rendered acceptance, native accessibility and performance comparisons remain open. Do not promote this revision on the strength of source checks alone.
+**Release decision — native acceptance pending.** The corrected implementation compiles and packages in CI. Linux browser smoke tests pass. Native accessibility, visual inspection and paired performance comparisons remain open.
 
 ## Scope and evidence
 
@@ -46,7 +46,16 @@ Review criteria came from [the brief](../../DESIGN_SPEC.md), [research](DESIGN_R
 
 ## Native acceptance still required
 
-1. Obtain a successful locked build and test run. Run the fixture and release WASM harnesses using the [verification guide](verification/README.md). Inspect the screenshots at each size. No final application screenshots could be captured here. Do not substitute concept images.
+1. Review the generated [WASM screenshots](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50636174744/artifacts/17370548541) and [CSS fixture screenshots](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50636174744/artifacts/17370356605). Capture native desktop screenshots at each size. The local environment could not render them.
 2. On Windows WebView2 and Linux WebKitGTK use empty, sample and populated disposable worlds. Check 1366 × 768, 1920 × 1080 and 2560 × 1440 at 100–200% scaling. Record Wiki edit/read/split, links and metadata, Atlas layers, vector plans and gestures, Timeline events and calendars, onboarding, workspace and conflict operations, palette and settings. Compare default, dark, reduced motion, forced colors and performance.
 3. Exercise keyboard-only access, screen readers, tab order, text zoom, pointer alternatives and recovery after blocked writes. During edits, preview, Git and pending saves, test cancelling native close, then deliberately closing a disposable copy. Verify bytes, selection, history, stable links and recovery after reopening.
 4. Complete the [paired measurements](PERFORMANCE_RESULTS.md). Separate native presentation from callback timing, sample idle viewers and compare cache return cost. Investigate the existing vector p95 breach and any new regression. Keep this branch out of release until those gates are resolved.
+
+## Verification retry
+
+[Run 27](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50636174744) tested commit 5d30348. The prior attempt exposed formatting differences and a stale sample-label assertion. Commit 794b1fa applied Rust 1.100.1 rustfmt output. Commit 5d30348 corrected the smoke assertion to check the workspace status. Production code remained unchanged between the Windows success in [run 26](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50634036626) and run 27.
+
+- Linux desktop passed formatting, core and IPC tests, native and WASM Clippy, installer build and all three Chromium smoke suites. [Linux installer](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50636174744/artifacts/17370263725) and [rendered WASM screenshots](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50636174744/artifacts/17370548541) are available while retained by GitHub.
+- CSS fixture, chronology workloads and RustSec passed in run 27. [CSS screenshots](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50636174744/artifacts/17370356605) show the synthetic fixture. The earlier Windows job passed and uploaded its NSIS installer in run 26. Run 27 Windows was still in progress at the time of this record.
+- Chromium smoke uses a simulated IPC bridge and a disposable vector service. Screenshots were generated in CI. Native WebView appearance, real window close behavior and screen-reader traversal remain unverified. Native Mica remains disabled. Screenshot artifacts still need visual review on the target desktop.
+- Browser chronology reported 10,003 events, 20 pans, median 16.65 ms and p95 16.8 ms. This is a callback interval in Chromium, with synthetic data. Paired native performance measurements remain outstanding.

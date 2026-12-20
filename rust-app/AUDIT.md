@@ -500,3 +500,7 @@ Cargo Audit 0.23.0 checked a downloaded RustSec snapshot with 1,659 advisories. 
 No server, listener, token store or remote write capability was added. Start a future adapter with read-only article lookup, search and backlinks on one explicitly granted workspace. Bind a session to that grant and check its generation under the same service lock as each operation. The generation counter only detects stale requests within a running process. It provides no authentication.
 
 Keep filesystem paths, arbitrary Git arguments, raw SQL and workspace selection outside the tool surface. Treat article text as untrusted data. Add bounded request sizes, pagination, cancellation, explicit write grants and structured conflict results before enabling writes. Require an expected revision or create-only intent and route writes through the Markdown service. Keep commit and push permissions separate from editing. Use a local confirmation for publication. Test revocation, stale sessions and cross-workspace isolation before connecting a client.
+
+## Phase 4 verification retry
+
+[Run 27](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50636174744) passed Linux desktop formatting, core and IPC tests, native/WASM lint, Debian packaging and Chromium smoke suites. CSS, chronology and RustSec jobs passed. Windows packaging passed in run 26 at the same production code revision. See the [final design audit](../docs/design/FINAL_DESIGN_AUDIT.md) for artifact links and outstanding native acceptance. Paired native profiling and screen-reader tests remain open.
