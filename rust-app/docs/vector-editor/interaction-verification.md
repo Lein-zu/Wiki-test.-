@@ -1,0 +1,48 @@
+# Vector editor interaction verification
+
+The starting point was `2cc7562` on `design/phase-1-exploration`, the branch with the Meridian workbench and DESIGN_SPEC.md. The audit followed the v2 workspace, transactions and geometry contracts, the implementation record, AUDIT.md and the Phase 4 review. The relevant earlier changes were the first Canvas integration, the resident vertex and index refit work, the Meridian integration and the preview navigation guard.
+
+## Diagnosis and changes
+
+**Empty workspace.** Before the fix, opening Vector left Atlas selected until a vector document existed. The launcher's native disclosure state could diverge from its Leptos flag. Every section click also launched a map refresh and toggled the global busy state. In Chromium the original view settled, with no further DOM mutations or IPC calls in 45 sampled frames. This does not establish the cause of continuous flicker in the installed build. One signal now controls the disclosure, the empty state has a stable node, the rail reflects the open launcher and repeated activation avoids redundant loads. The canvas, scene, observer and sketch reader only mount for a document. Explicit reload and workspace invalidation remain available.
+
+**History.** A fresh sketch disabled Undo because availability came exclusively from the native cursor. The action handler rejected nonempty sketches even when the document had history. Backspace permanently popped points. The editor now keeps a stack of undone knots including control handles. Shortcut and button actions share the same path. Redrawing a point discards its local redo branch. When the sketch is completely undone, another Undo can reach the document. A completed drawing, a freehand stroke or a decorative node change submits one edit. Transform, semantic node and removal plans remain private until Apply. Cancel never advances the journal. Recovery stores active knots, not the in-memory redo stack. Switching tools, eras or maps clears that stack. Text fields retain browser history.
+
+**Bounds.** The board includes space outside the map. Capture also delivers events outside the board. The original tools used unchecked offset coordinates for previews and sketch storage. Native validation already rejected invalid anchors, while the portable format permits external cubic controls. Both drawing surfaces lacked an extent clip. The new path converts client positions through the board rectangle and camera, rejects starts outside the map, clamps samples and snapped endpoints, limits rigid drags by the combined selection bounds, and clips both surfaces. Pan uses successive screen deltas. Zoom pauses during a gesture. Cancellation, lost capture, blur and Escape discard tentative input. Native path creation, replacement and transformation check control points before acceptance. Existing files still parse without conversion. Editing a legacy path with external controls can require bringing those handles inside first. Text and symbols use anchor bounds with visual clipping. Imported raster placement and SVG interchange retain their existing format rules.
+
+**Picking and editing.** Finishing a drawing left the drawing tool armed. A new click could start another sketch, disabling the inspector. In testing, a rectangle inherited an open line's empty fill. Even after saving and reopening, a click inside it returned no hit. Editor picking now includes closed interiors using the original winding rules, preserving holes and open strokes. Paint hit testing remains separate. Finishing selects the new object in Select mode. The inspector toggle stays on the toolbar, with transform, delete and numeric node controls near the object name. Node tools can pick a first target directly and keep an explicit target under overlapping strokes. Dragging a node no longer snaps it to its own path.
+
+## Transaction and rendering path
+
+The board dispatches against the matching map revision and era. Spatial queries still use the existing tree and painter order. Tools produce typed commands. In the desktop app, Tauri checks the workspace generation before calling Workspaces::plan_vector. The browser harness substitutes a Python transport to that same Rust service and uses a temporary workspace. It tracks accepted UTF-8 byte splices independently of the UI, excluding previews. Apply still consumes the native receipt. Atlas rechecks locks, geometry, references and the revision, then records reversible changes. The UI installs accepted bytes or the existing vertex delta. Shared vertices retain owner-based path invalidation and spatial refitting. Save writes portable JSON. No workspace migration or dependency changes are required.
+
+## Checks in this workspace
+
+Rust 1.100.1 on Linux x86-64, wasm-bindgen 0.2.130, headless Chromium 158.0.8127.0 and Playwright. Browser inputs used a mouse and keyboard. All maps were disposable.
+
+| Check | Observation |
+| --- | --- |
+| `cargo fmt --all -- --check`, `git diff --check` and Meridian validation scripts | Passed. The production style script checked 122 contrast pairs. The separate CSS fixture passed 20 viewport/module checks. |
+| `cargo clippy --locked -p loreforge-ui --target wasm32-unknown-unknown -- -D warnings` and `cargo clippy --locked -p loreforge-core --all-targets -- -D warnings` | Passed. Cargo separately reported a future incompatibility in transitive proc-macro-error2 2.0.1. |
+| `cargo test --locked -p loreforge-core` | 101 passed, 9 ignored by default. The 21 passing vector tests include out-of-range control rejection, unchanged source bytes, legacy read compatibility, fill rules, shared features, recovery and index refits. |
+| `cargo test --release --locked -p loreforge-core --test vector dense_semantic_roads -- --ignored --nocapture` | One additional pass. 30,000 roads, 300,000 vertices and 12 layers. One run measured 1.164 s parse, 206 ms index build, 17.8 µs p95 query, 560 ms functional map edit and 232,316 KiB peak RSS. This measures the full functional API, not the resident desktop update. |
+| `python tests/vector_browser_smoke.py` | Passed in development and release WASM against the Rust bridge. Empty Vector remained mounted for 30 frames without observed DOM mutations or extra map requests. No canvas mounted before creation. A second check at 940 × 720 and 1.25 device scale verified revealing the collapsed inspector, drawing, selecting and displaying node handles. |
+| `python tests/atlas_browser_smoke.py` and `python tests/chronology_browser_smoke.py` | Passed with their simulated IPC responses. Covered raster navigation, marker links, sketch recovery, timeline validity and history. |
+
+The vector suite uses the actual controls, including Undo, Redo, Back one point, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z. It exercises an interrupted sketch, a replacement point, Bézier controls, rectangle capture past the margin, a clipped pixel sample, save/reopen, selection of a hollow shape, drag limits, node movement, insertion and erasure, cancelled and accepted translations, rejected scaling, scale and 90° rotation, deletion and undo, a second layer, overlap cycling, capture loss, zoom, pan and freehand cancellation. It compares native document bytes across repeated undo/redo. The practice map additionally covers shared border insertion and movement, promotion, pending preview protection and sketch recovery across maps.
+
+### Dense interaction check
+
+The release frontend built with `cargo build --locked --release --target wasm32-unknown-unknown` and wasm-bindgen ran with `LOREFORGE_VECTOR_BENCH=1 python tests/vector_browser_smoke.py`. One Chromium run loaded 30,000 synthetic paths with 300,000 knots over 12 layers in 1.73 s. The p95 callback intervals were 33.4 ms fitted, 16.7 ms zoomed and 16.8 ms during the rectangle drag. The gesture overlay drew 105 previews with **zero** static path stroke calls during the drag. The synthetic document replaces the map response for this phase only. It does not measure native file loading or persistence. The machine had other builds running. These are callback timings, not frame presentation or a controlled performance comparison.
+
+## Native acceptance still required
+
+The Linux Tauri build attempt stopped at gobject-sys. This environment lacks the GObject, GTK and WebKitGTK development packages and has no desktop display. No installed executable or installer ran. The bridge bypasses Tauri serialization, the platform window manager and WebView rendering.
+
+On Windows WebView2 and Linux WebKitGTK, the following remain unverified in the native shell.
+
+- Opening Vector in a fresh workspace, leaving it idle, resizing, switching sections and returning with no map. Check actual compositor flicker, frame activity and CPU when idle.
+- Map creation, reopening, era changes, layer switching, overlapping selection, inspector visibility and keyboard focus at desktop scaling levels. Verify IME, screen readers and native text-field undo.
+- Pointer capture beyond the window, focus loss, touch, pen, wheel and trackpad zoom, middle or Space pan, snapping and clipping at all edges. Check Pen, Pencil, Bézier, Polygon, Rectangle, Ellipse, Symbol, Text, Cut and Measure.
+- Direct and numeric node changes, tangents, insertion, erasure, shared edges, group moves, rotation, scaling, deletion, cancellation, repeated undo/redo, invalid submissions and recovery through actual IPC. Check save, quit, restart, crash recovery, external changes and the close guard.
+- Raster and SVG dialogs, historical and locked geometry, real linked workspaces and disk conflicts. Measure large-map native frame presentation and input latency separately. The browser harness does not certify native performance or accessibility.

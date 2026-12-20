@@ -31,6 +31,7 @@ pub(super) struct State {
     focus: RwSignal<bool>,
     tool: RwSignal<String>,
     knots: RwSignal<Vec<Knot>>,
+    undone: RwSignal<Vec<Knot>>,
     drag: RwSignal<Option<tools::Drag>>,
     space: RwSignal<bool>,
     snap: RwSignal<bool>,
@@ -47,7 +48,10 @@ impl State {
         self.preview.with(Option::is_some)
     }
     pub(super) fn can_date(self) -> bool {
-        self.knots.with(Vec::is_empty) && self.preview.with(Option::is_none)
+        (self.knots.with(Vec::is_empty) || self.pencil_drag()) && self.preview.with(Option::is_none)
+    }
+    fn pencil_drag(self) -> bool {
+        self.tool.with(|t| t == "Pencil") && self.drag.with(|g| g.is_some_and(|g| !g.pan))
     }
     pub(super) fn new() -> Self {
         Self {
@@ -57,6 +61,7 @@ impl State {
             focus: RwSignal::new(false),
             tool: RwSignal::new("Select".into()),
             knots: RwSignal::new(vec![]),
+            undone: RwSignal::new(vec![]),
             drag: RwSignal::new(None),
             space: RwSignal::new(false),
             snap: RwSignal::new(true),
@@ -104,11 +109,45 @@ impl State {
         })
     }
 
+    fn can_step(self, redo: bool) -> bool {
+        if self.drag.with(Option::is_some) {
+            return false;
+        }
+        if redo && self.undone.with(|points| !points.is_empty()) {
+            return true;
+        }
+        if self.knots.with(|points| !points.is_empty()) {
+            return !redo;
+        }
+        self.saved.with(|doc| {
+            doc.as_ref()
+                .is_some_and(|d| if redo { d.view.redo } else { d.view.undo })
+        })
+    }
+    // A sketch is a local branch until Finish succeeds. Keep complete knots
+    // (including both handles), never snapshots of the document per click.
+    fn step_point(self, redo: bool) -> bool {
+        let (from, to) = if redo {
+            (self.undone, self.knots)
+        } else {
+            (self.knots, self.undone)
+        };
+        if from.with_untracked(Vec::is_empty) {
+            return false;
+        }
+        if let Some(Some(k)) = from.try_update(Vec::pop) {
+            to.update(|ks| ks.push(k));
+            self.message.set(String::new());
+            return true;
+        }
+        false
+    }
     fn cancel(self) {
         self.drag.set(None);
         self.space.set(false);
         self.preview.set(None);
         self.knots.set(vec![]);
+        self.undone.set(vec![]);
     }
     pub(super) fn clear(self) {
         self.cancel();
@@ -142,6 +181,7 @@ impl State {
         }
         self.drag.set(None);
         self.knots.set(vec![]);
+        self.undone.set(vec![]);
         self.tool.set(tool.into());
         self.message.set(String::new())
     }
@@ -192,11 +232,23 @@ impl AtlasState {
                 | Request::Upgrade { .. }
                 | Request::Practice
         ) || matches!(&request,Request::History{action_kind,..} if action_kind=="copy");
+        let drawing = match &request {
+            Request::Edit { command, .. } => {
+                matches!(command.as_ref(), Cmd::Create { .. })
+                    || matches!(command.as_ref(), Cmd::Path { .. })
+                        && !self.vector.knots.with_untracked(Vec::is_empty)
+            }
+            _ => false,
+        };
         let reply = self
             .editor
             .call("atlas_vector", json!({"request":request}))
             .await?;
-        self.install(reply, full, preview).await
+        let message = self.install(reply, full, preview).await?;
+        if drawing {
+            self.vector.tool.set("Select".into());
+        }
+        Ok(message)
     }
     async fn install(self, mut view: Reply, full: bool, preview: bool) -> Result<String, String> {
         let v = self.vector;
@@ -387,8 +439,20 @@ impl AtlasState {
         }
     }
     fn history_vector(self, action: &str) {
-        if self.vector.preview.get_untracked().is_some() {
+        let v = self.vector;
+        if self.editor.busy.get_untracked()
+            || self.historical()
+            || v.drag.with_untracked(Option::is_some)
+            || v.preview.with_untracked(Option::is_some)
+            || v.offer.with_untracked(Option::is_some)
+        {
             return;
+        }
+        if matches!(action, "undo" | "redo") {
+            let redo = action == "redo";
+            if !v.can_step(redo) || v.step_point(redo) {
+                return;
+            }
         }
         if action == "discard" && !confirm("Discard the entire applied draft and its undo history?")
         {
@@ -438,7 +502,10 @@ pub(super) fn Launch(
     let h = RwSignal::new(1536);
     let locked = move || state.editor.locked() || state.historical();
     view! {
-    <details class="lf-vector-launch" prop:open=move || vector_launch.get()><summary>"Vector maps"</summary>
+    <div class="lf-vector-launch">
+    <button aria-controls="vector-create" aria-expanded=move||vector_launch.get().to_string()
+        on:click=move|_|vector_launch.update(|open|*open = !*open)>"Vector maps"</button>
+    <div id="vector-create" hidden=move||!vector_launch.get()>
     <label>"Width" <input type="number" min="1" prop:value=move||w.get() on:input=move|e|w.set(event_target_value(&e).parse().unwrap_or(0))/></label>
     <label>"Height" <input type="number" min="1" prop:value=move||h.get() on:input=move|e|h.set(event_target_value(&e).parse().unwrap_or(0))/></label>
     <button disabled=locked on:click=move|_|{let mut name=title.get_untracked();if name.trim().is_empty(){name="Untitled map".into()}state.invoke_vector(Request::New{title:name,extent:Raster{width:w.get_untracked(),height:h.get_untracked()}})}>"New vector map"</button>
@@ -452,7 +519,7 @@ pub(super) fn Launch(
     if confirm("Back up v1 locally and replace this map with v2? Older apps cannot open it. Save or commit a separate backup first."){state.invoke_vector(Request::Upgrade{map:m.map.id.clone(),expected:m.token.clone()})}
     }
     }>"Upgrade this saved map…"</button>
-    </Show></details>
+    </Show></div></div>
     }
 }
 #[component]
@@ -471,11 +538,39 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
             v.tool.set("Select".into())
         }
     });
+    // A disabled or disappearing toolbar button returns focus to body.
+    // Keep history reachable there without stealing native input shortcuts.
+    let history = window_event_listener(leptos::ev::keydown, move |ev| {
+        use wasm_bindgen::JsCast;
+        if a.editor.atlas_active.get_untracked()
+            && (ev.ctrl_key() || ev.meta_key())
+            && matches!(ev.key().to_lowercase().as_str(), "z" | "y")
+            && ev
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .is_some_and(|el| el.tag_name() == "BODY")
+        {
+            tools::shortcut(a, ev);
+        }
+    });
+    let blur = window_event_listener(leptos::ev::blur, move |_| v.abort_drag());
+    on_cleanup(move || {
+        history.remove();
+        blur.remove();
+    });
     view! {
-    <section class="vector-studio" class:vector-focus=move||v.focus.get()>
+    <section class="vector-studio" class:vector-focus=move||v.focus.get()
+        on:keydown=move|ev:web_sys::KeyboardEvent|{
+            use wasm_bindgen::JsCast;
+            if (ev.ctrl_key() || ev.meta_key()) && matches!(ev.key().to_lowercase().as_str(), "z"|"y")
+                && ev.target().and_then(|t|t.dyn_into::<web_sys::Element>().ok())
+                    .is_some_and(|el|el.closest("input, textarea, select, [contenteditable], canvas").ok().flatten().is_none()) {
+                tools::shortcut(a,ev);
+            }
+        }>
     <div class="vector-row">
     <button on:click=move|_|v.focus.update(|x|*x = !*x)>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
-    <button hidden=move || !v.focus.get() aria-pressed=move || inspector_open.get().to_string()
+    <button aria-pressed=move || inspector_open.get().to_string()
         on:click=move |_| inspector_open.update(|open| *open = !*open)>"Vector inspector"</button>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
     <button on:click=move|_|a.zoom_vector(0.,None)>"Fit"</button>
@@ -483,27 +578,34 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
     <select aria-label="Vector era" disabled=move||a.editor.busy.get()||v.preview.with(Option::is_some)||a.editor.sketch_at_risk.get() on:change=move|ev|a.choose_era(&event_target_value(&ev))>
     {move||v.saved.get().map(|d|d.doc.eras.iter().map(|e|view!{<option value=e.id.clone() prop:selected=e.id==a.era.get()>{e.name.clone()}</option>}).collect_view())}
     </select>
-    <button disabled=move||blocked()||v.saved.with(|d|d.as_ref().is_none_or(|d|!d.view.undo)) on:click=move|_|a.history_vector("undo")>"Undo"</button>
-    <button disabled=move||blocked()||v.saved.with(|d|d.as_ref().is_none_or(|d|!d.view.redo)) on:click=move|_|a.history_vector("redo")>"Redo"</button>
-    <button disabled=blocked on:click=move|_|a.history_vector("save")>"Save Atlas"</button>
+    <button disabled=move||blocked()||!v.can_step(false) on:click=move|_|a.history_vector("undo")>"Undo"</button>
+    <button disabled=move||blocked()||!v.can_step(true) on:click=move|_|a.history_vector("redo")>"Redo"</button>
+    <button disabled=move||blocked()||!v.knots.with(Vec::is_empty)||v.drag.with(Option::is_some) on:click=move|_|a.history_vector("save")>"Save Atlas"</button>
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
     <recovery::Restore a/>
     <div class="vector-row" hidden=move||a.historical()>
     {tools::TOOLS.into_iter().map(|t|view!{<button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)>{t}</button>}).collect_view()}
     </div>
-    <div class="vector-row" hidden=move||v.knots.with(Vec::is_empty)||v.preview.with(Option::is_some)>
+    <div class="vector-row" hidden=move||v.knots.with(Vec::is_empty)||v.pencil_drag()||v.preview.with(Option::is_some)>
     <button disabled=blocked on:click=move|_|a.finish(false,false)>"Finish"</button>
     <button disabled=blocked on:click=move|_|a.finish(true,false)>"Close path"</button>
     <button disabled=blocked on:click=move|_|a.finish(true,true)>"Add island or hole"</button>
-    <button on:click=move|_|v.knots.update(|k|{k.pop();})>"Back one point"</button>
-    <button on:click=move|_|v.cancel()>"Cancel sketch"</button>
+    <button disabled=move||blocked()||!v.can_step(false) on:click=move|_|a.history_vector("undo")>"Back one point"</button>
+    <button disabled=blocked on:click=move|_|v.cancel()>"Cancel sketch"</button>
     </div>
     <div class="vector-row" hidden=move||v.preview.with(Option::is_none)>
     <strong>{move||v.preview.get().map(|d|d.view.notice.clone())}</strong>
     <button disabled=move||a.editor.busy.get() on:click=move|_|if let Some(d)=v.preview.get_untracked(){a.invoke_vector(Request::Apply{receipt:d.view.token.clone()})}>"Apply preview"</button>
     <button disabled=move||a.editor.busy.get() on:click=move|_|v.preview.set(None)>"Cancel preview"</button>
     </div>
+    <small hidden=move||a.historical()||v.preview.with(Option::is_some)>{move||match v.tool.get().as_str(){
+        "Select" if v.selection.with(Vec::is_empty)=>"Click an object or its outline. Alt-click cycles overlaps. Shift-click adds to the selection.",
+        "Select"=>"Drag to move. Use Nodes to edit points or open Vector inspector to scale, rotate or delete.",
+        "Nodes"|"Insert"|"Erase node"=>"Select a path, then drag a node or handle, insert on an edge or erase a point.",
+        "Pen"|"Polygon"|"Bézier"|"Cut"=>"Click to add points. Undo and Redo edit the sketch. Enter finishes it.",
+        _=>"V selects objects. Escape cancels a gesture."
+    }}</small>
     <div class="vector-main">
     <Board a/>
     <aside hidden=move||!inspector_open.get() aria-label="Vector inspector"><Dock a/></aside>

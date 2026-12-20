@@ -24,7 +24,45 @@ pub(super) struct Drag {
     id: i32,
     pub pan: bool,
     pub moving: bool,
+    // Screen coordinates keep panning independent of the changing camera.
+    screen: Point,
+    limits: scene::Bounds,
 }
+fn clamp(p: Point, [left, top, right, bottom]: scene::Bounds) -> Point {
+    [p[0].clamp(left, right), p[1].clamp(top, bottom)]
+}
+
+fn extent_bounds(size: Raster) -> scene::Bounds {
+    [0., 0., size.width.into(), size.height.into()]
+}
+
+// Compute this once at capture, not on every move. Limit a rigid translation
+// as a unit, including control points, instead of squashing individual nodes.
+fn movement_limits(e: &Sheet, ids: &[String], start: Point, size: Raster) -> scene::Bounds {
+    let mut range = extent_bounds(size);
+    for item in ids.iter().filter_map(|id| e.items.get(id)) {
+        let b = scene::bounds(e, item);
+        for j in 0..2 {
+            range[j] = range[j].max(start[j] - b[j].max(0.));
+            range[j + 2] =
+                range[j + 2].min(start[j] + (extent_bounds(size)[j + 2] - b[j + 2]).max(0.));
+        }
+    }
+    range
+}
+
+impl State {
+    pub(super) fn abort_drag(self) {
+        if let Some(g) = self.drag.get_untracked() {
+            self.drag.set(None);
+            if !g.pan && self.tool.get_untracked() == "Pencil" {
+                self.knots.set(vec![]);
+            }
+        }
+        self.space.set(false);
+    }
+}
+
 pub(super) fn eligible(a: AtlasState, d: &Document, row: &scene::Row) -> bool {
     row.visible
         && a.history.with(|h| {
@@ -103,7 +141,15 @@ fn snap(v: State, e: &Sheet, rows: &[&scene::Row], p: Point, r: f64) -> Point {
     }
     best.1
 }
-fn node(e: &Sheet, id: String, mode: &str, p: Point, q: Point, r: f64) -> Result<Cmd, String> {
+fn node(
+    e: &Sheet,
+    id: String,
+    mode: &str,
+    p: Point,
+    q: Point,
+    r: f64,
+    size: Raster,
+) -> Result<Cmd, String> {
     let i = e.items.get(&id).ok_or("Select a path first")?;
     let mut contours = v::paths(e, i);
     let ids: Vec<_> = i.shape().into_iter().flat_map(Shape::vertices).collect();
@@ -199,6 +245,7 @@ fn node(e: &Sheet, id: String, mode: &str, p: Point, q: Point, r: f64) -> Result
                         for j in 0..2 {
                             a[j] += q[j] - k.p[j]
                         }
+                        *a = clamp(*a, extent_bounds(size));
                     }
                     k.p = q
                 }
@@ -209,6 +256,9 @@ fn node(e: &Sheet, id: String, mode: &str, p: Point, q: Point, r: f64) -> Result
 }
 impl AtlasState {
     pub(super) fn zoom_vector(self, f: f64, p: Option<Point>) {
+        if self.vector.drag.with_untracked(Option::is_some) {
+            return;
+        }
         if let Some(d) = self.vector.active() {
             self.camera.update(|c| {
                 if f == 0. {
@@ -280,12 +330,41 @@ impl AtlasState {
 }
 pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEvent, phase: &str) {
     let v = a.vector;
+    if phase != "down"
+        && !v
+            .drag
+            .with_untracked(|drag| drag.is_some_and(|g| g.id == ev.pointer_id()))
+    {
+        return;
+    }
     let Some(d) = v.active() else { return };
     let Ok(e) = d.doc.sheet(&a.era.get_untracked()) else {
         return;
     };
     let cam = a.camera.get_untracked();
-    let p = cam.world([ev.offset_x().into(), ev.offset_y().into()]);
+    let Some(el) = ev
+        .target()
+        .and_then(|t| t.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+    else {
+        return;
+    };
+    let bounds = el.get_bounding_client_rect();
+    if bounds.width() <= 0. || bounds.height() <= 0. {
+        v.abort_drag();
+        return;
+    }
+    let screen = [
+        (ev.client_x() as f64 - bounds.left()) * cam.w / bounds.width(),
+        (ev.client_y() as f64 - bounds.top()) * cam.h / bounds.height(),
+    ];
+    let raw = cam.world(screen);
+    let size = d.doc.extent;
+    let limits = extent_bounds(size);
+    // A captured pointer can leave the viewport even when the map is zoomed in.
+    let p = clamp(
+        cam.world([screen[0].clamp(0., cam.w), screen[1].clamp(0., cam.h)]),
+        limits,
+    );
     let r = 8. / cam.zoom;
     let mode = v.tool.get_untracked();
     let edit = !a.historical()
@@ -301,37 +380,51 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
             .collect::<Vec<_>>()
     };
     let pos = || {
-        if ev.ctrl_key() {
-            p
-        } else if !v.snap.get_untracked() {
-            snap(v, e, &[], p, r)
-        } else {
-            snap(v, e, &near(), p, r)
-        }
+        clamp(
+            {
+                if ev.ctrl_key() {
+                    p
+                } else if !v.snap.get_untracked() {
+                    snap(v, e, &[], p, r)
+                } else {
+                    let mut rows = near();
+                    if mode == "Nodes" {
+                        let selected = a.selected.get_untracked();
+                        rows.retain(|row| row.id != selected);
+                    }
+                    snap(v, e, &rows, p, r)
+                }
+            },
+            limits,
+        )
     };
-    let mut ids = v.selection.get_untracked();
     if phase == "down" {
-        if ev.button() > 1 || !ev.is_primary() {
+        let mut ids = v.selection.get_untracked();
+        if ev.button() > 1 || !ev.is_primary() || v.drag.with_untracked(Option::is_some) {
             return;
-        }
-        ev.prevent_default();
-        if let Some(el) = ev
-            .target()
-            .and_then(|t| t.dyn_into::<web_sys::HtmlCanvasElement>().ok())
-        {
-            let _ = el.focus();
-            let _ = el.set_pointer_capture(ev.pointer_id());
         }
         let pan = ev.button() == 1
             || v.space.get_untracked()
             || mode == "Pan"
             || !edit && mode != "Select";
+        if !pan
+            && (!size.contains(raw)
+                || screen[0] < 0.
+                || screen[1] < 0.
+                || screen[0] > cam.w
+                || screen[1] > cam.h)
+        {
+            return;
+        }
+        ev.prevent_default();
+        let _ = el.focus();
+        let _ = el.set_pointer_capture(ev.pointer_id());
         let mut moving = false;
         if !pan && mode == "Select" {
             let hits: Vec<_> = near()
                 .into_iter()
                 .rev()
-                .filter(|x| scene::hit(e, &x.id, p, r))
+                .filter(|x| scene::pick(e, &x.id, p, r))
                 .map(|x| x.id.clone())
                 .collect();
             if !hits.is_empty() {
@@ -356,7 +449,23 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
             } else if !ev.shift_key() {
                 ids.clear()
             }
-            v.select(ids, a)
+            v.select(ids.clone(), a)
+        } else if !pan
+            && ids.is_empty()
+            && matches!(mode.as_str(), "Nodes" | "Insert" | "Erase node")
+        {
+            // With no target, pick a path directly. Once selected, keep the
+            // explicit target even under an overlapping stroke or shared edge.
+            if let Some(row) = near().into_iter().rev().find(|row| {
+                !row.locked
+                    && matches!(
+                        e.items[&row.id].geometry,
+                        Geometry::Geo(_) | Geometry::Art(Art::Path { .. })
+                    )
+                    && scene::pick(e, &row.id, p, r)
+            }) {
+                v.select(vec![row.id.clone()], a)
+            }
         }
         let start = if pan || matches!(mode.as_str(), "Select" | "Nodes" | "Insert" | "Erase node")
         {
@@ -365,6 +474,10 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
             pos()
         };
         if !pan && mode == "Pencil" {
+            if !v.knots.with_untracked(Vec::is_empty) {
+                return;
+            }
+            v.undone.set(vec![]);
             v.knots.set(vec![Knot::corner(start)])
         }
         v.drag.set(Some(Drag {
@@ -373,31 +486,29 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
             id: ev.pointer_id(),
             pan,
             moving,
+            screen,
+            limits: if moving {
+                movement_limits(e, &ids, start, size)
+            } else {
+                limits
+            },
         }));
         return;
     }
     let Some(mut drag) = v.drag.get_untracked() else {
         return;
     };
-    if drag.id != ev.pointer_id() {
-        return;
-    }
     if phase == "cancel" {
-        v.drag.set(None);
-        if mode == "Pencil" {
-            v.knots.set(vec![])
-        }
+        v.abort_drag();
         return;
     }
+    let p = clamp(p, drag.limits);
     if phase == "move" {
         if drag.pan {
-            a.camera.update(|c| {
-                c.pan(
-                    (p[0] - drag.last[0]) * cam.zoom,
-                    (p[1] - drag.last[1]) * cam.zoom,
-                    d.doc.extent,
-                )
-            })
+            a.camera
+                .update(|c| c.pan(screen[0] - drag.screen[0], screen[1] - drag.screen[1], size));
+            drag.screen = screen;
+            v.drag.set(Some(drag));
         } else {
             if mode == "Pencil"
                 && v.knots
@@ -418,8 +529,9 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
     if drag.pan || !edit {
         return;
     }
+    let mut ids = v.selection.get_untracked();
     let x = drag.start;
-    let y = pos();
+    let y = if drag.moving { p } else { pos() };
     let far = dist(x, p) * cam.zoom > 4.;
     match mode.as_str() {
         "Select" if far && drag.moving => a.command(Cmd::Transform {
@@ -445,8 +557,9 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
             }
             v.select(ids, a)
         }
+        "Nodes" if x == p => {}
         "Nodes" | "Insert" | "Erase node" => {
-            match node(e, a.selected.get_untracked(), &mode, x, y, r) {
+            match node(e, a.selected.get_untracked(), &mode, x, y, r, size) {
                 Ok(cmd) => a.command(cmd),
                 Err(m) => v.message.set(m),
             }
@@ -466,7 +579,7 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
             value: v.name.get_untracked(),
             degrees: 0.,
         }),
-        "Rectangle" | "Ellipse" if far => {
+        "Rectangle" | "Ellipse" if far && x[0] != y[0] && x[1] != y[1] => {
             let c = if mode == "Rectangle" {
                 Contour::line(vec![x, [y[0], x[1]], y, [x[0], y[1]]], true)
             } else {
@@ -484,17 +597,27 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
             let mut pts = v
                 .knots
                 .with_untracked(|ks| ks.iter().map(|k| k.p).collect::<Vec<_>>());
-            pts.push(y);
+            if pts.last() != Some(&y) {
+                pts.push(y);
+            }
+            if pts.len() < 2 {
+                v.knots.set(vec![]);
+                return;
+            }
             v.knots
                 .set(Contour::line(path::simplify(&pts, 0.65 / cam.zoom), false).knots);
             a.finish(false, false)
         }
         "Pen" | "Polygon" | "Bézier" | "Cut" => v.knots.update(|ks| {
+            if ks.len() >= 50_000 || ks.last().is_some_and(|k| k.p == x) {
+                return;
+            }
+            v.undone.set(vec![]);
             let mut k = Knot::corner(x);
             if mode == "Bézier" && far {
                 k.outgoing = Some(p);
                 if !ks.is_empty() {
-                    k.incoming = Some([2. * x[0] - p[0], 2. * x[1] - p[1]])
+                    k.incoming = Some(clamp([2. * x[0] - p[0], 2. * x[1] - p[1]], limits))
                 }
             }
             ks.push(k)
@@ -517,6 +640,8 @@ pub(super) fn shortcut(a: AtlasState, ev: web_sys::KeyboardEvent) {
     match key.as_str() {
         " " => v.space.set(true),
         "escape" if a.editor.busy.get_untracked() => return,
+        "escape" if v.drag.with_untracked(Option::is_some) => v.abort_drag(),
+        _ if v.drag.with_untracked(Option::is_some) => return,
         "escape" if v.preview.with_untracked(Option::is_some) => v.preview.set(None),
         "escape" => v.cancel(),
         "0" => a.zoom_vector(0., None),
@@ -542,9 +667,9 @@ pub(super) fn shortcut(a: AtlasState, ev: web_sys::KeyboardEvent) {
         }),
         "delete" => a.command(Cmd::Remove { items: ids }),
         "enter" => a.finish(ev.shift_key(), false),
-        "backspace" => v.knots.update(|k| {
-            k.pop();
-        }),
+        "backspace" => {
+            v.step_point(false);
+        }
         "v" => v.mode("Select"),
         "n" => v.mode("Nodes"),
         "p" => v.mode("Pen"),

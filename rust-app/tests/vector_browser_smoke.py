@@ -30,14 +30,16 @@ workload = r"""async () => {
  const v=structuredClone(window.practice);
  const d=JSON.parse(v.change.text),e=d.eras[0];
  d.extent={width:12000,height:8000};
- e.items={};e.groups={};e.vertices={};e.layers={base:{name:"Roads",visible:true,locked:false,children:[]}};
+ e.items={};e.groups={};e.vertices={};e.layers={};
+ e.roots=Array.from({length:12},(_,i)=>"layer"+i);
+ for(const key of e.roots)e.layers[key]={name:key,visible:true,locked:false,children:[]};
  e.styles.land.fill={kind:"none"};e.styles.land.label=false;
  for(let i=0;i<30000;i++){
     const id="road"+i;
     const knots=Array.from({length:10},(_,k)=>({p:[i%200*60+k*5,Math.floor(i/200)*50+k%3*5],incoming:null,outgoing:null}));
     e.items[id]={name:"Routes",locked:false,visible:true,opacity:1,style:"land",semantic:null,
         geometry:{kind:"path",contours:[{knots,closed:false}],rule:"evenodd"}};
-    e.layers.base.children.push({kind:"item",id});
+    e.layers[e.roots[i%12]].children.push({kind:"item",id});
  }
  v.change.text=JSON.stringify(d);
  const original=window.__TAURI__.core.invoke;
@@ -92,6 +94,263 @@ workload = r"""async () => {
  return {load,fit,zoom,strokes,drag:[drag[49],drag[94],drag[98],drag[99]],
          strokeCallsDuringDrag:strokes-before,previews};
 }"""
+
+
+def editor_regressions(page):
+    """Exercise the visible tools and compare accepted native documents byte for byte."""
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.add_init_script(bridge)
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    def settle():
+        expect(button("Select")).to_be_enabled()
+        expect(page.get_by_text("Protecting sketch…", exact=True)).to_be_hidden()
+
+    def draw(x, y, u, v):
+        box = board.bounding_box()
+        page.mouse.move(box["x"] + x, box["y"] + y)
+        page.mouse.down()
+        page.mouse.move(box["x"] + u, box["y"] + v, steps=8)
+        page.mouse.up()
+
+    def check_step(action, expected):
+        button(action).click()
+        settle()
+        assert accepted[0] == expected, action
+
+    def items():
+        return json.loads(accepted[0])["eras"][0]["items"]
+
+    def knots():
+        return next(iter(items().values()))["geometry"]["contours"][0]["knots"]
+
+    button("Skip onboarding").click()
+    button("Vector").click()
+    expect(button("New vector map")).to_be_enabled()
+    expect(button("Vector")).to_have_attribute("aria-pressed", "true")
+    expect(button("Atlas")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator(".atlas-empty")).to_be_visible()
+    expect(page.locator(".vector-board")).to_have_count(0)
+    before = len(calls)
+    button("Vector").click()
+    assert page.evaluate("""async () => {
+        let count = 0;
+        const root = document.querySelector('section.atlas');
+        const empty = root.querySelector('.atlas-empty');
+        const observer = new MutationObserver(ms => count += ms.length);
+        observer.observe(root,{subtree:true,childList:true,attributes:true,characterData:true});
+        const top = empty.getBoundingClientRect().top;
+        for(let i=0;i<30;i++) {
+            await new Promise(requestAnimationFrame);
+            if (!empty.isConnected || empty.getBoundingClientRect().top !== top) return false;
+        }
+        observer.disconnect();
+        return count === 0;
+    }""")
+    assert "atlas_maps" not in calls[before:]
+    page.get_by_label("Width", exact=True).fill("500")
+    page.get_by_label("Height", exact=True).fill("500")
+    button("New vector map").click()
+    board = page.locator(".vector-board")
+    expect(board).to_be_visible()
+    button("Focus canvas").click()
+    settle()
+    blank = accepted[0]
+    picker = page.get_by_label("Map", exact=True)
+    map_id = picker.input_value()
+    box = board.bounding_box()
+    w, h = box["width"], box["height"]
+    assert w > h
+    cx, cy = w / 2, h / 2
+    button("Pen").click()
+    board.click(position={"x": 5, "y": cy})
+    expect(button("Undo")).to_be_disabled()
+    expect(button("Finish")).to_be_hidden()
+    board.click(position={"x": cx - 60, "y": cy})
+    expect(button("Undo")).to_be_enabled()
+    board.press("Control+z")
+    expect(button("Finish")).to_be_hidden()
+    button("Redo").click()
+    board.click(position={"x": cx, "y": cy + 30})
+    button("Back one point").click()
+    page.keyboard.press("Control+Shift+z")
+    expect(button("Redo")).to_be_disabled()
+    button("Undo").click()
+    board.click(position={"x": cx + 60, "y": cy})
+    expect(button("Redo")).to_be_disabled()
+    assert accepted[0] == blank
+    button("Finish").click()
+    settle()
+    expect(button("Select")).to_have_attribute("aria-pressed", "true")
+    assert len(knots()) == 2
+    line = accepted[0]
+    for _ in range(3):
+        check_step("Undo", blank)
+        check_step("Redo", line)
+    check_step("Undo", blank)
+
+    # A captured tangent and its reflected incoming handle stay in bounds.
+    button("Bézier").click()
+    draw(cx - 60, cy, cx + 15, cy - 50)
+    settle()
+    draw(cx + 60, cy, w + 10, cy + 20)
+    settle()
+    board.press("Control+z")
+    board.press("Control+y")
+    button("Finish").click()
+    settle()
+    assert len(knots()) == 2 and knots()[1]["incoming"] is not None
+    for knot in knots():
+        for point in knot.values():
+            assert point is None or all(0 <= n <= 500 for n in point)
+    check_step("Undo", blank)
+
+    # Outside release must stop at the map edge even beyond the captured element.
+    button("Rectangle").click()
+    draw(cx - 60, cy - 40, w + 15, cy + 60)
+    settle()
+    assert max(k["p"][0] for k in knots()) == 500
+    assert not board.evaluate("""el => [el, el.nextElementSibling].some(canvas => {
+        const ctx = canvas.getContext('2d');
+        return ctx.getImageData(canvas.width-3, canvas.height/2,1,1).data[3] !== 0;
+    })""")
+    check_step("Undo", blank)
+    button("Rectangle").click()
+    draw(cx - 80, cy - 60, cx + 80, cy + 60)
+    settle()
+    shape = accepted[0]
+    shape_id = next(iter(items()))
+    button("Save Atlas").click()
+    settle()
+    button("Exit focus").click()
+    picker.select_option("")
+    expect(page.locator(".atlas-empty")).to_be_visible()
+    picker.select_option(map_id)
+    button("Focus canvas").click()
+    settle()
+    assert accepted[0] == shape
+    # The previous open stroke left this closed outline unfilled.
+    assert next(iter(json.loads(shape)["eras"][0]["styles"].values()))["fill"]["kind"] == "none"
+    button("Vector inspector").click()
+    expect(page.get_by_label("Find object")).to_be_hidden()
+    button("Vector inspector").click()
+    expect(page.get_by_label("Find object")).to_be_visible()
+    board.click(position={"x": cx, "y": cy})
+    expect(page.get_by_label("Find object")).to_have_value(shape_id)
+    draw(cx, cy, w + 20, cy)
+    button("Apply preview").click()
+    settle()
+    assert abs(max(k["p"][0] for k in knots()) - 500) < 1e-6
+    check_step("Undo", shape)
+    button("Nodes").click()
+    draw(cx - 80, cy - 60, -3, cy)
+    settle()
+    assert knots()[0]["p"][0] == 0
+    check_step("Undo", shape)
+    button("Insert").click()
+    board.click(position={"x": cx, "y": cy - 60})
+    settle()
+    assert len(knots()) == 5
+    inserted = accepted[0]
+    button("Nodes").click()
+    draw(cx, cy - 60, cx, cy - 90)
+    settle()
+    moved = accepted[0]
+    assert moved != inserted and len(knots()) == 5
+    check_step("Undo", inserted)
+    check_step("Redo", moved)
+    button("Erase node").click()
+    board.click(position={"x": cx, "y": cy - 90})
+    settle()
+    assert accepted[0] == shape
+    button("Select").click()
+    draw(cx, cy, cx + 30, cy + 10)
+    button("Cancel preview").click()
+    assert accepted[0] == shape
+    draw(cx, cy, cx + 30, cy + 10)
+    button("Apply preview").click()
+    settle()
+    translated = accepted[0]
+    assert translated != shape
+    check_step("Undo", shape)
+    check_step("Redo", translated)
+    page.get_by_text("Transform and combine", exact=True).click()
+    page.get_by_label("Scale X", exact=True).fill("50")
+    button("Transform about first").click()
+    settle()
+    expect(button("Apply preview")).to_be_hidden()
+    assert accepted[0] == translated
+    page.get_by_label("Scale X", exact=True).fill("0.5")
+    page.get_by_label("Degrees", exact=True).fill("90")
+    button("Transform about first").click()
+    button("Apply preview").click()
+    settle()
+    rotated = accepted[0]
+    a, b = [k["p"] for k in knots()[:2]]
+    assert abs(a[0] - b[0]) < 1e-6 and abs(a[1] - b[1]) > 1
+    check_step("Undo", translated)
+    check_step("Redo", rotated)
+    button("Delete").click()
+    button("Apply preview").click()
+    settle()
+    deleted = accepted[0]
+    assert not items()
+    check_step("Undo", rotated)
+    check_step("Redo", deleted)
+    check_step("Undo", rotated)
+
+    # A second layer and a second overlapping path exercise painter ordering.
+    page.get_by_text("Layers and groups", exact=True).click()
+    button("Add layer").click()
+    settle()
+    layer = page.get_by_label("Drawing layer")
+    layer.select_option(label="Districts")
+    button("Rectangle").click()
+    draw(cx - 40, cy - 30, cx + 75, cy + 40)
+    settle()
+    assert len(items()) == 2
+    top = next(key for key in items() if key != shape_id)
+    board.click(position={"x": cx + 30, "y": cy + 10})
+    expect(page.get_by_label("Find object")).to_have_value(top)
+    board.click(position={"x": cx + 30, "y": cy + 10}, modifiers=["Alt"])
+    expect(page.get_by_label("Find object")).to_have_value(shape_id)
+    # Cancelling a pending pointer must not consume a native history slot.
+    button("Rectangle").click()
+    previous = accepted[0]
+    page.mouse.move(box["x"] + cx, box["y"] + cy)
+    board.evaluate("el => el.addEventListener('pointerdown', e => el.testPointer = e.pointerId, {once:true})")
+    page.mouse.down()
+    page.mouse.move(box["x"] + cx + 60, box["y"] + cy + 50)
+    board.evaluate("el => el.releasePointerCapture(el.testPointer)")
+    page.mouse.move(box["x"] + cx + 80, box["y"] + cy + 50)
+    page.mouse.up()
+    settle()
+    assert accepted[0] == previous
+    button("Zoom in").click()
+    button("Pan").click()
+    draw(cx, cy, cx + 50, cy)
+    button("Pencil").click()
+    previous = accepted[0]
+    draw(cx, cy, w + 15, cy + 70)
+    settle()
+    assert len(items()) == 3
+    pencil = next(obj for key, obj in items().items() if key not in (top, shape_id))
+    assert all(0 <= n <= 500 for k in pencil["geometry"]["contours"][0]["knots"] for n in k["p"])
+    check_step("Undo", previous)
+    button("Pencil").click()
+    page.mouse.move(box["x"] + cx, box["y"] + cy)
+    page.mouse.down()
+    page.mouse.move(box["x"] + cx + 40, box["y"] + cy + 40)
+    board.press("Escape")
+    page.mouse.up()
+    expect(button("Finish")).to_be_hidden()
+    assert accepted[0] == previous
+    assert not errors, errors
+    print("Empty state, sketch, bounds, selection and transaction regressions passed")
 
 
 def exercise(page):
@@ -228,9 +487,24 @@ if __name__ == "__main__":
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with subprocess.Popen([root / "target/debug/examples/vector_bridge"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as transport:
+        calls = []
+        accepted = [b""]
+
         def request(cmd, args):
+            calls.append(cmd)
             print(json.dumps([cmd, args]), file=transport.stdin, flush=True)
-            return json.loads(transport.stdout.readline())
+            reply = json.loads(transport.stdout.readline())
+            # Reconstruct only accepted native bytes. Preview receipts are private.
+            if cmd == "atlas_vector" and "failure" not in reply:
+                action = args["request"]["action"]
+                if action in ("new", "open", "practice"):
+                    accepted[0] = b""
+                if action != "plan":
+                    change = reply["change"]
+                    start = change["start"]
+                    end = start + change["removed"]
+                    accepted[0] = accepted[0][:start] + change["text"].encode() + accepted[0][end:]
+            return reply
 
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv("LOREFORGE_BROWSER_EXECUTABLE"),
@@ -239,6 +513,11 @@ if __name__ == "__main__":
             tab.set_default_timeout(15000)
             tab.expose_function("native", request)
             try:
+                editor_regressions(tab)
+                tab.close()
+                tab = browser.new_page(viewport={"width": 1120, "height": 760})
+                tab.set_default_timeout(15000)
+                tab.expose_function("native", request)
                 exercise(tab)
             except Exception:
                 print(tab.locator("body").inner_text()[-1400:])

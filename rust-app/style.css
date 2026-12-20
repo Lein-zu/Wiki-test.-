@@ -507,13 +507,13 @@ small { color: var(--lf-secondary); }
 }
 .lf-shell .lf-rail button {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: transparent; color: var(--lf-rail-ink); padding: 5px 1px;
+    background: transparent; color: var(--lf-rail-ink); padding: 5px 0;
     border: 1px solid transparent; border-radius: 3px; min-height: 46px;
     font-size: .625rem; text-align: center; overflow-wrap: anywhere;
 }
-.lf-shell .lf-rail button:disabled { border: 1px dashed currentColor; }
+.lf-shell .lf-rail button:disabled { border-style: dashed; }
 .lf-shell .lf-rail button[aria-pressed=true], .lf-shell .lf-rail button:not(:disabled):hover {
-    background: #46534e; color: #fff; border-left: 3px solid #c5dcc0;
+    background: #46534e; color: #fff; border-left-color: #c5dcc0; box-shadow: inset 2px 0 #c5dcc0;
 }
 .lf-shell .lf-rail button:focus-visible { outline-color: var(--lf-rail-ink); outline-offset: -2px; }
 .lf-module { min-width: 0; min-height: 0; overflow: hidden; container-type: inline-size; background: var(--lf-paper); }
@@ -590,6 +590,7 @@ small { color: var(--lf-secondary); }
     padding: 5px 6px; margin: 0 0 4px; gap: 5px;
 }
 .lf-shell .atlas-bar > form { align-items: end; }
+#vector-create { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .lf-vector-launch { background: var(--lf-context); padding: 4px 8px; border-radius: 4px; }
 .lf-shell .atlas-layout, .lf-chronology-layout {
     display: grid; grid-template-columns: minmax(0,1fr) var(--lf-inspector-width);
@@ -597,7 +598,7 @@ small { color: var(--lf-secondary); }
 }
 .lf-shell .atlas-layout.lf-no-inspector, .lf-chronology-layout.lf-no-inspector,
 .lf-focus .atlas-layout, .lf-focus .lf-chronology-layout { grid-template-columns: minmax(0,1fr); }
-.lf-focus .lf-atlas-inspector, .lf-focus .lf-chronology-inspector, .lf-focus .vector-studio:not(.vector-focus) .vector-main aside { display: none; }
+.lf-focus .lf-atlas-inspector, .lf-focus .lf-chronology-inspector { display: none; }
 .lf-atlas-inspector, .lf-chronology-inspector {
     background: var(--lf-inspector); border-left: 1px solid var(--lf-rule);
     max-height: calc(100vh - 210px); min-height: 140px; overflow: auto; padding: 8px;
@@ -606,6 +607,9 @@ small { color: var(--lf-secondary); }
 .lf-shell .atlas-viewport { height: max(320px, calc(100vh - 272px)); border-radius: 3px; }
 .lf-shell .atlas-settings { background: var(--lf-navigator); border: 1px solid var(--lf-rule); }
 .lf-shell .vector-studio { background: var(--lf-toolbar); padding: 6px; }
+.lf-shell .vector-studio:not(.vector-focus) > .vector-row:first-child {
+    position: sticky; top: 0; z-index: 1; background: var(--lf-toolbar);
+}
 .lf-shell .vector-main { min-height: 320px; height: max(320px, calc(100vh - 245px)); }
 .lf-shell .vector-focus .vector-main { height: 0; min-height: 220px; }
 .lf-shell .vector-main aside { background: var(--lf-inspector); flex-basis: min(var(--lf-inspector-width), 45%); }

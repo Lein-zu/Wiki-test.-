@@ -321,12 +321,14 @@ impl AtlasState {
         self.open_id(id, None);
     }
 
-    pub(crate) fn has_vector(self) -> bool {
-        self.vector.id().is_some()
+    pub(crate) fn vector_section(self, launch: bool) -> bool {
+        self.vector.id().is_some() || (launch && self.open.with(Option::is_none))
     }
 
     pub(crate) fn enter(self) {
-        if self.editor.locked() {
+        // Switching the launcher within Atlas does not change the workspace.
+        // Reload only on entry, an epoch change or explicit Reload map list.
+        if self.editor.locked() || self.editor.atlas_active.get_untracked() {
             return;
         }
         self.editor.chronology_active.set(false);
@@ -557,6 +559,7 @@ pub(crate) fn AtlasPanel(
     vector_launch: RwSignal<bool>,
 ) -> impl IntoView {
     let title = RwSignal::new(String::new());
+    let empty = Memo::new(move |_| state.open.with(Option::is_none) && state.vector.id().is_none());
     let delete = RwSignal::new(false);
     let discard = RwSignal::new(false);
     let editor = state.editor;
@@ -612,8 +615,9 @@ pub(crate) fn AtlasPanel(
                 <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
                     <DateSelector state=state.chronology/>
                 </Show>
+                <p class="atlas-empty" hidden=move||!empty.get()>"Choose a saved map, start a blank drawing or try Canal districts."</p>
                 <Show when=move || state.open.with(Option::is_some) fallback=move || view! {
-    <Show when=move||state.vector.id().is_some() fallback=||view!{<p>"Choose a saved map, start a blank drawing or try Canal districts."</p>}><vector::Studio state inspector_open/></Show>
+    <Show when=move||!empty.get()><vector::Studio state inspector_open/></Show>
                 }>
                     <div class="atlas-bar">
                         <label>"Era"

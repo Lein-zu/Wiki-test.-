@@ -561,6 +561,14 @@ fn canvas_fill_hit_respects_winding_and_open_contours() {
     assert!(scene::hit(e, "test", [20., 20.], 0.01));
     e.styles.get_mut("land").unwrap().fill = Paint::None;
     assert!(!scene::hit(e, "test", [20., 20.], 0.01));
+    assert!(!scene::pick(e, "test", [20., 20.], 0.01));
+    e.items.get_mut("test").unwrap().geometry = Geometry::Art(Art::Path {
+        contours: vec![ring(0., 40.), ring(10., 30.)],
+        rule: "evenodd".into(),
+    });
+    assert!(scene::pick(e, "test", [5., 5.], 0.01));
+    assert!(!scene::hit(e, "test", [5., 5.], 0.01));
+    assert!(!scene::pick(e, "test", [20., 20.], 0.01));
 }
 // Deterministic generated overlap widths, so every failure is reproducible.
 #[test]
@@ -1210,4 +1218,49 @@ fn exact_disk_comparison_catches_same_size_change_in_large_map() {
         [5., 5.]
     );
     assert_eq!(std::fs::read(file).unwrap(), bytes);
+}
+
+#[test]
+fn path_edits_enforce_extent_without_breaking_legacy_files() {
+    let mut path = Contour::line(vec![[10., 10.], [40., 20.]], false);
+    path.knots[0].outgoing = Some([95., 25.]);
+    let create = |c| Command::Create {
+        layer: "base".into(),
+        name: "Edge".into(),
+        ink: Ink::default(),
+        art: Art::Path {
+            contours: vec![c],
+            rule: "evenodd".into(),
+        },
+    };
+    let (doc, ids) = sample().apply("present", create(path.clone())).unwrap();
+    let original = doc.bytes().unwrap();
+    let mut invalid = path;
+    invalid.knots[0].outgoing = Some([101., 25.]);
+    for cmd in [
+        create(invalid.clone()),
+        Command::Path {
+            item: ids[0].clone(),
+            contours: vec![invalid.clone()],
+        },
+        // Both anchors remain inside, only the cubic control crosses the edge.
+        Command::Transform {
+            items: ids.clone(),
+            matrix: transform([0.; 2], [6., 0.], 0., [1.; 2]),
+            detach: false,
+        },
+    ] {
+        assert!(doc
+            .apply("present", cmd)
+            .unwrap_err()
+            .contains("outside map"));
+        assert_eq!(doc.bytes().unwrap(), original);
+    }
+    let mut legacy = doc;
+    let item = legacy.eras[0].items.get_mut(&ids[0]).unwrap();
+    let Geometry::Art(Art::Path { contours, .. }) = &mut item.geometry else {
+        panic!()
+    };
+    contours[0] = invalid;
+    assert_eq!(MapV2::parse(&legacy.bytes().unwrap()).unwrap(), legacy);
 }

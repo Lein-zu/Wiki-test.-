@@ -299,7 +299,8 @@ fn Actions(a: AtlasState) -> impl IntoView {
     let detach = RwSignal::new(false);
     let ids = move || v.selection.get_untracked();
     view! {
-    <details><summary>"Transform and combine"</summary>
+    <button hidden=move||v.selection.with(Vec::is_empty) on:click=move|_|a.command(Cmd::Remove{items:ids()})>"Delete"</button>
+    <details hidden=move||v.selection.with(Vec::is_empty)><summary>"Transform and combine"</summary>
     {number("Move X",dx)}{number("Move Y",dy)}{number("Degrees",rot)}{number("Scale X",sx)}{number("Scale Y",sy)}{check("Detach shared vertices",detach)}
     <button on:click=move|_|{
     let Some(d)=v.active()else{return};let Ok(e)=d.doc.sheet(&a.era.get_untracked())else{return};
@@ -309,7 +310,6 @@ fn Actions(a: AtlasState) -> impl IntoView {
     {[(true,"Bring forward"),(false,"Send backward")].into_iter().map(|(up,text)|view!{<button on:click=move|_|a.command(Cmd::Shift{target:Child::new("item",&a.selected.get_untracked()),up})>{text}</button>}).collect_view()}
     <button on:click=move|_|a.command(Cmd::Duplicate{items:ids(),successor:false})>"Duplicate"</button>
     <button on:click=move|_|if confirm("Duplicate geometry into independent features while keeping their article links?"){a.command(Cmd::Duplicate{items:ids(),successor:true})}>"Duplicate with links"</button>
-    <button on:click=move|_|a.command(Cmd::Remove{items:ids()})>"Delete"</button>
     <p>"Select two territories in order."</p>
     {["union","intersection","subtraction"].into_iter().map(|mode|view!{<button on:click=move|_|if let [x,y]=ids().as_slice(){a.command(Cmd::Boolean{a:x.clone(),b:y.clone(),mode:mode.into()})}else{v.message.set("Select two territories".into())}>{mode}</button>}).collect_view()}
     </details>
@@ -362,7 +362,7 @@ pub(super) fn Dock(a: AtlasState) -> impl IntoView {
     let v = a.vector;
     view! {
     {field("Filter objects",v.query)}
-    <select aria-label="Find object" on:change=move|ev|{let id=event_target_value(&ev);v.select(if id.is_empty(){vec![]}else{vec![id]},a)}>
+    <select aria-label="Find object" on:change=move|ev|{let id=event_target_value(&ev);if v.knots.with_untracked(Vec::is_empty) {v.mode("Select");}v.select(if id.is_empty(){vec![]}else{vec![id]},a)}>
     <option value="">"Clear selection"</option>
     {move||{
     let d=v.active()?;let e=d.doc.sheet(&a.era.get()).ok()?;let q=v.query.get().to_lowercase();
@@ -379,10 +379,10 @@ pub(super) fn Dock(a: AtlasState) -> impl IntoView {
     {check("Snap to geometry",v.snap)}{number("Snap grid (0 off)",v.grid)}
     <Layers a/>
     {field("Name / text",v.name)}
+    <Actions a/>
     <Coordinates a/>
     <Geography a/>
     <Styles a/>
-    <Actions a/>
     <Settings a/>
     </fieldset>
     }

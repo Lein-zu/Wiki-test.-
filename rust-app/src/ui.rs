@@ -598,6 +598,7 @@ pub fn App() -> impl IntoView {
     });
     let focus = RwSignal::new(false);
     let vector_launch = RwSignal::new(false);
+    let vector_section = Memo::new(move |_| atlas.vector_section(vector_launch.get()));
     let flyout = RwSignal::new("");
     let query = RwSignal::new(String::new());
     let palette_keyboard = RwSignal::new(false);
@@ -951,10 +952,10 @@ pub fn App() -> impl IntoView {
                 <button aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
                     disabled=move || editor.busy.get() || editor.vector_pending.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
                     on:click=move |_| open_wiki()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Zm0 13h14M9 8h6M9 12h6"/></svg>"Wiki"</button>
-                <button aria-pressed=move || (editor.atlas_active.get() && !atlas.has_vector()).to_string()
+                <button aria-pressed=move || (editor.atlas_active.get() && !vector_section.get()).to_string()
                     disabled=move || editor.locked()
                     on:click=move |_| { vector_launch.set(false); atlas.enter(); }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg>"Atlas"</button>
-                <button aria-pressed=move || (editor.atlas_active.get() && atlas.has_vector()).to_string()
+                <button aria-pressed=move || (editor.atlas_active.get() && vector_section.get()).to_string()
                     disabled=move || editor.locked()
                     on:click=move |_| { vector_launch.set(true); atlas.enter(); }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6v12h12M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z"/></svg>"Vector"</button>
                 <button aria-pressed=move || editor.chronology_active.get().to_string()
