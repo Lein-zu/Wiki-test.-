@@ -1,5 +1,30 @@
 # Loreforge design source audit
 
+## Phase A · Neumorphic redesign
+
+Reviewed the [brief](NEUMORPHIC_REDESIGN_SPEC.md) against `design/windows-native-mica` at `3cb32ea1f55c9e61921b303815b6fbcebfd678b1`. The earlier material decisions below are historical. The [handoff](docs/design/REDESIGN_IMPLEMENTATION_REPORT.md) and [material rules](docs/design/MATERIAL_SYSTEM.md) govern the next phase.
+
+Reused the exact six pins below and the workstation optics pin. Retrieved repository trees, README files, license texts and selected relevant implementation, examples and guidance. All 80 retrieved reference files matched their Git blob IDs. The [manifest](docs/design/phase-a/references.json) records the revisions and paths, including the two Taste sources specified by the original brief. This is a scoped source review. No upstream code was installed or added to the build.
+
+| Source and pin | Evidence and classification | Decision |
+|---|---|---|
+| [Unslop](https://github.com/heydamir/unslop/tree/7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd) · CC BY 4.0, Damir Sokolovsky | Guidance and review workflow. `skills/unslop/SKILL.md` orders screen-level passes. `scripts/snapshot.mjs` waits for fonts. The dashboard example contains a fixed frame and pronounced glow | Inspect real content density before relief. Keep approved lavender, limit shadows to functional depth. Use the existing capture harness |
+| [Logo Design Skill](https://github.com/kaankiziltug/logo-design-skill/tree/9e92d677c1c4b971c13f492d62d81a3de7d27442) · MIT | Validation technique. `svg_audit.py` checks viewBox fit and overflow. `tests/test_export_titles.py` exercises title metadata | Retain Meridian, test small sizes, give commands their own accessible names. Catalog artwork is excluded |
+| [Emil Kowalski](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95) · MIT | Interaction patterns. `animate/RECIPES.md` uses anchored origins. `interrupt-ui` tests rapid reversals. `animation-performance` addresses render costs | Anchor transient motion, update semantic state immediately and test interruptions. Avoid animation libraries and panel-width animation |
+| [Impeccable](https://github.com/pbakaus/impeccable/tree/ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f) · Apache-2.0 | `.agent/skills/impeccable/reference/mode-operate.md` prioritizes task layout. `scripts/live-browser-dom.js` saves and restores focus for inspection chrome | Scope filters to the stage they affect. Use the existing Leptos origin reference. Its inspection overlay and event interception do not belong in the editor |
+| [Taste Skill](https://github.com/Leonxlnx/taste-skill/tree/bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb) · MIT | `subskills/workspace` covers failed saves, empty filters and successor focus. `examples/v2.6/orbit/app.js` restores dialog focus | Test rejected saves and closed or removed triggers. Keep the mounted draft and guarded route handlers |
+| [UI Taste Kit](https://github.com/RavindraDave/ui-taste-kit/tree/f15f422b3395c613f3fc317558204e4dbce60577) · Apache-2.0 with NOTICE and third-party terms | Animation examples name transition properties. `verify-animation-skill.sh` checks for guidance text | Adopt explicit properties and reduced motion. Its script cannot establish browser performance. This derivative overlaps the sources above |
+| [Liquid Glass](https://github.com/gentpan/liquidglass/tree/d5db099ef00828496aa2733e4f35542c05a0b1f8) · MIT | Reusable static optics, experimental dynamic engine. Reviewed README, all three lib files, web skill, four references, demo, index and site playground | Keep offline generation, local asset and MIT text. Dynamic controllers stay in the lab. No claim of WebView2 compatibility |
+
+### Optical source findings
+
+- `lib/liquid-glass.js` generates PNG data URLs for the dynamic path. `createGlass` batches changed parameters, observes size when configured and can reissue filters after decode. Its `destroy` clears frames and settle timers, disconnects the observer and removes the filter and target styles. The app's self/blob image policy excludes the runtime data URL path. The vendored engine and packaged MIT license compared byte-identically with this pin.
+- `lib/components.js` coordinates a shared resize observer, global synchronization, DOM restructuring and component-specific observers and springs. Wrapping Leptos-owned children would complicate event and teardown ownership. The site playground shows direct lens-map generation. Use the repository generator, never a second DOM runtime.
+- `lib/glass-webgl.js` exposes `createGlassRenderer`, lens replacement, individual updates, render, start, stop and destroy. Start reschedules animation frames. Destroy stops the loop and deletes textures, buffer and program. No context-lost/restored handler was found there. A source texture and redraw of live maps are outside the accepted budget. See the [lifetime contract](docs/design/MATERIAL_SYSTEM.md).
+- The web skill, browser quirks and optics references identify different content versus backdrop paths and possible image decoding and filter caching problems. Preserve a pixel-difference test with the tint held constant. No adaptation of sample artwork, scripts, fonts or reference branding is required.
+
+## Earlier source records
+
 **Current decision** — Meridian Pastel approved. [Phase 2 architecture and evidence](#phase-2-architecture) follow the original record.
 
 ## Phase 1 exploration

@@ -1,4 +1,24 @@
-# Meridian Lilac — implementation verification
+# Material verification
+
+## Phase A · Evidence boundary
+
+See the [material contract](MATERIAL_SYSTEM.md), [measured baseline](PERF_METRICS.md) and [rendered comparisons](VISUAL_REGRESSION.md). The observations below this section describe earlier builds. The current branch already contains both the native path and the static displacement pass.
+
+| Path | Evidence at the baseline | Missing evidence and failure route |
+|---|---|---|
+| Relief and solid modes | Release Chromium screenshots and existing source checks. The target registry has a separate mathematical test | Render all target states after implementation. Disable relief and retain outlines, markers, names and focus |
+| Native Mica | Windows-only config, Tauri dispatch and DWM checks in source. `check_mica.mjs` passed. Windows setup archive verified by digest | No Windows 11 desktop run. Keep root opaque on unsupported, stale or failed requests. CSS tint alone proves nothing about DWM |
+| Static displacement | Vendored JS and packaged license match the pinned source byte for byte. Local PNG matches the repository blob. CI isolated the pixel effect and exercised removal in the six-context lab | Measure actual WebView2 output, edge stretch, resources after repeated close and failures of decode or filter. Ignore unsupported optics and use solid controls |
+| Live controller / WebGL | Source review and an existing DOM controller lab. No WebGL path in the application | Context recovery and CPU/GPU budgets unverified. Keep out of production |
+
+### Acceptance on the same Windows laptop
+
+Follow [native steps](NATIVE_MICA_VERIFICATION.md) using a disposable workspace. Record build, OS, GPU driver, WebView2 version, DPI, power state and settings. Pair Mica off and on against the same wallpaper. Observe both the returned status and visible title, rail and navigator. Confirm opaque editing surfaces. Repeat inactive and refocused, maximized and restored, resized, moved between monitors, theme switched, transparency disabled, high contrast enabled and performance toggled. Check an unsupported system separately. Verify state after returning from Settings and after restart.
+
+With Mica fixed, compare the same small flyout over a patterned background with displacement off and on. Verify stationary text and hits, edge movement, rapid open/close, resize and dismissal. Block the asset in an isolated test and confirm the solid route. Inspect live filters, observers, pending frames and private memory after repeated cycles. The permanent SVG definition may remain. There must be no growing collection of controllers or per-session resources. Attach captures and paired cost samples before expanding the allowlist.
+
+## Historical Lilac record
+
 Date: 2026-12-20 (America/Bogota)
 Baseline source: fc203bbac661e3cca225517017558bf8fad517e4 (completed redesign + vector fixes). Main has not been altered. Work in the separate design/meridian-lilac-materials branch.
 

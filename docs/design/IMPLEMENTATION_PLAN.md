@@ -1,5 +1,30 @@
 # Migration and verification plan
 
+## Phase A migration order
+
+Use these slices in the new A–E sequence. The numbered Phase 2 plan below predates the current implementation. Preserve its regression cases. The [current inventory](REDESIGN_IMPLEMENTATION_REPORT.md) identifies the existing owners. The [reference manifest](phase-a/references.json) and [source audit](../../DESIGN_SOURCE_AUDIT.md) allow subsequent work to focus on changes since the pinned revisions.
+
+| Assignment | First change and scope | Evidence required before widening scope |
+|---|---|---|
+| A · current | Freeze source, token registry, behavior and material contracts, screens and measurements | Registry and source checks pass. No app, native, workflow, installer or workspace changes |
+| B · foundation | Add reusable control primitives in the existing Rust UI crate. Start with an action, named icon, field and one grouped toggle. Exercise the registry under a development-only host using existing CSS roles and local assets | Verify the [state matrix](COMPONENT_CONTRACTS.md), label forwarding, one callback per activation, contrast with effects off and keyboard focus. Keep the public shell and module views unchanged |
+| B · remaining families | Extend the same primitives to native choices, slider, trigger, disclosure, toolbar, inspector, scroll area, feedback and floating surface. Include the gallery only in development | Compare light, dark, System, reduced motion, performance and forced colors. Assert no demo asset or dependency in the release bundle. End Phase B here |
+| C · shared shell | Replace the original variables in place, update parity tests, then bind title, menu, rail, status, Appearance, Panels, WorkspaceControls, tutorials and separators | Preserve title index and local records, native frame, workspace guard and keyboard restore. Check the [fit algorithm](WORKSPACE_LAYOUT_SPEC.md) and reopen before touching modules |
+| C · Wiki | Migrate article actions, search, hierarchy, metadata, tags, templates, links, backlinks and history in small batches | Edit → collapse → search → rejected save → restore. Preserve draft, raw properties, stable targets, caret and scroll. Exercise empty, loading, error and conflict routes |
+| C · Atlas | Bind map controls, date and validity, scale, inspector, layers and settings to shared primitives | Test pan, zoom, fit, measurement and historical restrictions before and after Focus. Restore the same map, era, selection and camera |
+| C · Vector | Bind Launch, Studio, quick tools, Dock and Restore. Keep both canvas owners, transaction path and rendering code intact | Exercise [vector regressions](../../rust-app/docs/vector-editor/interaction-verification.md). Explicitly test repeated empty entry, boundary capture, cancelled drag, local and durable undo/redo, overlapping shapes, node edits, transforms, Apply/Cancel and save/reopen |
+| C · Timeline | Migrate axis and calendar fields, chart controls, records, conversion and status | Retain unknown dates, uncertainty, huge ticks, forms, selection and historical links to Atlas. Test chart keyboard navigation and input during a resize |
+| D · effects | Profile the existing palette first. Evaluate each interaction and bounded optical enhancement separately using [material rules](MATERIAL_SYSTEM.md) | One controlled comparison per effect, repeated open/close, focus and context loss, device fallback and [paired profiling](PERF_METRICS.md). Reject an effect that conceals an action or degrades precision |
+| E · independent audit | Run complete regression, accessibility, rendering, native acceptance and packaging checks against the same commit | Attach evidence and remaining exceptions. Record installer SHA and build commit. Main requires separate explicit approval |
+
+### Change discipline and rollback
+
+Use existing controls as adapters around unchanged module handlers. Replace one family in one owner per reviewable commit. Keep the same accessible names, selectors used by smoke tests and DOM identity where state survives. Remove obsolete style rules only after finding all consumers. Never run two live shells, duplicate IPC handlers or hide a second editor for comparison.
+
+Before and after each integration slice, capture the same fixture and check workspace files for unintended writes. Compare screenshot geometry and keyboard traces against [the baseline](VISUAL_REGRESSION.md). On data loss, focus loss, stale results, repeated writes or unbounded work, stop expanding that slice. Revert its view and style commit together. Restore corresponding parity assertions, leave user data and saved preferences intact and rerun the affected tests. For an optical failure first select the opaque fallback. Reverting visual code must never require rolling back a document schema.
+
+## Historical numbered-phase plan
+
 Phase 2 ends with this design, the [baseline](PERFORMANCE_BASELINE.md) and isolated probes. This plan describes future work for an explicitly assigned Phase 3. The product entry point, Cargo manifests, CSP, legacy index.html and workspace schemas remain unchanged. Use [architecture](UI_ARCHITECTURE.md), [contracts](COMPONENT_CONTRACTS.md), [tokens](DESIGN_SYSTEM.md) and the [approved sample](mockups/meridian-pastel-sample.html) together.
 
 ## Validate the foundation

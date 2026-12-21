@@ -1,0 +1,242 @@
+[
+  {
+    "screen": [
+      1366,
+      768
+    ],
+    "module": 0,
+    "width": 824,
+    "height": 512,
+    "visibleWidth": 824,
+    "visibleHeight": 512,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1366,
+      768
+    ],
+    "module": 1,
+    "width": 1032,
+    "height": 484,
+    "visibleWidth": 1032,
+    "visibleHeight": 484,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1366,
+      768
+    ],
+    "module": 2,
+    "width": 1018,
+    "height": 517,
+    "visibleWidth": 1018,
+    "visibleHeight": 517,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1366,
+      768
+    ],
+    "module": 3,
+    "width": 1024,
+    "height": 258,
+    "visibleWidth": 1024,
+    "visibleHeight": 258,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1920,
+      1080
+    ],
+    "module": 0,
+    "width": 1378,
+    "height": 857,
+    "visibleWidth": 1378,
+    "visibleHeight": 857,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1920,
+      1080
+    ],
+    "module": 1,
+    "width": 1586,
+    "height": 796,
+    "visibleWidth": 1586,
+    "visibleHeight": 796,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1920,
+      1080
+    ],
+    "module": 2,
+    "width": 1572,
+    "height": 829,
+    "visibleWidth": 1572,
+    "visibleHeight": 829,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1920,
+      1080
+    ],
+    "module": 3,
+    "width": 1578,
+    "height": 258,
+    "visibleWidth": 1578,
+    "visibleHeight": 258,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      2560,
+      1440
+    ],
+    "module": 0,
+    "width": 2018,
+    "height": 1217,
+    "visibleWidth": 2018,
+    "visibleHeight": 1217,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      2560,
+      1440
+    ],
+    "module": 1,
+    "width": 2226,
+    "height": 1156,
+    "visibleWidth": 2226,
+    "visibleHeight": 1156,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      2560,
+      1440
+    ],
+    "module": 2,
+    "width": 2212,
+    "height": 1189,
+    "visibleWidth": 2212,
+    "visibleHeight": 1189,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      2560,
+      1440
+    ],
+    "module": 3,
+    "width": 2218,
+    "height": 258,
+    "visibleWidth": 2218,
+    "visibleHeight": 258,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1092,
+      614
+    ],
+    "module": 0,
+    "width": 550,
+    "height": 358,
+    "visibleWidth": 550,
+    "visibleHeight": 358,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1092,
+      614
+    ],
+    "module": 1,
+    "width": 758,
+    "height": 330,
+    "visibleWidth": 758,
+    "visibleHeight": 330,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1092,
+      614
+    ],
+    "module": 2,
+    "width": 744,
+    "height": 363,
+    "visibleWidth": 744,
+    "visibleHeight": 363,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      1092,
+      614
+    ],
+    "module": 3,
+    "width": 750,
+    "height": 258,
+    "visibleWidth": 750,
+    "visibleHeight": 258,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      683,
+      384
+    ],
+    "module": 0,
+    "width": 627,
+    "height": 135,
+    "visibleWidth": 627,
+    "visibleHeight": 135,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      683,
+      384
+    ],
+    "module": 1,
+    "width": 619,
+    "height": 200,
+    "visibleWidth": 619,
+    "visibleHeight": 82,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      683,
+      384
+    ],
+    "module": 2,
+    "width": 607,
+    "height": 340,
+    "visibleWidth": 607,
+    "visibleHeight": 82,
+    "horizontalPageOverflow": false
+  },
+  {
+    "screen": [
+      683,
+      384
+    ],
+    "module": 3,
+    "width": 611,
+    "height": 223,
+    "visibleWidth": 611,
+    "visibleHeight": 66,
+    "horizontalPageOverflow": false
+  }
+]

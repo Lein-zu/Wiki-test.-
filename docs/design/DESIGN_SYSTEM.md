@@ -1,5 +1,7 @@
 # Meridian Lilac design system
 
+This table describes the shipped experimental CSS at `3cb32ea` and feeds `verification/check_production.mjs`. The [Phase A token contract](DESIGN_TOKENS.md) sets its next values. Migrate this table, the existing variables and their assertions together when the live theme is adopted.
+
 Approved [surface study](mockups/meridian-pastel-sample.html), [identity](VISUAL_IDENTITY.md) and [interaction rules](INTERACTION_SPEC.md). Phase 2 specifies shared roles for ordinary CSS and Leptos. The original dark study supplies the dark companion. Use Pastel light on first use, offer System and Dark in Appearance. In System follow prefers-color-scheme live, defaulting to light when unavailable. This first-use choice is a design recommendation.
 
 ## Tokens

@@ -1,4 +1,39 @@
-# Phase 1 — Interaction specification (Meridian proposal)
+# Interaction specification
+
+## Current contract · Phase A
+
+Use this section over the historical exploration below. [Layout](WORKSPACE_LAYOUT_SPEC.md) owns panel geometry. [Tokens](DESIGN_TOKENS.md) own durations. The desktop controls remain operable without any animation.
+
+| Scope | Existing inputs to preserve | Guard or return path |
+|---|---|---|
+| Shell | Ctrl/Cmd+K opens commands. Ctrl/Cmd+Shift+1…6 toggles main tools, navigator, inspector, Focus, rail and context respectively | Ignore composition, default-prevented events, Alt and repeated toggles. Do not move panels behind a modal |
+| Palette | Query, Up/Down, Enter, Tab/Shift+Tab, close button and Escape | Clamp to available results. Keep modal isolation and restore the visible connected origin, then the trigger. On a successful route focus its destination |
+| Workbench | Enter/Space on buttons, open via title controls, hover or focus-within for auto-hide. Separator arrows 2 px or Shift 20 px, Home/End bounds | Preserve main toolbar override and range alternative. The previous 8/32 px proposal is retired |
+| Article | Native editing, composition, link completion dismissal and ordinary form submission | Keep text undo in the field. Never route canvas shortcuts from text input. Preserve draft, caret and scroll during overlays |
+| Atlas | Arrows pan by 75 CSS px. Plus/equal and minus zoom, wheel zooms at pointer | Keep pointer target stable and preserve cursor/world mapping |
+| Vector board | V/N/P/B/M select, nodes, pen, Bézier and measure. F focuses canvas. Space pans, 0 fits, +/- zoom, arrows nudge or pan, Shift increases step. Enter finishes, Backspace steps back, Delete removes. With Ctrl/Cmd, Z undoes, Shift+Z or Y redoes, S saves, D duplicates and G groups | Board-local only. Respect busy, historical, preview and recovery guards. Escape cancels drag first, then preview or drawing as applicable. Blur or lost capture aborts the gesture |
+| Timeline chart | Left/Right, +/- or equal. Ctrl/Alt+wheel zoom, Shift/horizontal wheel pan | Do not steal scrolling from other regions. Preserve the selected event and the exact tick range |
+
+### Transient ownership
+
+Retain the single shell `flyout` discriminator and origin in `ui.rs`. Palette results currently derive only while open from five static commands, catalog suggestions, maps, current-era features and up to six matches from loaded chronology. It is not full-text or complete cross-workspace search. Preserve command guards on activation even when a result was enabled at query time.
+
+On open capture origin, commit open state, expose controls and place focus. Only modal work isolates background and traps Tab. Escape goes to the top owner, then stops. On outside pointer dismissal let the clicked control receive focus. On cancelled keyboard dismissal return to the opener or nearest visible named fallback. A hidden layer must immediately stop taking hits and keyboard focus. Close instantly if an inert exit is unsupported. Keep native quick-tool popovers and their docked fallback.
+
+### Motion policy for later implementation
+
+| Cause | Role | Choreography |
+|---|---|---|
+| Press / hover | `motion-press` / `hover` | Immediate semantic state. At most 1 px movement, no movement on pointer-sensitive instruments. Named color properties only |
+| Selection | `motion-material` | Preserve marker and switch relief without interpolating large shadows |
+| Popover / palette | `menu-motion` / `palette-motion` | Anchor to trigger, small transform and opacity. Keyboard palette opens immediately. Dismiss with `motion-exit` only if interaction is already removed |
+| Expansion | `motion-panel` | Commit space once, animate revealed chrome. Do not scale the editor. Keep children keyed, skip stagger on large lists |
+| New / kebab | `new-motion` | A later morph can use measured trigger and final bounds once with a decorative layer. Keep real fields stable. Current New uses an unfold animation |
+| Depth | `ease` for entry, `ease-state` for feedback, `ease-exit` for exit | Limit push-back to a bounded navigation layer. Omit optional gooey tools unless measured to help |
+
+Retarget from the current presentation on reversal. Increment a local generation on every transition. Cancel prior completion hooks. Ignore late events and never gate dispatch, save or focus on animation completion. With reduced motion, forced colors or performance mode settle synchronously. Test interruptions around 30% and 70%, five rapid toggles, focus loss during close, resize mid-open and a changed preference mid-transition.
+
+## Historical exploration
 
 Design contract, not implementation architecture. These behaviors are subject to approval and native testing. The existing Rust authority, Tauri IPC capabilities, generation checks, dirty sessions, stable IDs, validation and recovery remain the final authority. UI motion must never alter data or make a refused action appear successful.
 

@@ -1,5 +1,9 @@
 # LOREFORGE — DESKTOP INTERFACE REDESIGN
 
+## Current brief · 21 December 2026
+
+The [neumorphic redesign specification](NEUMORPHIC_REDESIGN_SPEC.md) governs the A–E sequence. Phase A establishes the target contracts. Start with the [handoff and migration order](docs/design/REDESIGN_IMPLEMENTATION_REPORT.md). The earlier numbered phases and amendments below record how the current build was produced. Where they conflict, the new brief and its scoped contracts take precedence. Keep the experimental branch isolated. Only execute a phase when assigned.
+
 ## 0. Mission and responsibilities
 
 Act as a principal UI/UX designer, interaction designer, frontend engineer and desktop application architect responsible for redesigning Loreforge.

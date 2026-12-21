@@ -1,0 +1,92 @@
+{
+  "baseline": "3cb32ea1f55c9e61921b303815b6fbcebfd678b1",
+  "runs": [
+    {
+      "run": 50787554462,
+      "sha": "edd85cf6de8adeecf59d14805d9e0531fd06de68",
+      "jobs": [
+        {
+          "id": 156729336668,
+          "lines": [
+            "2026-12-21T11:29:11.5019535Z 10003 events, 20 pans, median / p95 ms 16.650000000023283 16.800000000046566",
+            "2026-12-21T11:29:21.5465934Z LOREFORGE_SAMPLE {\"label\": \"release-wasm\", \"browser\": \"161.0.8219.4\", \"performance\": false, \"default_reload_ms\": [157.6, 60.1, 53, 48.7, 64.2, 60.4, 53.5], \"rss_mib\": 493.4, \"idle_cpu_pct\": 0.6, \"palette_raf_p50\": 4.75, \"palette_raf_p95\": 7.3}",
+            "2026-12-21T11:29:30.7794053Z LOREFORGE_SAMPLE {\"label\": \"release-wasm\", \"browser\": \"161.0.8219.4\", \"performance\": true, \"default_reload_ms\": [157.6, 60.1, 53, 48.7, 64.2, 60.4, 53.5], \"rss_mib\": 502.1, \"idle_cpu_pct\": 0.4, \"palette_raf_p50\": 5.25, \"palette_raf_p95\": 7.2}"
+          ]
+        }
+      ]
+    },
+    {
+      "run": 50794103815,
+      "sha": "d15020c5450b4ead55c182c7ea59b842956cabeb",
+      "jobs": [
+        {
+          "id": 156751460835,
+          "name": "Chronology workloads",
+          "conclusion": "success"
+        },
+        {
+          "id": 156751461151,
+          "name": "RustSec dependency audit",
+          "conclusion": "success"
+        },
+        {
+          "id": 156751461221,
+          "name": "Desktop (ubuntu-22.04)",
+          "conclusion": "success",
+          "lines": [
+            "2026-12-21T12:12:51.8984495Z 10003 events, 20 pans, median / p95 ms 16.699999999953434 16.800000000046566",
+            "2026-12-21T12:13:02.5912821Z LOREFORGE_SAMPLE {\"label\": \"release-wasm\", \"browser\": \"161.0.8219.4\", \"performance\": false, \"default_reload_ms\": [201.1, 79, 75.9, 74.2, 75.7, 74.5, 69.5], \"rss_mib\": 508.6, \"idle_cpu_pct\": 0.6, \"palette_raf_p50\": 11.2, \"palette_raf_p95\": 16.9}",
+            "2026-12-21T12:13:11.8239798Z LOREFORGE_SAMPLE {\"label\": \"release-wasm\", \"browser\": \"161.0.8219.4\", \"performance\": true, \"default_reload_ms\": [201.1, 79, 75.9, 74.2, 75.7, 74.5, 69.5], \"rss_mib\": 464.9, \"idle_cpu_pct\": 0.2, \"palette_raf_p50\": 4.7, \"palette_raf_p95\": 5.3}",
+            "2026-12-21T12:13:21.1862381Z Atlas docked/focused {'x': 60, 'y': 258.125, 'width': 946, 'height': 525.921875} {'x': 0, 'y': 106.375, 'width': 1280, 'height': 743.4375}"
+          ]
+        },
+        {
+          "id": 156751461250,
+          "name": "Meridian CSS fixture (synthetic)",
+          "conclusion": "success",
+          "lines": [
+            "2026-12-21T11:50:25.8883893Z LOREFORGE_SAMPLE {\"label\": \"css-fixture\", \"browser\": \"161.0.8219.4\", \"performance\": false, \"default_reload_ms\": [38.2, 31.1, 27.4, 26.4, 26.7, 23.2, 26.6], \"rss_mib\": 455.4, \"idle_cpu_pct\": 0.8, \"palette_raf_p50\": 6.25, \"palette_raf_p95\": 16.7}",
+            "2026-12-21T11:50:34.8378297Z LOREFORGE_SAMPLE {\"label\": \"css-fixture\", \"browser\": \"161.0.8219.4\", \"performance\": true, \"default_reload_ms\": [38.2, 31.1, 27.4, 26.4, 26.7, 23.2, 26.6], \"rss_mib\": 450.8, \"idle_cpu_pct\": 0.0, \"palette_raf_p50\": 6.2, \"palette_raf_p95\": 6.2}",
+            "2026-12-21T11:50:41.5347503Z LENS PIXEL PROBE url(\"#lf-refraction\") difference True repeatable True",
+            "2026-12-21T11:50:41.5347860Z LENS COST False CPU ms/60 frames 470.0 p95 interval ms 16.7",
+            "2026-12-21T11:50:41.5348164Z LENS COST True CPU ms/60 frames 510.0 p95 interval ms 16.8",
+            "2026-12-21T11:50:41.5348453Z LENS COST True CPU ms/60 frames 520.0 p95 interval ms 16.7",
+            "2026-12-21T11:50:41.5348765Z LENS COST False CPU ms/60 frames 410.0 p95 interval ms 16.8",
+            "2026-12-21T11:50:41.5349223Z PASS: 20 viewport/module geometry checks; performance flyout effect check; Mica tint alpha and fallback checks (synthetic)"
+          ]
+        },
+        {
+          "id": 156751461268,
+          "name": "Desktop (windows-2022)",
+          "conclusion": "success"
+        }
+      ],
+      "archives": [
+        {
+          "name": "loreforge-windows-2022",
+          "id": 17436991906,
+          "size_in_bytes": 5578090,
+          "digest": "sha256:f70a6e72060be6da1408187ef566e0e8e315d054c6454ee1f21ae93f4d78c70e"
+        },
+        {
+          "name": "loreforge-ubuntu-22.04",
+          "id": 17435944116,
+          "size_in_bytes": 7911862,
+          "digest": "sha256:d3e80f87a292fbb7dedbea2d65b2fd683c7cda241f330e7246630075c142fcb5"
+        },
+        {
+          "name": "loreforge-wasm-screenshots",
+          "id": 17435773145,
+          "size_in_bytes": 544717,
+          "digest": "sha256:e699559545c95c321543004f7d33f9767234b0f8410449681e5d363ea2135c1e"
+        },
+        {
+          "name": "meridian-production-css-fixture",
+          "id": 17433913544,
+          "size_in_bytes": 828288,
+          "digest": "sha256:67594b0c3bb8adfa2f0fff214e5509f40644ee7a19b4bb0cb53b53d114472d7f"
+        }
+      ]
+    }
+  ]
+}

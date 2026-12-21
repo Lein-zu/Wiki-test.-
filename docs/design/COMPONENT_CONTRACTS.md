@@ -1,5 +1,33 @@
 # Component contracts
 
+## Phase A · Material and behavior contracts
+
+This section governs the next component work. The prior proposals below remain useful for domain wiring. Treat proposed APIs and search coverage there as design notes. The existing application remains the authority for available commands.
+
+### Common interface
+
+Use controlled `Signal<T>` inputs and typed `Callback<T>` outputs at the owner boundary. Immutable role, density, label and stable ID can be plain values. Keep one native root per control, forward its ID, name, description, focus reference and form semantics, and allow mounted children for stable groups. Default buttons to `type="button"`. Preserve explicit submit controls and prevent duplicate submit on Enter. No string command dispatch from a visual primitive.
+
+Resolve the [surface](MATERIAL_SYSTEM.md) at rest. Then apply selected or expanded, hover only on enabled pointing targets, momentary press only while engaged, and finally disabled or busy suppression. Release or cancellation returns to the controlled state. Focus and validation are independent overlays that remain visible together. A pending operation keeps its name and footprint, exposes busy state and blocks duplicate activation. Preserve selection during failure. Use native disabled where possible. When a reason must remain keyboard discoverable, expose it outside the disabled target or guard both click and key activation of an aria-disabled target.
+
+| Family and reuse point | Controlled inputs → event | Native contract and material |
+|---|---|---|
+| Action, icon, save, zoom | label, icon?, enabled, busy, intent → invoke once | Native button, named icon, hidden decorative SVG. Raised, primary filled or flat in groups. Enter and Space |
+| Toggle, segment, tool selector | options keyed by ID, current, blocked IDs → choose ID | Preserve Edit/Read/Split and Studio button groups with `aria-pressed`. One named well, pressed child with marker. Do not assign tab semantics without tab panels |
+| Navigation and article rows | ID, current, optional bulk selection → navigate or select separately | Flat current marker and `aria-current` where navigation changes location. Keep active article and bulk checkbox independent. Separate sibling close button |
+| Text, search, metadata and property field | label, raw value, validation, readonly → input, commit, cancel | Labelled native input, textarea or select. Recessed short fields, opaque manuscript. Preserve composition, UTF-16 selection, focus, invalid raw text, descriptions and native undo |
+| Checkbox, radio, switch | checked, group name, allowed → changed value | Native checkbox or named radio group, optional switch role for binary settings. Check, dot or position stays visible. Space toggles, radios keep arrow navigation |
+| Slider and resize | label, bounds, step, value, unit → preview, commit or cancel | Native range plus readout. `Divider` stays a separator with value and keyboard resizing. Drag guide never rewrites the document |
+| Dropdown and disclosure | anchor, open, content ID → request open or close | Native select for option picking. For panels use button with controls and expanded state. Prefer details/summary for nested groups, preserve open rows by stable key |
+| Toolbar, well and inspector | label, density, visible, children → request collapse | Named group around mounted controls. Keep ordinary Tab order unless a complete toolbar keyboard model exists. Shared relief only |
+| Floating surface and palette | anchor, kind, open, return target → dismiss or select | Named dialog only for modal work. Keep ordinary form controls in Panels and Appearance. Follow [focus ownership](INTERACTION_SPEC.md) |
+| Scroller | scroll owner, labelled region if focusable | Native scrollbar, distinct thumb and track, platform forced colors, keyboard scrolling. Keep horizontal tabs and vertical lists separate |
+| Status, load, empty and failure | severity, message, scope, retry? → retry or recover | Footer or inline region. Polite status for completion, alert only for urgent failure. Empty offers a valid first action. Keep conflicts and Apply/Cancel visible |
+
+**State coverage for Phase B.** For each family exercise default, hover, physical press, persistent selection, keyboard focus, disabled, loading, error, expanded, recessed, elevated, glass and reduced effects wherever applicable. Record inapplicable combinations. Include selected + focus, disabled + selected, invalid + focus, busy + repeated activation, lost capture and closing during motion. Use native forms and real keyboard traversal. Check that a checkbox change or a cancelled press cannot generate a second event. No gallery is part of Phase A.
+
+## Earlier Phase 2 domain contracts
+
 Phase 2 design API for Leptos 0.7 CSR. These signatures specify the intended inputs to #[component] functions returning impl IntoView. Names below are proposed unless an existing path is cited. Use Signal<T> for controlled values, Callback<T> for events, Children for actively mounted slots and typed keys for list rows. Keep mutable Editor and workspace services private to adapters. No component takes user-provided HTML or arbitrary IPC method names. Only the existing sanitized Markdown route supplies rendered article markup.
 
 ## Shared vocabulary

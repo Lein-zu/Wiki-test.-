@@ -1,0 +1,131 @@
+[
+  {
+    "repo": "heydamir/unslop",
+    "revision": "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd",
+    "treeFiles": 30,
+    "files": {
+      "LICENSE": "da6ab6cc8f333d7e89a99812866df8f24374d47c",
+      "README.md": "7af55c9c539bf48e4b89f1cbf1ec7c28aa058c26",
+      "examples/dashboard.html": "4381a17ddd43ca6c8008eb88a9e5d0c5a8560ab5",
+      "skills/unslop/SKILL.md": "76652f47e0fc561cd3086a4462b9c435ccc98d15",
+      "skills/unslop/references/cjk.md": "98602df16c5ad1c3c0035d6a5c81e3258c59a0ed",
+      "skills/unslop/references/effects.md": "d40f9e23d37ec28a53fc2987768156967ccbaa21",
+      "skills/unslop/references/refs.md": "e6c23aa433b9ef191a75f16a65ce1b4b1a2a8505",
+      "skills/unslop/references/rtl.md": "4e635e70aaa5b862b92c121124316e75ee71a7af",
+      "skills/unslop/references/signs.md": "7b6ab40d8684a63c2156ed6910abcc960cf29c42",
+      "skills/unslop/references/tokens.md": "3d0459a464e6cde9fcf66e27e2c16f41b771b244",
+      "skills/unslop/references/visuals.md": "d7e89c14ddc675def22a46435ef1f2053d8d9362",
+      "skills/unslop/scripts/snapshot.mjs": "b68ac626e3844ac40362cf80df2031bcfbc55f29"
+    }
+  },
+  {
+    "repo": "kaankiziltug/logo-design-skill",
+    "revision": "9e92d677c1c4b971c13f492d62d81a3de7d27442",
+    "treeFiles": 1565,
+    "files": {
+      "LICENSE": "293aac6d8b54118d8ba4dcae40f7c36d18796764",
+      "README.md": "8037053d7eed02f687b160bdbfc59ddac405071e",
+      "skills/logo-design/SKILL.md": "6762d2849ef14ff35d579b4cb38dc9144a97febf",
+      "skills/logo-design/references/color.md": "0f7a4a5b02fe879dfd4859b5e4d8045a44da40eb",
+      "skills/logo-design/references/critique.md": "b1f9f41d9de97f575e249732cd79f1d6cc685040",
+      "skills/logo-design/references/discovery-brief.md": "74509146d7bf95f4dba5083924a93cd94eff189c",
+      "skills/logo-design/references/identity-system.md": "4179d3b039869c9656ae802213000d11bc6d0be6",
+      "skills/logo-design/references/library-guide.md": "7789e3418b79c0ec0638c5d81914621a4812a2e3",
+      "skills/logo-design/references/mark-types.md": "3b8b75c8449cb901d25e7b1112d05a131e4166ea",
+      "skills/logo-design/references/presentation-delivery.md": "801a66d8d63618b0e5dbaecb855338c30f7d10fb",
+      "skills/logo-design/references/principles.md": "ef95acf024a8ac50b05c21d98cb85fa6648aa404",
+      "skills/logo-design/references/process.md": "0476757c383a90a4a0ee3ef9e97e3cddc4c667aa",
+      "skills/logo-design/references/redesign.md": "062d55bb26bebd0a375003f647a9b2f13d7accd3",
+      "skills/logo-design/references/svg-construction.md": "712124b94cd1c1df00b0202bf1637ac79081f754",
+      "skills/logo-design/references/testing-checklist.md": "5d90d078d788a95d80f19931d8222cc2475d5173",
+      "skills/logo-design/references/typography.md": "d4e3086d3442bbe9f53f52619f2c882b9265f1f9",
+      "skills/logo-design/references/visual-techniques.md": "9dd2f45f93c314c0d8d3fa5760873fae21b64fa7",
+      "skills/logo-design/scripts/svg_audit.py": "676d6ff73b3d9f1fb91ed3b3ee8ed37dde4cdf0f",
+      "tests/test_export_titles.py": "9c0eddbff75fff1e418f871b0e57fc4efc380c91"
+    }
+  },
+  {
+    "repo": "emilkowalski/skills",
+    "revision": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+    "treeFiles": 41,
+    "files": {
+      "LICENSE": "57b46f1fd11dc62351ea548104a88aa3f659c11b",
+      "README.md": "a6d0202d23cc26edf5e3060351196fb0425b141d",
+      "performance-cheatsheet.md": "15f73d24a3b0e8a44d96d16d996719565b3ab7d5",
+      "skills/animate/RECIPES.md": "20bc376c15b16541b1e45c94b60b23d73ab59656",
+      "skills/animation-performance/SKILL.md": "98fa68a0e2b0066247109bb2de42773ffbe686fc",
+      "skills/emil-design-eng/SKILL.md": "72bc823051dfdb7905adfa94a257c23bd21bdd95",
+      "skills/fix-layout-shift/CATALOG.md": "e47a90ddf0a61e378ca5b9e11117b65ef3963fa5",
+      "skills/interrupt-ui/SKILL.md": "73f66c569ad8f1ff52940cbba3cdfac103f4d318"
+    }
+  },
+  {
+    "repo": "pbakaus/impeccable",
+    "revision": "ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f",
+    "treeFiles": 5315,
+    "files": {
+      ".agent/skills/impeccable/SKILL.md": "8a86ac044449f59da5d75f2603150d83477ae6ea",
+      ".agent/skills/impeccable/reference/audit.md": "5b182736c96753da6e6eb595d025ceb9ec2eedb3",
+      ".agent/skills/impeccable/reference/component-review.md": "bd65e393b40c2751fc791093e107b3a70b0be8e6",
+      ".agent/skills/impeccable/reference/mode-operate.md": "833775ba85f03bf65a4c1b23e39192f7653414e6",
+      ".agent/skills/impeccable/reference/operate.md": "4e9fdabcc80be647348ecb658be61ca57f589f9a",
+      ".agent/skills/impeccable/scripts/live-browser-dom.js": "ef1ca8928111080ddb923da14c7827b7396a9e62",
+      "LICENSE": "bb3f6d23b1f8025514a62a12b51b47d73e3c9aa9",
+      "README.md": "ac4dedf50913431ee412e0ded8a2aeda0d05c11c"
+    }
+  },
+  {
+    "repo": "Leonxlnx/taste-skill",
+    "revision": "bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb",
+    "treeFiles": 3822,
+    "files": {
+      "LICENSE": "48a2f6640b81ff8eca9ce7f6a96337692713ef5b",
+      "README.md": "2ee01ec895d8bf14eab1f1d27597ec29d9b39dbf",
+      "examples/v2.6/orbit/app.js": "ac191c33ce55357c9716bdb4a764f0be39100427",
+      "skills/taste-skill/SKILL.md": "8d88f6903b6d34ff9f8dcfe7e21e1475b59b76b8",
+      "skills/taste-skill/subskills/workspace/SKILL.md": "91bd010049703c1403735aece52d23d1501b3f0f",
+      "tests/field/workspaces.md": "3b2884f57b98a3445961e22bcfa60a99fecbde50"
+    }
+  },
+  {
+    "repo": "gentpan/liquidglass",
+    "revision": "d5db099ef00828496aa2733e4f35542c05a0b1f8",
+    "treeFiles": 47,
+    "files": {
+      "LICENSE": "72feb8f8f9caa8ad3a45a2fdf260fbe972b57eca",
+      "README.md": "2cf201a7fb426099caaf84f2876f4c6342bef86e",
+      "assets/site.js": "138cd391923e065e2d901b19d8de569184c61f1d",
+      "index.html": "25bebf5c888209c39b553ab208352fafa467820b",
+      "lib/components.js": "47871d955f37324d654cef8ad3dacde59a8f91ff",
+      "lib/glass-webgl.js": "2b4b0ceea507b19568ba9bc7954c6bbbde55d751",
+      "lib/liquid-glass.js": "cfc3bcf518ef8985bfd9e673ec15cf7dee7e9b66",
+      "skill/liquid-glass-web/SKILL.md": "ed322e59d6c7de02606a1368062a0f8e26b8907e",
+      "skill/liquid-glass-web/assets/demo.html": "3bceac0f0e9cb67eeb7287a4316569caa37d28a1",
+      "skill/liquid-glass-web/references/browser-quirks.md": "8d4d31d5cd1c2ed372e5eadd78a5c48beb2e20f8",
+      "skill/liquid-glass-web/references/components.md": "6e0aaae8b00b60d2168403d940eae2c1a376ace0",
+      "skill/liquid-glass-web/references/optics.md": "227d5792316083cdf754bdcb9966161410e0a8a1",
+      "skill/liquid-glass-web/references/patterns.md": "720f5e810e8ad395455e12d1521cc91180004f7e"
+    }
+  },
+  {
+    "repo": "RavindraDave/ui-taste-kit",
+    "revision": "f15f422b3395c613f3fc317558204e4dbce60577",
+    "treeFiles": 14,
+    "files": {
+      ".gitignore": "9fa88ac4d3771d31825dd02855e71afc986d8784",
+      "LICENSE": "d9a10c0d8e868ebf8da0b3dc95bb0be634c34bfe",
+      "NOTICE": "0669dd0ac54bcb08f790cb9931db9310fdb74ae2",
+      "README.md": "18fd60ea20ba6e5d9dcb3533f6a46be99ae5b7fd",
+      "THIRD_PARTY_LICENSES.md": "f962b74581a40a66b21408c96b2892a6cb9b48c4",
+      "scripts/verify-all.sh": "3ead132d2d45e2c0639b9c08563f68ee03e43ac9",
+      "scripts/verify-animation-skill.sh": "6ae1fec6baa9c9ef4e8a307aa5e6ad1f89f2dfe8",
+      "scripts/verify-core-skill.sh": "640b41ff29d6af5b73578afa5345247cf3c0accd",
+      "scripts/verify-licensing.sh": "702d19508079778921147d095497f5719ea1b1ec",
+      "scripts/verify-pick-ui-library.sh": "825a49e3494172ff17490746cd22c7785e0382da",
+      "scripts/verify-readme.sh": "0ff329ae23723388cd039f19b6c46ca1c44a804c",
+      "skills/pick-ui-library/SKILL.md": "73ac130067efea9996dc03c983eb66f3255d1e80",
+      "skills/ui-taste-kit-animation/SKILL.md": "e284480791a2d67c88ff07d2964f78a00921239f",
+      "skills/ui-taste-kit/SKILL.md": "e8b3e0c20851d978fdb0bc991638d986937c0099"
+    }
+  }
+]
