@@ -618,7 +618,7 @@ small { color: var(--lf-secondary); }
 .lf-shell .status { overflow: auto; }
 .lf-shell .status > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .lf-shell .lf-status-path { flex: 0 1 35%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lf-secondary); font: var(--lf-font-status); }
-.lf-shell .lf-status-path:focus-visible { white-space: normal; overflow-wrap: anywhere; flex-basis: auto; }
+.lf-shell .lf-status-path:focus { white-space: normal; overflow-wrap: anywhere; flex-basis: auto; }
 .lf-shell .lf-status-mode { flex: none; }
 .lf-shell.lf-toolbar-collapsed { --lf-canvas-budget: 165px; }
 .lf-toolbar-collapsed .lf-menu,

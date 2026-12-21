@@ -131,6 +131,7 @@ with sync_playwright() as playwright:
     sample.wait_for_function("localStorage.getItem('loreforge.sections.v1')?.includes('wiki-properties=0')")
     path = sample.locator(".lf-status-path")
     path.focus()
+    expect(path).to_be_focused()
     expect(path).to_have_css("white-space", "normal")
     nav = sample.get_by_role("separator", name="Resize navigator")
     nav.press("ArrowRight")
