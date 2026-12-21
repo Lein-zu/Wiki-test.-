@@ -98,7 +98,9 @@ fn describe(bounds: Option<Bounds>) -> String {
 
 #[component]
 pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
-    let timeline_tracks_open = expect_context::<crate::panels::Panels>().sections.timeline_tracks;
+    let timeline_tracks_open = expect_context::<crate::panels::Panels>()
+        .sections
+        .timeline_tracks;
     let search = RwSignal::new(String::new());
     let status = RwSignal::new(String::new());
     let category = RwSignal::new(String::new());
@@ -362,8 +364,8 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                     <option value="table">"Chronological table"</option><option value="undated">"Unplaced events"</option>
                 </select>
             </label>
-            <details class="timeline-groups lf-section" open=move || timeline_tracks_open.get() on:toggle=move |ev| crate::panels::section_toggled(timeline_tracks_open, &ev)>
-                <summary>"Tracks"</summary>
+            <details class="timeline-groups lf-section" open=move || timeline_tracks_open.get()>
+                <summary on:click=move |ev| crate::panels::toggle_section(timeline_tracks_open, &ev)>"Tracks"</summary>
                 {move || index.try_with(|index| index.as_ref().map(|index| index.tracks.iter().map(|track| {
                     let name = track.clone();
                     let check = track.clone();

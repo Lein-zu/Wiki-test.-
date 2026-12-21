@@ -82,10 +82,18 @@ impl Sections {
             .and_then(|storage| storage.get_item(SECTION_KEY).ok().flatten())
             .unwrap_or_default();
         let read = |key: &str, default| {
-            RwSignal::new(prior.split('|').filter_map(|entry| entry.split_once('='))
-                .find_map(|(name,value)| (name == key).then_some(value))
-                .and_then(|value| match value {"0"=>Some(false),"1"=>Some(true),_=>None})
-                .unwrap_or(default))
+            RwSignal::new(
+                prior
+                    .split('|')
+                    .filter_map(|entry| entry.split_once('='))
+                    .find_map(|(name, value)| (name == key).then_some(value))
+                    .and_then(|value| match value {
+                        "0" => Some(false),
+                        "1" => Some(true),
+                        _ => None,
+                    })
+                    .unwrap_or(default),
+            )
         };
         let sections = Self {
             wiki_properties: read("wiki-properties", false),
@@ -99,17 +107,20 @@ impl Sections {
         };
         Effect::new(move |_| {
             let record = [
-                ("wiki-properties",sections.wiki_properties),
-                ("atlas-settings",sections.atlas_settings),
-                ("atlas-layers",sections.atlas_layers),
-                ("vector-layers",sections.vector_layers),
-                ("vector-properties",sections.vector_properties),
-                ("timeline-tracks",sections.timeline_tracks),
-                ("timeline-records",sections.timeline_records),
-                ("calendar",sections.calendar),
-            ].map(|(key,flag)| format!("{key}={}", u8::from(flag.get()))).join("|");
+                ("wiki-properties", sections.wiki_properties),
+                ("atlas-settings", sections.atlas_settings),
+                ("atlas-layers", sections.atlas_layers),
+                ("vector-layers", sections.vector_layers),
+                ("vector-properties", sections.vector_properties),
+                ("timeline-tracks", sections.timeline_tracks),
+                ("timeline-records", sections.timeline_records),
+                ("calendar", sections.calendar),
+            ]
+            .map(|(key, flag)| format!("{key}={}", u8::from(flag.get())))
+            .join("|");
             if let Ok(Some(storage)) = window().local_storage() {
-                if storage.get_item(SECTION_KEY).ok().flatten().as_deref() != Some(record.as_str()) {
+                if storage.get_item(SECTION_KEY).ok().flatten().as_deref() != Some(record.as_str())
+                {
                     let _ = storage.set_item(SECTION_KEY, &record);
                 }
             }
@@ -118,11 +129,12 @@ impl Sections {
     }
 }
 
-pub(crate) fn section_toggled(flag: RwSignal<bool>, ev: &web_sys::Event) {
-    let open = event_target::<web_sys::Element>(ev).has_attribute("open");
-    if flag.get_untracked() != open {
-        flag.set(open);
-    }
+// The summary's native keyboard activation dispatches a click. Control the
+// open attribute synchronously instead of retaining an asynchronous toggle
+// listener that can run after Leptos has disposed a conditional section.
+pub(crate) fn toggle_section(flag: RwSignal<bool>, ev: &web_sys::MouseEvent) {
+    ev.prevent_default();
+    flag.update(|open| *open = !*open);
 }
 
 #[derive(Clone, Copy)]

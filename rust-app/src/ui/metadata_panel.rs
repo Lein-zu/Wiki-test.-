@@ -248,7 +248,9 @@ fn input_value(kind: &str, value: &Value) -> String {
 
 #[component]
 pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView {
-    let wiki_properties_open = expect_context::<crate::panels::Panels>().sections.wiki_properties;
+    let wiki_properties_open = expect_context::<crate::panels::Panels>()
+        .sections
+        .wiki_properties;
     let data = Memo::new(move |_| editor.draft.with(|d| metadata::read(&d.body)));
     let tag_query = RwSignal::new(String::new());
     let name = RwSignal::new(String::new());
@@ -291,8 +293,8 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
         })
     });
     view! {
-           <details class="metadata-panel lf-section" open=move || wiki_properties_open.get() on:toggle=move |ev| crate::panels::section_toggled(wiki_properties_open, &ev)>
-               <summary>"Article metadata"</summary>
+           <details class="metadata-panel lf-section" open=move || wiki_properties_open.get()>
+               <summary on:click=move |ev| crate::panels::toggle_section(wiki_properties_open, &ev)>"Article metadata"</summary>
                <p class="metadata-note">"Edits below update the article draft. Use Save to write Markdown."</p>
                <p class="metadata-error">{move || data.with(|d| d.as_ref().err().cloned().unwrap_or_default())}</p>
                <label>"Canon status (optional)"

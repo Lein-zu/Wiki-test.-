@@ -166,7 +166,7 @@ small { color: var(--lf-secondary); }
   border: 1px solid var(--line, var(--lf-rule));
   border-radius: 0.4rem;
   min-height: 8rem;
-  max-height: none;
+  max-height: max(200px, min(66vh, calc(100dvh - 180px)));
   overflow: auto;
   user-select: none;
   overscroll-behavior: contain;
@@ -703,7 +703,7 @@ small { color: var(--lf-secondary); }
 .lf-shell .timeline-ruler span::before { height: 6px; }
 .lf-shell .lf-vector-tools button { font-size: .78125rem; }
 
-.lf-shell .lf-vector-tools button:not([aria-pressed=true]) { padding-inline: 5px; }
+
 .lf-shell .vector-studio .lf-vector-tools button { min-height: 27px; }
 .lf-shell .vector-row { row-gap: 3px; }
 .lf-shell .vector-row > strong { color: var(--lf-secondary); font-size: .75rem; }
@@ -919,7 +919,9 @@ small { color: var(--lf-secondary); }
 .lf-shell .lf-document-item .lf-action { flex:none; }
 .lf-shell .lf-document-item .lf-action[aria-pressed=true] { color:var(--lf-ink); background:var(--lf-paper); }
 .lf-shell .lf-view-switch .lf-action { min-inline-size: 28px; padding-inline: 6px; }
-.lf-shell .lf-vector-tools .lf-action { flex: 0 0 auto; min-height: var(--lf-target); }
+.lf-shell .lf-vector-tools .lf-action { flex: 0 0 auto; min-height: var(--lf-target); font-weight: 600; }
+.lf-shell :is(.lf-vector-tools,.lf-view-switch) .lf-action[aria-pressed=true]::before { position:absolute; inset-inline:5px; inset-block-end:1px; inline-size:auto; block-size:2px; }
+.lf-shell .lf-view-switch .lf-action { font-weight:600; }
 .lf-shell .lf-section { border-block-start:1px solid var(--lf-rule); padding-block:4px; min-width:0; }
 .lf-shell .lf-section > summary { min-height:var(--lf-target); display:list-item; padding-block:5px; cursor:pointer; font:var(--lf-font-section); }
 .lf-shell .lf-section[open] > summary { color:var(--lf-accent); }

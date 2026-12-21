@@ -97,7 +97,7 @@ with sync_playwright() as playwright:
     )
     page = chromium.new_page(viewport={"width": 1280, "height": 920})
     exceptions = []
-    page.on("pageerror", lambda error: exceptions.append(str(error)))
+    page.on("pageerror", lambda error: exceptions.append(error.stack or str(error)))
     page.add_init_script(bridge)
     page.goto(f"http://127.0.0.1:{server.server_port}")
     page.get_by_role("button", name="Timeline", exact=True).click()

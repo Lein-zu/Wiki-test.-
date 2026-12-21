@@ -118,6 +118,18 @@ with sync_playwright() as playwright:
     sample.get_by_role("button", name="Skip onboarding", exact=True).click()
     def control(name):
         return sample.get_by_role("button", name=name, exact=True)
+    # Per-section visibility restores without rewriting v1 or storing lore.
+    metadata = sample.locator(".metadata-panel")
+    metadata.locator("summary").click()
+    sample.wait_for_function("localStorage.getItem('loreforge.sections.v1')?.includes('wiki-properties=1')")
+    sample.reload()
+    expect(metadata.locator("summary")).to_be_visible()
+    assert metadata.evaluate("e=>e.open")
+    metadata.locator("summary").click()
+    sample.wait_for_function("localStorage.getItem('loreforge.sections.v1')?.includes('wiki-properties=0')")
+    path = sample.locator(".lf-status-path")
+    path.focus()
+    expect(path).to_have_css("white-space", "normal")
     nav = sample.get_by_role("separator", name="Resize navigator")
     nav.press("ArrowRight")
     expect(nav).to_have_attribute("aria-valuenow", "224")
@@ -184,6 +196,8 @@ with sync_playwright() as playwright:
     sample.mouse.down()
     sample.wait_for_timeout(220)
     pressed = material()
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        sample.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-pressed.png")
     sample.mouse.up()
     expect(sample.locator("#lf-workspace")).to_be_visible()
     assert resting[0] != hovered[0] and hovered[1] != pressed[1], (resting, hovered, pressed)
@@ -191,6 +205,8 @@ with sync_playwright() as playwright:
     expect(trigger).to_be_focused()
     sample.keyboard.press("Control+k")
     expect(sample.get_by_label("Search commands and articles")).to_be_focused()
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        sample.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-palette.png")
     print("Optical CSS request (not a pixel test)", sample.locator("#lf-palette").evaluate("e=>getComputedStyle(e).backdropFilter"))
     sample.emulate_media(reduced_motion="reduce")
     expect(sample.locator("#lf-palette")).to_have_css("backdrop-filter","none")
@@ -200,11 +216,18 @@ with sync_playwright() as playwright:
     expect(grip).to_be_hidden()
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
         sample.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-writing-focus.png")
+    # Inspect actual responsive markup, not only the independent CSS fixture.
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        for width, height in ((1280,720),(1920,1080)):
+            sample.set_viewport_size({"width":width,"height":height})
+            sample.wait_for_timeout(250)
+            expect(sample.locator(".lf-article-body")).to_be_in_viewport()
+            sample.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / f"wasm-writing-{width}.png")
     sample.close()
     browser = chromium.new_context(viewport={"width": 1280, "height": 920})
     page = browser.new_page()
     exceptions = []
-    page.on("pageerror", lambda error: exceptions.append(str(error)))
+    page.on("pageerror", lambda error: exceptions.append(error.stack or str(error)))
     page.add_init_script(bridge)
     page.goto(f"http://127.0.0.1:{server.server_port}")
     expect(page.locator(".lf-shell")).to_be_visible()
@@ -297,6 +320,8 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Tutorials", exact=True).click()
     page.get_by_role("button", name="Read", exact=True).click()
     page.get_by_role("button", name="+ New", exact=True).click()
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-new.png")
     page.locator("#lf-new").get_by_role("button", name="Article", exact=True).click()
     expect(page.get_by_label("Markdown", exact=True)).to_be_visible()
     page.get_by_role("button", name="Atlas", exact=True).click()
@@ -321,6 +346,7 @@ with sync_playwright() as playwright:
     settings.locator("summary").click()
     layers.locator("summary").click()
     page.wait_for_function("localStorage.getItem('loreforge.sections.v1').includes('atlas-layers=0')")
+    page.locator('.atlas').evaluate('e=>e.scrollTop=0')
     assert page.locator("svg image").first.evaluate("(e) => e.namespaceURI") == "http://www.w3.org/2000/svg"
     page.get_by_role("button", name="Panels", exact=True).click()
     dates = page.get_by_label("Historical date and validity", exact=True)
@@ -537,7 +563,7 @@ with sync_playwright() as playwright:
 
     if os.environ.get("LOREFORGE_ATLAS_SCALE"):
         dense = browser.new_page()
-        dense.on("pageerror", lambda error: exceptions.append(str(error)))
+        dense.on("pageerror", lambda error: exceptions.append(error.stack or str(error)))
         data = r"""
         const era = fresh.map.eras[0];
         fresh.map.raster = {width:8192,height:6144};

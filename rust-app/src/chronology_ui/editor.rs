@@ -263,7 +263,9 @@ pub(super) fn RecordEditor(
     state: ChronologyState,
     selected: Signal<Option<Event>>,
 ) -> impl IntoView {
-    let records_open = expect_context::<crate::panels::Panels>().sections.timeline_records;
+    let records_open = expect_context::<crate::panels::Panels>()
+        .sections
+        .timeline_records;
     let kind = RwSignal::new(None::<Record>);
     let data = RwSignal::new(String::new());
     let identity = RwSignal::new(String::new());
@@ -417,8 +419,8 @@ pub(super) fn RecordEditor(
     };
     view! {
         <section class="chronology-records" aria-label="Chronology records">
-            <details class="lf-section" open=move || records_open.get() on:toggle=move |ev| crate::panels::section_toggled(records_open, &ev)>
-            <summary>"Records and calendars"</summary>
+            <details class="lf-section" open=move || records_open.get()>
+            <summary on:click=move |ev| crate::panels::toggle_section(records_open, &ev)>"Records and calendars"</summary>
             <div class="controls">
                 <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || conflicted() || state.editor.locked() on:click=move |_| {
                     let event = empty_event(state.axis.get_untracked());
@@ -637,8 +639,8 @@ pub(super) fn Calculator(state: ChronologyState) -> impl IntoView {
         Ok((result, when))
     };
     view! {
-        <details class="lf-section" open=move || calendar_open.get() on:toggle=move |ev| crate::panels::section_toggled(calendar_open, &ev)>
-            <summary>"Date conversion, elapsed time and age"</summary>
+        <details class="lf-section" open=move || calendar_open.get()>
+            <summary on:click=move |ev| crate::panels::toggle_section(calendar_open, &ev)>"Date conversion, elapsed time and age"</summary>
             <form on:submit=move |ev| {
                 ev.prevent_default();
                 match calculate() {

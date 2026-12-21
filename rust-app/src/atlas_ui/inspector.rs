@@ -152,7 +152,7 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                             let anchor = feature.shape.vertices().next().and_then(|id| era.vertices.get(id)).copied();
                             let active = id.clone();
                             view! {
-                                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" class:active=move || state.selected.with(|current| *current == active)
+                                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || state.selected.with(|current| (*current == active).to_string())
                                     disabled=move || editor.busy.get() on:click=move |_| {
                                         state.selected.set(id.clone());
                                         if let Some(p) = anchor { state.center(p); }
@@ -313,8 +313,8 @@ pub(super) fn MapSettings(state: AtlasState) -> impl IntoView {
         delete_era.set(false);
     });
     view! {
-        <details class="atlas-settings lf-section" open=move || sections.atlas_settings.get() on:toggle=move |ev| crate::panels::section_toggled(sections.atlas_settings, &ev)>
-            <summary>"Map settings and eras"</summary>
+        <details class="atlas-settings lf-section" open=move || sections.atlas_settings.get()>
+            <summary on:click=move |ev| crate::panels::toggle_section(sections.atlas_settings, &ev)>"Map settings and eras"</summary>
             <form class="controls" on:submit=move |ev| {
                 ev.prevent_default();
                 if let Ok(units_per_pixel) = scale.get_untracked().parse() {
@@ -344,8 +344,8 @@ pub(super) fn MapSettings(state: AtlasState) -> impl IntoView {
                     on:click=move |_| state.edit(Edit::DeleteEra { era: state.era.get_untracked() })>"Confirm era deletion"</button>
             </div>
         </details>
-        <details class="lf-atlas-layers lf-section" open=move || sections.atlas_layers.get() on:toggle=move |ev| crate::panels::section_toggled(sections.atlas_layers, &ev)>
-            <summary>"Layers"</summary>
+        <details class="lf-atlas-layers lf-section" open=move || sections.atlas_layers.get()>
+            <summary on:click=move |ev| crate::panels::toggle_section(sections.atlas_layers, &ev)>"Layers"</summary>
             <form class="controls" on:submit=move |ev| {
                 ev.prevent_default();
                 state.edit(Edit::AddLayer { era: state.era.get_untracked(), name: layer_name.get_untracked() });

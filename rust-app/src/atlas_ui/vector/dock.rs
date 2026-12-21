@@ -220,7 +220,9 @@ fn Styles(a: AtlasState) -> impl IntoView {
 }
 #[component]
 fn Layers(a: AtlasState) -> impl IntoView {
-    let vector_layers_open = expect_context::<crate::panels::Panels>().sections.vector_layers;
+    let vector_layers_open = expect_context::<crate::panels::Panels>()
+        .sections
+        .vector_layers;
     let v = a.vector;
     let label = RwSignal::new("Districts".to_string());
     let group = RwSignal::new(String::new());
@@ -272,7 +274,7 @@ fn Layers(a: AtlasState) -> impl IntoView {
     Some(options.collect_view())
     }}
     </select></label>
-    <details class="lf-section" open=move || vector_layers_open.get() on:toggle=move |ev| crate::panels::section_toggled(vector_layers_open, &ev)><summary>"Layers and groups"</summary>
+    <details class="lf-section" open=move || vector_layers_open.get()><summary on:click=move |ev| crate::panels::toggle_section(vector_layers_open, &ev)>"Layers and groups"</summary>
     {field("New name",label)}
     <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move|_|a.command(Cmd::Layer{parent:None,name:label.get_untracked()})>"Add layer"</button>
     <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move|_|a.command(Cmd::Layer{parent:Some(a.filter_layer.get_untracked()),name:label.get_untracked()})>"Nest layer"</button>
@@ -349,7 +351,9 @@ fn Settings(a: AtlasState) -> impl IntoView {
 }
 #[component]
 pub(super) fn Dock(a: AtlasState) -> impl IntoView {
-    let properties_open = expect_context::<crate::panels::Panels>().sections.vector_properties;
+    let properties_open = expect_context::<crate::panels::Panels>()
+        .sections
+        .vector_properties;
     let page = RwSignal::new(0usize);
     let count = RwSignal::new(0usize);
     Effect::new(move |_| {
@@ -380,7 +384,7 @@ pub(super) fn Dock(a: AtlasState) -> impl IntoView {
     <fieldset disabled=move||!v.knots.with(Vec::is_empty)||a.historical()||a.editor.busy.get()||v.preview.with(Option::is_some)||v.offer.with(Option::is_some)>
     {check("Snap to geometry",v.snap)}{number("Snap grid (0 off)",v.grid)}
     <Layers a/>
-    <details class="lf-section" open=move || properties_open.get() on:toggle=move |ev| crate::panels::section_toggled(properties_open, &ev)><summary>"Object properties"</summary>
+    <details class="lf-section" open=move || properties_open.get()><summary on:click=move |ev| crate::panels::toggle_section(properties_open, &ev)>"Object properties"</summary>
     {field("Name / text",v.name)}
     <Actions a/>
     <Coordinates a/>
