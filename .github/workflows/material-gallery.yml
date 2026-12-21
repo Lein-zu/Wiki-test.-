@@ -26,7 +26,11 @@ jobs:
           node ../docs/design/phase-a/check.mjs
           node gallery/generate-tokens.mjs --check
           cargo clippy --locked --target wasm32-unknown-unknown --example material_gallery -- -D warnings
-          cargo install wasm-bindgen-cli --locked --version 0.2.130
+          curl --fail --location --silent --show-error https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz -o "$RUNNER_TEMP/wasm-bindgen.tar.gz"
+          echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  $RUNNER_TEMP/wasm-bindgen.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/wasm-bindgen.tar.gz" -C "$RUNNER_TEMP"
+          install "$RUNNER_TEMP/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl/wasm-bindgen" "$HOME/.cargo/bin/wasm-bindgen"
+          wasm-bindgen --version
           bash gallery/build.sh
       - name: Exercise gallery components
         run: |
@@ -47,4 +51,5 @@ jobs:
           name: phase-b-format-and-gallery
           path: |
             rust-app/target/material-gallery-evidence/
+            rust-app/target/material-gallery/
           if-no-files-found: warn
