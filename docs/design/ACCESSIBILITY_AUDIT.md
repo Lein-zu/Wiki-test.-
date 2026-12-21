@@ -1,4 +1,10 @@
-# Accessibility review · Phase A
+# Accessibility review · Phases A and B
+
+## Phase B · Isolated controls
+
+The real Leptos gallery exercises native keyboard activation (Enter, Space, Tab and arrows), names, current versus bulk selection, focus combined with selected and invalid states, cancellation on release outside, disabled and busy suppression, retained drafts, native dialog Escape and focus return, forced colors and appearance preferences. The geometry test checks five CSS viewports including 320 px, and reports zero horizontal overflow and no visible enabled buttons smaller than 24 × 24 CSS px. The rendered review identified transitional low contrast during theme switches; the correction resolves colors synchronously and exercises computed dark foreground/background values. Forced colors maps the host and controls to system colors. See [Phase B verification](PHASE_B_COMPONENTS.md) and [visual evidence](VISUAL_REGRESSION.md). These are browser checks of a gallery, not a full WCAG audit: NVDA/Narrator, native WebView2/High Contrast, zoom and DPI on real hardware, complex tree navigation and the workspace focus owners remain open.
+
+## Phase A · Baseline
 
 Scope is source review, archived screenshots and mathematical contrast. WCAG 2.2 AA acceptance remains open. The [token checker](phase-a/check.mjs) uses linearized sRGB luminance and unrounded thresholds. It covers 788 combinations across both themes including ordinary surfaces, all eight saved title tints, 94% native chrome and 96% floating tints against black and white. The minimum tested normal text contrast is 5.036:1 and the minimum essential non-text contrast is 3.678:1 rounded. These results describe the target roles in isolation.
 

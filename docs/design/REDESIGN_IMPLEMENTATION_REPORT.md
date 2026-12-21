@@ -2,11 +2,13 @@
 
 ## Phase B record
 
+**Phase B complete in isolation.** [Green gallery CI](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50850945486) verifies the actual release WASM, component states, five viewports and production bundle isolation. [Evidence and regression review](VISUAL_REGRESSION.md) preserve the captures and the corrected theme-switch contrast issue. The exact tested source is `3e383ce`; the handoff/evidence commit is documentation only. No production module adoption, native effect changes or advanced interaction implementation. Ordinary desktop CI remains independent of the gallery; no desktop runtime or installer acceptance is claimed.
+
 The reusable Rust controls and generated material styles are described in [PHASE_B_COMPONENTS.md](PHASE_B_COMPONENTS.md). The [development-only gallery](../../rust-app/gallery/README.md) is a separate Leptos example. It does not change the normal product entry or any module. For Phase C, adopt the tested primitives family by family using the existing migration order.
 
 ## Phase A record
 
-**Scope complete for inspection and design-system consolidation.** The [complete specification](../../NEUMORPHIC_REDESIGN_SPEC.md) covers all five phases. This assignment ends before foundational component implementation. No changes to production code, assets, workflows, permissions, dependencies, lore, installer or stable branch. No gallery or module migration.
+**Scope complete for inspection and design-system consolidation.** The [complete specification](../../NEUMORPHIC_REDESIGN_SPEC.md) covers all five phases. That historical assignment ended before foundational component implementation. No changes to production code, assets, workflows, permissions, dependencies, lore, installer or stable branch. No gallery or module migration.
 
 Branch `design/windows-native-mica` at [3cb32ea](https://github.com/Lein-zu/Wiki-test.-/commit/3cb32ea1f55c9e61921b303815b6fbcebfd678b1) was nine commits ahead of `design/meridian-lilac-materials` with no divergence. Its parent [d15020c](https://github.com/Lein-zu/Wiki-test.-/commit/d15020c5450b4ead55c182c7ea59b842956cabeb) is the identical runtime used for the baseline. Keep all work on the experimental branch.
 

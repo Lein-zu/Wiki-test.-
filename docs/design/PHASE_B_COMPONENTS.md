@@ -25,7 +25,7 @@ A controlled field forwards raw input and does not validate or normalize it itse
 
 Generated tokens are checked byte-for-byte against the existing registry. The gallery alone loads them under the inheritable host selector. Component rules apply to explicit native roots or groups. Essential edges, independent focus outlines, selected markers, native disabled semantics, dashed disabled boundaries, label descriptions, compact and regular controls, and reduced-effects routes are represented. The busy indicator is in-place. The translucent 96% popover tint uses the approved role against the backdrop; it does not distort pixels. No background filter or rendering loop is used.
 
-The showcase uses reference paper, instrument and tactile controls without changing the stored map or timeline colors. Reduced motion removes transition timing, performance removes elevation and tint, transparency preference suppresses tint, forced colors uses system colors and restores native switch rendering. Preserve these controls during future migration.
+The showcase uses reference paper, instrument and tactile controls without changing the stored map or timeline colors. State and theme changes resolve semantic colors immediately; cosmetic hover transitions are deferred to Phase D. Performance removes elevation and tint, transparency preference suppresses tint, and forced colors uses system colors (including the host) and restores native switch rendering. Preserve these controls during future migration.
 
 ## Verification matrix
 
@@ -43,3 +43,11 @@ The showcase uses reference paper, instrument and tactile controls without chang
 | Empty and status | Labelled empty, loading, saved, warning and error sample messages plus clear/retry controls. |
 
 Hover and active styles are not meaningful for passive status and reading surfaces. Busy and pressed are not assigned to non-actionable containers. Native lost pointer capture for custom canvas and splitter gestures remains with their existing owners; this gallery exercises cancellation of a native button press. The gallery does not claim native screen reader, Windows DWM, live WebView2, workspace-draft transaction or device performance acceptance. Those are tested in their later scope.
+
+
+## Verified completion and continuation
+
+- Source verification: [commit 3e383ce](https://github.com/Lein-zu/Wiki-test.-/commit/3e383ce5dc096bf23e4c3cf49d274b8849c251dc).
+- [Successful CI](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50850945486) passed formatting, strict Clippy, token generation consistency, release WASM compilation, the interactive Chromium test and production bundle isolation.
+- [Rendered evidence](VISUAL_REGRESSION.md) and [machine-readable CI record](phase-b/ci-record.json) preserve screenshots, geometry, artifact digest and build sizes. The archived gallery can run independently via the README.
+- Only Phase B is complete. Before production adoption, follow the existing migration plan and the Phase A contracts. Extend owner-specific form, selection, overlay and accessibility behavior where required. No application modules, workspace data, native window configuration, release or stable branch were changed. Windows desktop and actual device-level performance remain separate checks.

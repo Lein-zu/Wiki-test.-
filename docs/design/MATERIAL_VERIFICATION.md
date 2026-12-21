@@ -1,5 +1,9 @@
 # Material verification
 
+## Phase B · Isolated material verification
+
+The [component gallery](PHASE_B_COMPONENTS.md) renders the actual Rust/Leptos/WASM primitives with the target roles. Raised and recessed surfaces remain opaque; the floating surface uses CSS color mixing at 96% opacity only when approved, supported and not in performance or reduced-transparency mode. No filter, canvas, new animation frame, WebGL, native API or pixel displacement is used. The dark, minimal and forced-color routes are exercised in Chromium. See [visual evidence](VISUAL_REGRESSION.md) for captures and the precise run. Native DWM, WebView compatibility, optical costs and the existing production lens remain outside this result.
+
 ## Phase A · Evidence boundary
 
 See the [material contract](MATERIAL_SYSTEM.md), [measured baseline](PERF_METRICS.md) and [rendered comparisons](VISUAL_REGRESSION.md). The observations below this section describe earlier builds. The current branch already contains both the native path and the static displacement pass.

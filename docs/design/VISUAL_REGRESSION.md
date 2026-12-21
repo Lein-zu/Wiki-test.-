@@ -1,4 +1,22 @@
-# Visual baseline before component migration
+# Visual verification · Phase B gallery and Phase A baseline
+
+## Phase B · Actual component gallery
+
+[Successful gallery CI](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50850945486) tested commit `3e383ce`. [Artifact 17459684589](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50850945486/artifacts/17459684589) contains compiled WASM, its loopback-served site and the captures below. The downloaded ZIP SHA-256 matched GitHub's digest. [CI record](phase-b/ci-record.json) lists the exact revision, checks, evidence digests and build sizes.
+
+| Capture | Rendered observation |
+|---|---|
+| [Light](phase-b/evidence/light.png) and [dark](phase-b/evidence/dark.png) | Distinct opaque paper and recessed fields, lifted actions, neutral destructive labels, pink-purple accent, distinct selected marker and visible disabled boundary. Dark colors now settle atomically. |
+| [Hover](phase-b/evidence/hover.png) and [press](phase-b/evidence/pressed.png) | Momentary press is recessed and returns on release independently of persistent mode selection. |
+| [Busy](phase-b/evidence/loading.png) and [invalid + focus](phase-b/evidence/invalid-focused.png) | Pending footprint and name are retained; visible disabled state and error border remain separate from keyboard focus. |
+| [Floating tint](phase-b/evidence/tinted.png) | Bounded translucent contextual panel over a patterned sample; text remains stationary. No refraction. |
+| [Minimal effects](phase-b/evidence/minimal.png) and [forced colors](phase-b/evidence/forced-colors.png) | Solid floating surface, no relief, labels and markers retained. System-colored host and native controls in forced-color emulation. |
+
+The earlier passing browser run 50849448828 exposed a visual defect in the immediate dark-mode capture: interpolated foreground and background temporarily converged. Commit `3e383ce` removed semantic-color interpolation, corrected the valid-slug feedback color and explicitly resolved the forced-color host. The new dark and forced-color screenshots were inspected after the regression assertions passed. This is a correction to component presentation, not a workspace redesign.
+
+The [geometry record](phase-b/evidence/geometry.json) has no horizontal overflow and no visible enabled button below 24 × 24 CSS px at 1366×768, 1920×1080, 1280×720, 683×384 and 320×600 CSS viewports. Full-page captures intentionally include scrollable content (1280×1038 or 1366×1038); the viewport was not increased to hide overflow. These are release-WASM browser screenshots, not genuine desktop captures and not a reference for the final workspace layout.
+
+## Phase A · Production baseline
 
 These are unchanged [CI captures](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50794103815) from `d15020c`, the production tree at Phase A entry. The [job records](phase-a/ci-samples.json) identify artifacts 17435773145 and 17433913544. All seven release screenshots were reopened for this review. They show Linux Chromium with the release Leptos UI and test data. Vector uses the Rust test bridge. None shows Windows composition or the target design.
 

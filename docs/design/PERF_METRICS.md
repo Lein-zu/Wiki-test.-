@@ -1,4 +1,10 @@
-# Phase A performance baseline
+# Performance baseline and Phase B isolation
+
+## Phase B · Gallery build scope
+
+[CI 50850945486](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50850945486) passed a locked release Trunk build and verified that the gallery title and component/gallery CSS files are not present in the production bundle. The isolated gallery's release WASM is 1,690,801 bytes, generated token CSS 8,974 bytes and control CSS 11,528 bytes. These are exact standalone artifact sizes, not incremental product overhead or process memory measurements. See [artifact record](phase-b/ci-record.json). No new runtime dependency was added. The branch's production entry, existing stylesheet, lockfile, native code and module sources remain byte-identical to Phase A. No new device-level CPU, RAM, GPU or frame-time measurements were made; retain the production baseline below for paired Phase C/D measurements.
+
+## Phase A · Production baseline
 
 The comparison uses existing CI evidence rechecked against GitHub job logs and archive digests. [Raw samples and SHA-256 digests](phase-a/ci-samples.json) preserve the measured values. [Previous build](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50787554462) was `edd85cf`. [Current build](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50794103815) was `d15020c`. Its direct child `3cb32ea` changed only four Markdown files. No app resources change in Phase A.
 

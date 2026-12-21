@@ -1,0 +1,70 @@
+{
+  "tested_commit": "3e383ce5dc096bf23e4c3cf49d274b8849c251dc",
+  "run_id": 50850945486,
+  "job_id": 156947506842,
+  "job_conclusion": "success",
+  "artifact_id": 17459684589,
+  "artifact_zip_sha256": "08f481b7cae444358d0e548d3e7f162311ee0b3b7f4a0a7ef484245c38f17e7b",
+  "environment": "Ubuntu 22.04, headless Playwright Chromium, Rust 1.100.1, wasm-bindgen CLI 0.2.130",
+  "passed": [
+    "cargo fmt --all -- --check",
+    "Phase A 788-combination registry check",
+    "generated CSS consistency",
+    "strict Clippy WASM example",
+    "locked release WASM build",
+    "browser gallery component and geometry tests",
+    "locked release Trunk production build and isolation tests"
+  ],
+  "evidence": {
+    "dark.png": {
+      "bytes": 150409,
+      "sha256": "170cc8921fe092b7c4f426da6f0369606e8e1573708bd6588aac8ade0bb262c9"
+    },
+    "forced-colors.png": {
+      "bytes": 116866,
+      "sha256": "196d30e5132b36ef8456f8fe89ec86667827620e129d263b3527d2eac4a587fa"
+    },
+    "geometry.json": {
+      "bytes": 431,
+      "sha256": "2fe27484f9f28319be95660dc66382e599607f4bf4f68d242d9025240bd531a2"
+    },
+    "hover.png": {
+      "bytes": 126035,
+      "sha256": "582a8e4cfc4f893399077af8044850d4bca1e25bf12de7e9017b777f414786c1"
+    },
+    "invalid-focused.png": {
+      "bytes": 126147,
+      "sha256": "2313aa999b1dce050b38f86d12e2f76487dbbbe29f459e4e7f37b13ecbe1d0c0"
+    },
+    "light.png": {
+      "bytes": 147635,
+      "sha256": "202ecaf745a2908c66e5beaf8be1893cb529fd1e416a5195bc391ced98b6fff9"
+    },
+    "loading.png": {
+      "bytes": 124529,
+      "sha256": "4bc8d8f4f449f59578f75095824b2ae37fd8fdcf41b1f5263a1a550f55dc0c29"
+    },
+    "minimal.png": {
+      "bytes": 136566,
+      "sha256": "b5be8c6f5ecc8717582cb7af7c7abc1fed3d0e02702c40eecedd0a2261ffae19"
+    },
+    "pressed.png": {
+      "bytes": 126550,
+      "sha256": "dcf7d23a6e5624b1c1755c082a8c175f995c6f7b7e31bd47c7a382c2c330f26a"
+    },
+    "tinted.png": {
+      "bytes": 150904,
+      "sha256": "880f65c8534188df9bb98ef3be00d9686ec4c9e7ab5db5d6954f03c52a965f93"
+    }
+  },
+  "gallery_build_file_bytes": {
+    "controls.css": 11528,
+    "gallery.css": 1671,
+    "index.html": 430,
+    "material_gallery.d.ts": 4550,
+    "material_gallery.js": 31186,
+    "material_gallery_bg.wasm": 1690801,
+    "material_gallery_bg.wasm.d.ts": 2624,
+    "tokens.css": 8974
+  }
+}

@@ -11,6 +11,10 @@ Phase A decision for the existing Leptos 0.7 CSR shell. The [brief](../../NEUMOR
 | Module adapter | Choose density, grouping, icon, value, permission and callback | Own transactions, selection, history and recovery. Do not let a visual state initiate a command |
 | `style.css` | Resolve semantic variables, geometry, relief, media preferences and fallback edges | Keep browser hover, active and focus local to CSS. Never allocate a signal, observer or renderer for each row |
 
+### Phase B implementation
+
+The [shared component implementation](PHASE_B_COMPONENTS.md) exposes these roles in an isolated material host, with generated CSS from the registry. It uses static opaque raised, well, flat, paper and instrument treatments, and a bounded 96% alpha floating tint when explicitly allowed. The browser owns native input events and top-layer dialog behavior. Semantic colors change atomically across themes. The production shell remains unchanged; its existing optical and native material paths are neither replaced nor exercised by these primitives.
+
 ### Surface vocabulary
 
 These are target roles for the [component contract](COMPONENT_CONTRACTS.md). They introduce no new runtime API. In Phase B expose `data-surface` on the existing interactive element or group and `data-density` on the nearest group. Bind selection through native attributes, `aria-pressed`, `aria-current` or `aria-expanded` according to semantics. Do not encode a second selection flag in CSS.
