@@ -51,3 +51,7 @@ Hover and active styles are not meaningful for passive status and reading surfac
 - [Successful CI](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50850945486) passed formatting, strict Clippy, token generation consistency, release WASM compilation, the interactive Chromium test and production bundle isolation.
 - [Rendered evidence](VISUAL_REGRESSION.md) and [machine-readable CI record](phase-b/ci-record.json) preserve screenshots, geometry, artifact digest and build sizes. The archived gallery can run independently via the README.
 - Only Phase B is complete. Before production adoption, follow the existing migration plan and the Phase A contracts. Extend owner-specific form, selection, overlay and accessibility behavior where required. No application modules, workspace data, native window configuration, release or stable branch were changed. Windows desktop and actual device-level performance remain separate checks.
+
+## Phase C continuation
+
+The production adoption described in [Phase C workbench](PHASE_C_WORKBENCH.md) loads these same generated tokens and component recipes. The gallery remains development-only and independently compiled; production contains the reusable material CSS but never the gallery entrypoint, example fixture state or gallery code. Existing module form and event owners are preserved through explicit native adapters where the primitive API is not an exact fit.

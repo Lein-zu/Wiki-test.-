@@ -48,3 +48,7 @@ Keep the existing immutable definition for the document lifetime. Hide or close 
 For a later dynamic experiment, the overlay owner mounts an inert decorative sibling only after layout is nonzero. Coalesce size and anchor changes into one pending frame. Reuse dimensions on pure movement when sampling allows. Update only changed parameters. Invalidate the session on hide, unmount, preference changes, failure, replacement or context loss. Cancel pending frames, timers, subscriptions and observers, destroy the controller, remove owned nodes and revoke any adapter-created URLs. Guard delayed decode and resize callbacks with the session identity. On WebGL loss switch to solid immediately and stop scheduling. Recreate resources only for a current visible session after restoration and a fresh capability check. Teardown must tolerate repeat calls. No continuous loop, custom elements, CDN, video renderer or CSP expansion is approved.
 
 [Source decisions](../../DESIGN_SOURCE_AUDIT.md) · [costs](PERF_METRICS.md) · [device checks](MATERIAL_VERIFICATION.md)
+
+## Phase C adoption
+
+The shell is now the production material host. Generated tokens and shared recipes supply explicit native adapters and typed component instances; layout and specialized data glyphs remain in `style.css` and their module owners. See [Phase C workbench](PHASE_C_WORKBENCH.md). Phase C does not introduce new displacement, backdrop effects, Mica code, motion, filter assets or permissions. Existing gates and fallback rules above still apply.

@@ -37,3 +37,7 @@ Shadow recipes belong to the surface owner. Use `raised` or `recessed` at compac
 2. The existing runtime inputs `--lf-light-title`, `--lf-nav-width` and `--lf-inspector-width` come from `Appearance::style`. Keep these overrides. Keep `--event-color` and authored vector, map and tag paints outside the registry.
 3. Phase B can exercise the registry in an isolated development fixture. At adoption, update the original light, dark and System blocks in place, the 27-role baseline table and the exact swatch checks in `check_lilac.mjs`, `check_production.mjs` and `check_mica.mjs`. Compare computed colors against the registry, including fallbacks. Keep the non-color assertions. Do not append compensating selectors.
 4. Move only view-owned handles and guides from `atlas_ui/vector/render.rs`. Resolve theme values on theme change, outside pointer, tile and drawing loops. Preserve file-defined colors and default artwork. Test both bright and dark maps.
+
+## Phase C production adoption
+
+The Phase A registry is now serialized and loaded by the production Trunk entry alongside shared controls. The previous duplicate production light/dark/System theme definitions have been retired. `Appearance::style` retains the title preference and width overrides; `--event-color` and authored map and vector paint remain data-owned. The role table and source swatch tests now refer to the generated tokens rather than the old stylesheet. See [integration details](PHASE_C_WORKBENCH.md).

@@ -31,3 +31,7 @@ Preserve field order and validation in `workbench.rs` and `panels.rs`. Navigator
 | Shell | Restore controls, open tutorials, onboarding, nonempty feedback, save and recovery | Preserve explicit Hide precedence over auto-hide. Keep alerts and active inspection context visible when optional rows collapse |
 
 If independent panels require new storage, add a versioned local extension keyed by known module and panel IDs. Derive initial visibility from current flags, clamp finite dimensions and ignore unknown entries. Retain both v1 records for rollback. Do not persist document IDs, labels or draft data as layout. Test reopen, corrupt input, storage denial and downgrade before relying on the extension. No new record is created in Phase A.
+
+## Phase C implementation
+
+[Phase C workbench](PHASE_C_WORKBENCH.md) adopts the previously approved geometry. No existing storage field changes. A separate `loreforge.sections.v1` record stores only the eight known disclosure booleans, using named `key=0|key=1` entries. All unknown keys and invalid values are ignored; absent values take the documented defaults. Details children are kept mounted. Synchronous native summary activation avoids queuing a callback past the lifecycle of conditional DOM owners. The two closed Atlas disclosures share one strip, open forms expand rather than overflow over the map. A closed summary does not affect the other group's preference. Existing Focus, responsive fit, temporary overrides, resize guide and rollback rules remain in place.

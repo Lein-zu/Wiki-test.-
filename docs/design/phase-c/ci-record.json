@@ -1,0 +1,68 @@
+{
+  "branch": "design/windows-native-mica",
+  "phase_b_base": "01c36ee80d0324dc0b06ec98bb720ad84d7db1eb",
+  "initial_run": {
+    "sha": "195fcdbab7b998309f452ffd05ac02641c89beb9",
+    "id": 50863153225,
+    "job": 156990056744,
+    "conclusion": "failure",
+    "artifact": {
+      "id": 17464212846,
+      "digest": "sha256:994ffd01bed88270c8074a1fd3754f2d8f1af76008404f28d85a9ed1f7398609"
+    },
+    "findings": [
+      "rustfmt check failed",
+      "Atlas and chronology suites reported queued/disposed callback errors",
+      "Atlas docked map occupied 946 by 493; compact collapsed strip required",
+      "Workspace/settings/onboarding screenshots captured overlay transition; settled capture required"
+    ],
+    "lines": [
+      "2026-12-21T18:00:09.6178749Z LOREFORGE_SAMPLE {\"label\": \"release-wasm\", \"browser\": \"161.0.8219.4\", \"performance\": false, \"default_reload_ms\": [184.5, 71.3, 76.5, 67, 62.7, 63.3, 69.2], \"rss_mib\": 514.3, \"idle_cpu_pct\": 0.8, \"palette_raf_p50\": 4.4, \"palette_raf_p95\": 16.1}",
+      "2026-12-21T18:00:18.8689402Z LOREFORGE_SAMPLE {\"label\": \"release-wasm\", \"browser\": \"161.0.8219.4\", \"performance\": true, \"default_reload_ms\": [184.5, 71.3, 76.5, 67, 62.7, 63.3, 69.2], \"rss_mib\": 466.5, \"idle_cpu_pct\": 0.6, \"palette_raf_p50\": 4.5, \"palette_raf_p95\": 12.5}",
+      "2026-12-21T18:00:28.7430770Z Atlas docked/focused {'x': 60, 'y': 259, 'width': 946, 'height': 493} {'x': 0, 'y': 114, 'width': 1280, 'height': 734}",
+      "2026-12-21T18:00:28.7660120Z AssertionError: ['closure invoked recursively or after being dropped', 'closure invoked recursively or after being dropped']",
+      "2026-12-21T18:00:33.3488974Z 10003 events, 20 pans, median / p95 ms 16.600000000034925 16.70000000001164",
+      "2026-12-21T18:00:33.3680890Z AssertionError: ['closure invoked recursively or after being dropped']",
+      "2026-12-21T18:00:44.7518829Z Empty state, sketch, bounds, selection and transaction regressions passed",
+      "2026-12-21T18:00:44.7522468Z Atlas vector smoke passed"
+    ]
+  },
+  "candidate": "0e0f1001226ca969dd7be1d1b72fbcf363590096",
+  "css_fixture": {
+    "run": 50864664337,
+    "job": 156995385460,
+    "conclusion": "success",
+    "artifact": {
+      "id": 17463514842,
+      "digest": "sha256:88a91a3b89695868ae80e9e51999226ad4f72221e231d96b66c998cd7ca3f097",
+      "size_in_bytes": 864736
+    }
+  },
+  "disclosure_fix_run": {
+    "sha": "20b8f10dc23293db5bb5d76b5c607ad66b46e62e",
+    "run": 50864664499,
+    "job": 156995456279,
+    "conclusion": "failure",
+    "artifact": {
+      "id": 17465558334,
+      "digest": "sha256:8e2725f6c11e1ccef102b44e12d076a3fb63fee905d2069c5ae9bfa380d1b83e"
+    },
+    "findings": [
+      "Format, strict frontend lint, gallery, chronology and vector passed; chronology no longer emitted the dropped callback error.",
+      "Wiki/Atlas stopped at new workspace-path focus CSS assertion (computed white-space nowrap); corrected :focus selector."
+    ],
+    "lines": [
+      "2026-12-21T18:09:00.5797189Z LOREFORGE_SAMPLE {\"label\": \"release-wasm\", \"browser\": \"161.0.8219.4\", \"performance\": false, \"default_reload_ms\": [186, 84.9, 87.8, 90.7, 85.3, 81.4, 98.1], \"rss_mib\": 512.5, \"idle_cpu_pct\": 0.6, \"palette_raf_p50\": 4.55, \"palette_raf_p95\": 16.6}",
+      "2026-12-21T18:09:09.8301945Z LOREFORGE_SAMPLE {\"label\": \"release-wasm\", \"browser\": \"161.0.8219.4\", \"performance\": true, \"default_reload_ms\": [186, 84.9, 87.8, 90.7, 85.3, 81.4, 98.1], \"rss_mib\": 468.1, \"idle_cpu_pct\": 0.6, \"palette_raf_p50\": 4.5, \"palette_raf_p95\": 11.5}",
+      "2026-12-21T18:09:15.1312566Z Actual value: nowrap ",
+      "2026-12-21T18:09:20.3056643Z 10003 events, 20 pans, median / p95 ms 16.70000000001164 16.79999999998836",
+      "2026-12-21T18:09:20.3058057Z Chronology smoke passed: bounded timeline, article links, atlas validity, unplaced events, exact ticks and undo.",
+      "2026-12-21T18:09:32.1058227Z Empty state, sketch, bounds, selection and transaction regressions passed",
+      "2026-12-21T18:09:32.1058955Z Atlas vector smoke passed"
+    ]
+  },
+  "final_run_pending": {
+    "id": 50866120943,
+    "note": "Final result to be appended after CI completion."
+  }
+}

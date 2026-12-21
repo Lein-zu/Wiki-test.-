@@ -48,3 +48,18 @@ These are unchanged [CI captures](https://github.com/Lein-zu/Wiki-test.-/actions
 Keep these baseline files immutable. Store new captures by commit, environment, module, size, DPI, mode and state. Reuse `verification/check_css.py` for the fixture and `LOREFORGE_SCREENSHOTS` with the three `rust-app/tests/*_browser_smoke.py` suites for the release build. Use equivalent data and wait for UI settlement. Record in-motion frames separately. Flag lost content, masked focus, overflow, clipped handles, changed pointer targets and inaccessible exits even when the image difference is small.
 
 The 1280 × 920 capture does not cover 1280 × 720. Add the latter, 1366 × 768 and 1920 × 1080 on the actual application, plus 100/125/150/200% DPI. Capture workspace chooser, calendar edit, floating inspectors, empty views, active presses versus selection, New and palette in the real UI, forced colors and native Mica pairs. Recheck short-height scrolling with keyboard only. Leave Windows acceptance open until [native verification](MATERIAL_VERIFICATION.md).
+
+## Phase C · Production adoption
+
+[Phase C workbench](PHASE_C_WORKBENCH.md) uses the same release-WASM bridge tests as the baseline and adds separate inspection of workspace, settings, onboarding, calendar conversion, menus, empty Vector and responsive editing. The first real release capture revealed two issues beyond the source checks: the closed Atlas settings and layers consumed two rows, and immediate menu-close/open screenshots could contain an outgoing or incoming animation rather than the final surface. The layout fix puts both collapsed sections on one strip, hides the redundant Map tools trigger outside Focus, aligns article rows with the bulk-selection column, and takes settled screenshots. These changes leave existing motion ownership and optical enablement intact.
+
+[Independent CSS comparison](phase-c/evidence/css-measurements.json) (20 observations at the same viewports, all with positive visible dimensions and no horizontal page overflow):
+
+| Viewport 1366 × 768 | Phase A | Phase C |
+|---|---:|---:|
+| Wiki body | 824 × 512 | 824 × 550 |
+| Atlas | 1032 × 484 | 1032 × 511 |
+| Vector | 1018 × 517 | 1018 × 519 |
+| Timeline | 1024 × 258 | 1024 × 259 |
+
+These rectangles use representative fixture markup and do not claim the same sizes for production. Real edit modes, map aspect, open forms and active tutorial state affect actual workspace area. Windows frame, compositor, DPI and device screenshots are unverified.

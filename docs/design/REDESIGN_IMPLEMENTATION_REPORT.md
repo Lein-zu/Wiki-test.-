@@ -54,3 +54,7 @@ node docs/design/verification/check_mica.mjs
 ```
 
 These checks passed. GitHub reported five passing jobs at the last runtime change. Phase A inspected the archived captures, logs and packages. Cargo and a working local Chromium binary were unavailable here. No fresh Rust, browser or installed desktop run is claimed. Native Mica appearance, WebView2 optics, assistive technology, DPI transitions and paired laptop performance remain open. No Phase B–E acceptance is implied.
+
+## Phase C implementation
+
+See [Phase C workbench](PHASE_C_WORKBENCH.md) for the production migration, component ownership, section persistence, scope boundaries and linked verification evidence. The prior Phase A/B sections above are historical records rather than descriptions of the newly adopted runtime.

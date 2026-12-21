@@ -21,3 +21,7 @@ At the current baseline, `check_production.mjs` passed 122 role checks and 64 st
 | Motion and contrast preferences | Emulate reduced motion, forced colors, reduced transparency and performance independently and together. Verify system focus and selected state remain distinguishable without shadows, tint, translation or animation |
 
 Use the [interaction cases](INTERACTION_SPEC.md) and [screens](VISUAL_REGRESSION.md). Record environment, input method, expected and actual behavior and corrective commit for each failure. The exact high-DPI, assistive technology and Windows High Contrast results remain unmeasured.
+
+## Phase C · Production adoption
+
+The material host retains native forms and native controls. Wiki current navigation and bulk choice have independent semantics; Atlas feature selection is pressed state rather than a styling-only class. Existing overlay focus owners, editor selection restore, canvas keyboard navigation, panel resize and fallback access remain in place. The new eight disclosures use a native summary, controlled open attribute and mounted children; the storage key records only layout preferences. Footer path expansion responds to keyboard focus. The [Phase C verification](PHASE_C_WORKBENCH.md) tests these changes alongside the production regressions. The token and computed-role contrast checks now use the production generated role set. No complete WCAG, screen reader, Windows High Contrast or high-DPI acceptance is claimed.
