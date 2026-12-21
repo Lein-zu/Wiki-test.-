@@ -1,5 +1,9 @@
 # Component contracts
 
+## Phase B implementation
+
+See [component API and coverage](PHASE_B_COMPONENTS.md) for the implemented signatures and gallery. The contracts below continue to specify owner behavior during integration.
+
 ## Phase A · Material and behavior contracts
 
 This section governs the next component work. The prior proposals below remain useful for domain wiring. Treat proposed APIs and search coverage there as design notes. The existing application remains the authority for available commands.

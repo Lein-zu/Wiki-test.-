@@ -1,4 +1,10 @@
-# Loreforge redesign handoff · Phase A
+# Loreforge redesign handoff
+
+## Phase B record
+
+The reusable Rust controls and generated material styles are described in [PHASE_B_COMPONENTS.md](PHASE_B_COMPONENTS.md). The [development-only gallery](../../rust-app/gallery/README.md) is a separate Leptos example. It does not change the normal product entry or any module. For Phase C, adopt the tested primitives family by family using the existing migration order.
+
+## Phase A record
 
 **Scope complete for inspection and design-system consolidation.** The [complete specification](../../NEUMORPHIC_REDESIGN_SPEC.md) covers all five phases. This assignment ends before foundational component implementation. No changes to production code, assets, workflows, permissions, dependencies, lore, installer or stable branch. No gallery or module migration.
 

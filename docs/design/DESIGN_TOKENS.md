@@ -2,6 +2,10 @@
 
 [The token registry](phase-a/tokens.json) is the normative target for the next component work. It is a design artifact. Trunk does not load it. The [existing table](DESIGN_SYSTEM.md) and `rust-app/style.css` describe the baseline. Use their existing `--lf-` namespace. Never load a second theme, fetch JSON at startup or give a module its own palette.
 
+## Phase B usage
+
+The [generator](../../rust-app/gallery/generate-tokens.mjs) serializes the registry into [tokens.css](../../rust-app/src/material/tokens.css), and the [component stylesheet](../../rust-app/src/material/controls.css) consumes its roles. Neither stylesheet is loaded by the production entry yet. The generator check enforces byte equality.
+
 ## Reading and applying the registry
 
 Use the key prefixed by `--lf-`. Color pairs and the floating shadow pair are ordered light, dark. System follows the matching column live. Lengths use CSS px, durations ms and opacity percentages use 0–100. Type tuples are family key, size, line height and weight. Map them to `--lf-font-<role>` shorthands, converting size and line height to rem at 16 px. Keep local font fallbacks, tabular numerals for ticks, scales and coordinates and the existing manuscript selection. Never apply UI font rules to exported content.
