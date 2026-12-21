@@ -36,7 +36,7 @@ function apply() {
     try {
         surface.dataset.glass = mode;
         controller = createGlass(lens, {
-            mode, fit: true, radius: 8, refraction: 9, bezel: 10, curvature: 1,
+            mode, fit: true, radius: 8, refraction: 9, bezel: 0.3, curvature: 2,
             chroma: 0, blur: 0, specular: 0.15, mapScale: 1, fallback: "none"
         });
         $("status").textContent = `Candidate lens · ${engine} · ${mode}. Visual verification required.`;

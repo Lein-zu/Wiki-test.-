@@ -721,8 +721,8 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M12 7l4 5-4 5-4-5z"/><circle cx="12" cy="12" r="9"/></svg>"Fit map"</button>
             <label><input type="checkbox" prop:checked=move || labels.get()
                 on:change=move |ev| labels.set(event_target_checked(&ev))/>"Map labels"</label>
-            <button class="lf-quick-trigger" attr:popovertarget="lf-quick-map">"Map tools"</button>
-            <div id="lf-quick-map" attr:popover="auto" class="lf-quick" role="group" aria-label="Map tools">
+            <button class="lf-quick-trigger" popovertarget="lf-quick-map">"Map tools"</button>
+            <div id="lf-quick-map" popover="auto" class="lf-quick" role="group" aria-label="Map tools">
                 <button on:click=move |_| scale(0.8)>"Zoom out"</button>
                 <button on:click=move |_| scale(1.25)>"Zoom in"</button>
                 <button on:click=move |_| if let Some(map) = state.map() {

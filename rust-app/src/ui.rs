@@ -987,6 +987,20 @@ pub fn App() -> impl IntoView {
                     }
                 }
             }
+            on:change=move |event: web_sys::Event| {
+                if let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) {
+                    if target.tag_name() == "SELECT" {
+                        let _ = target.set_attribute("data-lf-chosen", "");
+                    }
+                }
+            }
+            on:animationend=move |event: leptos::ev::AnimationEvent| {
+                if let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) {
+                    if target.tag_name() == "SELECT" {
+                        let _ = target.remove_attribute("data-lf-chosen");
+                    }
+                }
+            }
             on:keydown=move |event: web_sys::KeyboardEvent| {
                 if !event.is_composing() && !event.default_prevented()
                     && event.key() == "Escape" && !flyout.get_untracked().is_empty() {
@@ -1007,10 +1021,10 @@ pub fn App() -> impl IntoView {
                     <button aria-pressed=move || (!focus.get() && nav_open.get()).to_string()
                         disabled=move || editor.atlas_active.get() || editor.chronology_active.get()
                         aria-keyshortcuts="Control+Shift+2 Meta+Shift+2"
-                        on:click=move |_| toggle_nav()>"Navigator"</button>
+                        class="lf-tool-icon" title="Navigator" on:click=move |_| toggle_nav()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM10 4v16M7 8v8"/></svg><span class="lf-caption">"Navigator"</span></button>
                     <button aria-pressed=move || (!focus.get() && inspector_open.get()).to_string()
                         aria-keyshortcuts="Control+Shift+3 Meta+Shift+3"
-                        on:click=move |_| toggle_inspector()>"Inspector"</button>
+                        class="lf-tool-icon" title="Inspector" on:click=move |_| toggle_inspector()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM14 4v16M17 8v8"/></svg><span class="lf-caption">"Inspector"</span></button>
                 </div>
                 <div class="lf-menu-anchor lf-panels-anchor">
                     <button node_ref=panels_trigger aria-controls="lf-panels" aria-expanded=move || (flyout.get() == "panels").to_string()
@@ -1022,10 +1036,10 @@ pub fn App() -> impl IntoView {
                     {move || if appearance.toolbar_open.get() && !focus.get() { "Hide tools" } else { "Show tools" }}
                 </button>
                 <button aria-pressed=move || focus.get().to_string() aria-keyshortcuts="Control+Shift+4 Meta+Shift+4"
-                    on:click=move |_| toggle_focus()>{move || if focus.get() { "Exit focus" } else { "Focus" }}</button>
-                <button class="lf-palette-trigger" aria-controls="lf-palette" node_ref=palette_trigger aria-label="Command palette" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
+                    class="lf-tool-icon" on:click=move |_| toggle_focus()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M8 12h8"/></svg>{move || if focus.get() { "Exit focus" } else { "Focus" }}</button>
+                <button class="lf-palette-trigger lf-tool-icon" aria-controls="lf-palette" node_ref=palette_trigger aria-label="Command palette" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
                     aria-expanded=move || (flyout.get() == "palette").to_string()
-                    on:click=move |_| { palette_keyboard.set(false); open_palette(); }>"Search & commands" <kbd>"Ctrl+K"</kbd></button>
+                    on:click=move |_| { palette_keyboard.set(false); open_palette(); }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 17l4 4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>"Search & commands" <kbd>"Ctrl+K"</kbd></button>
             </div>
             <div id="lf-main-toolbar" class="lf-menu" hidden=move || !appearance.toolbar_open.get() || focus.get()>
                 <div class="lf-menu-anchor">

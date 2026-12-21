@@ -15,7 +15,7 @@ with sync_playwright() as p:
         page.set_viewport_size({"width": width, "height": height})
         for module, selector in enumerate([".lf-article-body", ".atlas-viewport", ".vector-board", ".timeline-chart"]):
             page.evaluate("(i)=>fixture(i)", module)
-            page.wait_for_timeout(30)
+            page.wait_for_timeout(220 if width == 1366 else 30)
             m = page.locator(selector).first.evaluate("""(e) => {
                 const b=e.getBoundingClientRect();
                 let l=Math.max(b.left,0),r=Math.min(b.right,innerWidth),t=Math.max(b.top,0),d=Math.min(b.bottom,innerHeight);
@@ -85,6 +85,8 @@ with sync_playwright() as p:
     page.emulate_media(forced_colors="none")
     from measure_ui import measure
     measure(page, "css-fixture", fixture=True)
+    from check_optics import check_optics
+    check_optics(browser)
     browser.close()
 (HERE/"css-measurements.json").write_text(json.dumps(measurements,indent=2)+"\n")
 print(f"PASS: {len(measurements)} viewport/module geometry checks; performance flyout effect check; Mica tint alpha and fallback checks (synthetic)")

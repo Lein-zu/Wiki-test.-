@@ -576,10 +576,10 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
         on:click=move |_| toggle.0.run(())>"Vector inspector"</button>
     <button hidden=move || a.historical() aria-controls="lf-drawing" aria-expanded=move || tools_open.get().to_string()
         on:click=move |_| tools_open.update(|open| *open = !*open)>{move || if tools_open.get() {"Hide drawing tools"} else {"Drawing tools"}}</button>
-    <button hidden=move || tools_open.get() || a.historical() attr:popovertarget="lf-quick-draw"
+    <button hidden=move || tools_open.get() || a.historical() popovertarget="lf-quick-draw"
         aria-label="Quick drawing tools">{move || v.tool.get()}" ▾"</button>
     <Show when=move || !tools_open.get() && !a.historical()>
-    <div id="lf-quick-draw" attr:popover="auto" class="lf-quick" role="group" aria-label="Drawing modes">
+    <div id="lf-quick-draw" popover="auto" class="lf-quick" role="group" aria-label="Drawing modes">
         {tools::TOOLS.into_iter().map(|t|view!{
             <button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string()
                 on:click=move|_|v.mode(t)>{t}</button>

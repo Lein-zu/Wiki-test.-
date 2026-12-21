@@ -110,18 +110,18 @@ small { color: var(--lf-secondary); }
 .atlas-fields { display: grid; gap: .45rem; margin: .65rem 0; }
 .atlas-fields > label { justify-content: space-between; }
 .atlas-fields input:not([type="checkbox"]), .atlas-fields select { max-width: min(100%, 13rem); }
-.atlas-viewport { touch-action: none; position: relative; overflow: hidden; border: 1px solid var(--lf-control); border-radius: .35rem; background: #10181c; min-height: 320px; height: min(62vh, 850px); user-select: none; cursor: crosshair; }
+.atlas-viewport { touch-action: none; position: relative; overflow: hidden; border: 1px solid var(--lf-control); border-radius: .35rem; background: var(--lf-atlas-ground); min-height: 320px; height: min(62vh, 850px); user-select: none; cursor: crosshair; }
 .atlas-svg { display: block; width: 100%; height: 100%; }
 .atlas-svg image, .atlas-handle, .atlas-sketch-path, .atlas-sketch-point { pointer-events: none; }
 .atlas-svg [data-feature] { cursor: pointer; }
 .atlas-svg [data-feature] path { pointer-events: visiblePainted; }
 .atlas-selected path { filter: drop-shadow(0 0 2px white); }
 .atlas-svg.hide-labels .atlas-feature-label { display: none; }
-.atlas-feature-label { font: 600 13px system-ui, sans-serif; fill: #fff; stroke: #18242b; stroke-width: 3px; paint-order: stroke; }
-.atlas-sketch-path { fill: none; stroke: #ffdf80; stroke-width: 2; stroke-dasharray: 5 3; }
-.atlas-sketch-point { fill: #ffdf80; }
-.atlas-handle { fill: #59c4ed; }
-.atlas-handle.active { fill: #ffdf80; }
+.atlas-feature-label { font: 600 13px system-ui, sans-serif; fill: var(--lf-label-ink); stroke: var(--lf-label-halo); stroke-width: 3px; paint-order: stroke; }
+.atlas-sketch-path { fill: none; stroke: var(--lf-sketch); stroke-width: 2; stroke-dasharray: 5 3; }
+.atlas-sketch-point { fill: var(--lf-sketch); }
+.atlas-handle { fill: var(--lf-node); }
+.atlas-handle.active { fill: var(--lf-sketch); }
 .atlas-tools { margin-bottom: .5rem; }
 .atlas-readout { margin: .55rem 0; color: var(--lf-secondary); }
 .atlas-selection { margin: .7rem 0; padding: .55rem; border: 1px solid var(--lf-control); border-radius: .35rem; }
@@ -309,8 +309,8 @@ small { color: var(--lf-secondary); }
 .vector-focus .vector-main { flex:auto; height:0; min-height:220px; }
 .vector-stage { position:relative; flex:1 1 0; min-width:0; height:100%; }
 .vector-gesture { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.vector-board { display:block; width:100%; height:100%; background:#34414a; touch-action:none; cursor:crosshair; }
-.vector-board:focus-visible { outline:2px solid #69d1ff; }
+.vector-board { display:block; width:100%; height:100%; background:var(--lf-board); touch-action:none; cursor:crosshair; }
+.vector-board:focus-visible { outline:2px solid var(--lf-board-focus); }
 .vector-main aside { flex:0 0 min(17rem,47%); padding:.4rem; overflow:auto; border:1px solid var(--lf-rule); }
 .vector-main fieldset { border:0; padding:0; min-width:0; margin:0; }
 .vector-main label { display:flex; justify-content:space-between; font-size:.87rem; margin:.35rem 0; }
@@ -380,6 +380,13 @@ small { color: var(--lf-secondary); }
     --lf-tool-mark: #8B54C9;
     --lf-motion-press: 100ms;
     --lf-canvas-budget: 272px;
+    --lf-atlas-ground: #10181C;
+    --lf-label-ink: #FFF;
+    --lf-label-halo: #18242B;
+    --lf-sketch: #FFDF80;
+    --lf-node: #59C4ED;
+    --lf-board: #34414A;
+    --lf-board-focus: #69D1FF;
 }
 .lf-shell[data-theme="dark"] {
     --lf-base: #211C24;
@@ -852,12 +859,63 @@ small { color: var(--lf-secondary); }
 @media (prefers-reduced-motion: reduce) { .lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: none; } }
 
 /* Keep the shell grid stable when an entire row leaves the layout. */
-.lf-chrome { grid-row: 1; gap: 0; }
+.lf-chrome { grid-area: 1 / 1; gap: 0; }
 .lf-shell .tutorials { grid-row: 2; }
+/* Once onboarding is dismissed, let the closed tutorial button use the
+   free end of the menu row. Only the button occupies this grid cell. */
+@media (min-width: 760px) {
+    .lf-shell:not(.lf-focus,.lf-toolbar-collapsed,.lf-auto) > .tutorials:not(:has([aria-expanded=true],.controls > span)) {
+        grid-area: 1 / 1; align-self: end; justify-self: end;
+        background: transparent; border: 0; padding: 0; margin: 0 12px 4px 0;
+        overflow: visible; z-index: 41;
+    }
+}
 .lf-workbench { grid-row: 3; }
 .lf-shell > .status { grid-row: 4; }
 .lf-shell .lf-title { padding-block: 3px; }
 .lf-title .lf-layout-actions { margin-left: 0; }
+.lf-shell .lf-title .lf-tool-icon { gap: 5px; }
+.lf-shell .lf-title .lf-tool-icon svg { width: 15px; height: 15px; }
+.lf-shell .lf-title .lf-layout-actions button[aria-pressed=true] {
+    color: var(--lf-ink); background: var(--lf-tab-idle); border-color: var(--lf-control);
+}
+.lf-shell .lf-title .lf-layout-actions button[aria-pressed=true] svg { color: var(--lf-accent); }
+.lf-shell .lf-title .lf-palette-trigger kbd {
+    border: 1px solid var(--lf-rule); border-bottom-width: 2px;
+    padding-inline: 4px; font-size: .6875rem; border-radius: 3px;
+}
+.lf-shell .lf-title .lf-palette-trigger { padding-block: 2px; }
+.lf-shell .lf-menu-anchor > button[aria-expanded=true] { border-color: var(--lf-accent); box-shadow: var(--lf-recessed); }
+.lf-shell .lf-panel-options label:hover { background: var(--lf-selection); }
+.lf-shell :is(input, textarea)::placeholder { color: var(--lf-secondary); opacity: 1; }
+.lf-shell .lf-wiki > aside > form { grid-template-columns: minmax(0,1fr) auto; gap: 5px; }
+.lf-shell .lf-wiki > aside > form label { grid-column: 1 / -1; }
+.lf-shell .lf-article-inspector > h2, .lf-atlas-inspector h2 { letter-spacing: .015em; }
+.lf-shell .lf-wiki > aside nav button.active { padding-left: 6px; }
+.lf-shell .lf-article-header .lf-view-switch button { box-shadow: none; }
+.lf-shell .lf-view-switch button:not([aria-pressed=true]):not(:hover) { background: transparent; border-color: transparent; }
+.lf-shell .lf-view-switch button[aria-pressed=true] { box-shadow: var(--lf-recessed); }
+.lf-shell .lf-article-header :is(.lf-save-row,.lf-view-switch) { gap: 3px; }
+.lf-shell .lf-timeline-stage > .controls:not(.lf-aux-toolbar) button { box-shadow: var(--lf-raised); }
+.lf-shell .lf-timeline-stage > .controls:not(.lf-aux-toolbar) button:active { box-shadow: var(--lf-recessed); }
+.lf-shell .lf-timeline-stage > .controls:not(.lf-aux-toolbar) input { width: 9rem; font-variant-numeric: tabular-nums; }
+.lf-shell .timeline-ruler {
+    display: grid; grid-template-columns: 1fr repeat(3,2fr) 1fr; gap: 0;
+    padding: 0 0 5px; text-align: center;
+}
+.lf-shell .timeline-ruler span:first-child { text-align: left; padding-left: 4px; }
+.lf-shell .timeline-ruler span:last-child { text-align: right; padding-right: 4px; }
+.lf-shell .timeline-ruler span:first-child::before { inset-inline-start: 0; }
+.lf-shell .timeline-ruler span:last-child::before { inset-inline-start: auto; inset-inline-end: 0; }
+.lf-shell .timeline-ruler span::before { height: 6px; }
+.lf-shell .lf-vector-tools button { font-size: .78125rem; }
+.lf-shell .lf-vector-tools button[aria-pressed=true]::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 4px 2px 0; background: currentColor; }
+.lf-shell .lf-vector-tools button:not([aria-pressed=true]) { padding-inline: 5px; }
+.lf-shell .vector-studio .lf-vector-tools button { min-height: 27px; }
+.lf-shell .vector-row { row-gap: 3px; }
+.lf-shell .vector-row > strong { color: var(--lf-secondary); font-size: .75rem; }
+.lf-shell .vector-studio > [role=status] { font-size: .75rem; }
+.lf-shell :is(.lf-article,.lf-wiki,.lf-atlas-inspector,.lf-chronology-inspector,.vector-main) { scrollbar-width: thin; }
 .lf-panels-anchor { z-index: 2; }
 .lf-panels-anchor > .lf-flyout { left: auto; right: 0; transform-origin: top right; }
 .lf-panel-options { width: min(16rem, calc(100vw - 56px)); display: grid; gap: 3px; }
@@ -897,6 +955,8 @@ small { color: var(--lf-secondary); }
 @media (max-width: 900px) {
     .lf-palette-trigger kbd { display: none; }
     .lf-shell .lf-title { gap: 4px; }
+    .lf-title .lf-layout-actions .lf-caption { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    .lf-shell .lf-title .lf-layout-actions button { min-width: 30px; justify-content: center; }
     .lf-shell .lf-title button { padding-inline: 5px; }
     .lf-panels-anchor { position: static; }
     .lf-panels-anchor > .lf-flyout { left: auto; right: 8px; top: 100%; }
@@ -995,12 +1055,15 @@ small { color: var(--lf-secondary); }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
     .lf-shell:not([data-performance=true],[data-motion=reduced]) {
         .lf-new { animation-name: lf-unfold; }
-        :is(.lf-wiki,.atlas,.chronology):not([hidden]) { animation: lf-reveal var(--lf-menu-motion) ease-out; }
+        &:has(.lf-wiki.lf-no-nav:not([hidden])) .lf-article-header,
+        &.lf-hide-rail .lf-title .lf-logo { animation: lf-settle var(--lf-menu-motion) var(--lf-ease); }
+        :is(.lf-wiki,.atlas,.chronology):not([hidden]) > :is(.lf-aux-toolbar,.chronology-bar),
+        .lf-wiki:not([hidden]) .lf-document-tab { animation: lf-reveal var(--lf-menu-motion) ease-out; }
         :is(.lf-wiki > aside,.lf-article-inspector,.lf-atlas-inspector,.lf-chronology-inspector,.vector-main aside,.lf-menu,.lf-rail,.atlas-tools,.lf-vector-tools) {
             animation: lf-settle var(--lf-menu-motion) var(--lf-ease);
         }
         :is(.lf-no-nav,.lf-no-inspector) > .lf-article-header, .lf-no-inspector > .lf-article > .lf-article-header,
-        .lf-toolbar-collapsed .lf-title, select:focus { animation: lf-reveal var(--lf-hover) ease-out; }
+        &.lf-toolbar-collapsed .lf-title, select[data-lf-chosen] { animation: lf-reveal var(--lf-hover) ease-out; }
         :is(.lf-view-switch,.lf-layout-actions,.lf-vector-tools,.atlas-tools) button:not(:disabled) {
             transition: translate var(--lf-motion-press), background-color var(--lf-hover), border-color var(--lf-hover);
         }
