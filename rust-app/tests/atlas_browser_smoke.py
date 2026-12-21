@@ -111,6 +111,8 @@ with sync_playwright() as playwright:
     import runpy
     measure = runpy.run_path(str(site.parents[1] / "docs/design/verification/measure_ui.py"))["measure"]
     sample = chromium.new_page(viewport={"width": 1366, "height": 768})
+    sample_errors = []
+    sample.on("pageerror", lambda error: sample_errors.append(error.stack or str(error)))
     sample.add_init_script(bridge)
     sample.goto(f"http://127.0.0.1:{server.server_port}")
     measure(sample, "release-wasm")
@@ -120,7 +122,7 @@ with sync_playwright() as playwright:
         return sample.get_by_role("button", name=name, exact=True)
     # Per-section visibility restores without rewriting v1 or storing lore.
     metadata = sample.locator(".metadata-panel")
-    metadata.locator("summary").click()
+    metadata.locator("summary").press("Enter")
     sample.wait_for_function("localStorage.getItem('loreforge.sections.v1')?.includes('wiki-properties=1')")
     sample.reload()
     expect(metadata.locator("summary")).to_be_visible()
@@ -206,6 +208,7 @@ with sync_playwright() as playwright:
     sample.keyboard.press("Control+k")
     expect(sample.get_by_label("Search commands and articles")).to_be_focused()
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        sample.wait_for_timeout(250)
         sample.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-palette.png")
     print("Optical CSS request (not a pixel test)", sample.locator("#lf-palette").evaluate("e=>getComputedStyle(e).backdropFilter"))
     sample.emulate_media(reduced_motion="reduce")
@@ -223,6 +226,29 @@ with sync_playwright() as playwright:
             sample.wait_for_timeout(250)
             expect(sample.locator(".lf-article-body")).to_be_in_viewport()
             sample.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / f"wasm-writing-{width}.png")
+    sample.evaluate("localStorage.setItem('loreforge.sections.v1','wiki-properties=invalid|unknown=1|atlas-layers=1')")
+    sample.reload()
+    expect(metadata.locator("summary")).to_be_visible()
+    assert not metadata.evaluate("e=>e.open")
+    sample.wait_for_function("localStorage.getItem('loreforge.sections.v1')?.includes('atlas-layers=1')")
+    assert "unknown=" not in sample.evaluate("localStorage.getItem('loreforge.sections.v1')")
+    # Storage policy denial must not compromise the active workbench.
+    sample.add_init_script("""(() => {
+        for (const method of ['getItem','setItem']) {
+            const native = Storage.prototype[method];
+            Storage.prototype[method] = function(key,...args) {
+                if (key === 'loreforge.sections.v1') throw new DOMException('Denied','SecurityError');
+                return native.call(this,key,...args);
+            };
+        }
+    })()""")
+    sample.reload()
+    expect(metadata.locator("summary")).to_be_visible()
+    metadata.locator("summary").press("Space")
+    assert metadata.evaluate("e=>e.open")
+    metadata.locator("summary").press("Space")
+    assert not metadata.evaluate("e=>e.open")
+    assert not sample_errors, sample_errors
     sample.close()
     browser = chromium.new_context(viewport={"width": 1280, "height": 920})
     page = browser.new_page()
@@ -237,6 +263,7 @@ with sync_playwright() as playwright:
     page.keyboard.press("Escape")
     expect(page.get_by_role("button", name="Command palette")).to_be_focused()
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture the settled surface.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-onboarding.png")
     page.get_by_role("button", name="Skip onboarding", exact=True).click()
     expect(page.get_by_role("button", name="Skip onboarding", exact=True)).to_have_count(0)
@@ -271,6 +298,7 @@ with sync_playwright() as playwright:
 
     page.get_by_role("button", name="Workspace", exact=True).click()
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture the settled surface.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-workspace.png")
     page.get_by_role("button", name="Return to my workspace", exact=True).click()
     page.get_by_role("button", name="Workspace", exact=True).click()
@@ -287,6 +315,7 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Appearance", exact=True).click()
     shell = page.locator(".lf-shell")
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture the settled surface.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-settings.png")
     mica = page.get_by_label("Native Windows Mica", exact=True)
     expect(mica).to_be_checked()
@@ -321,6 +350,7 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Read", exact=True).click()
     page.get_by_role("button", name="+ New", exact=True).click()
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture the settled surface.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-new.png")
     page.locator("#lf-new").get_by_role("button", name="Article", exact=True).click()
     expect(page.get_by_label("Markdown", exact=True)).to_be_visible()

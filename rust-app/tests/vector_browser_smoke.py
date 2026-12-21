@@ -136,6 +136,9 @@ def editor_regressions(page):
     expect(button("Atlas")).to_have_attribute("aria-pressed", "false")
     expect(page.locator(".atlas-empty")).to_be_visible()
     expect(page.locator(".vector-board")).to_have_count(0)
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-vector-empty.png")
     before = len(calls)
     button("Vector").click()
     assert page.evaluate("""async () => {

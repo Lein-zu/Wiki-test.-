@@ -955,6 +955,20 @@ small { color: var(--lf-secondary); }
     .lf-shell .timeline-ruler { box-shadow:none; }
 }
 
+/* Keep the two independent Atlas disclosures on a single compact row
+   until either needs its form space. Focus mode retains open forms. */
+.lf-shell .lf-atlas-sections { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; }
+.lf-shell .lf-atlas-sections:not(:has(details[open])) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.lf-shell .lf-atlas-sections > details { margin:0; padding-block:0; }
+.lf-shell .lf-atlas-sections > details > summary { margin:0; }
+.lf-shell.lf-focus .lf-atlas-sections:not(:has(details[open])) { display:none; }
+.lf-shell:not(.lf-focus) .atlas-tools .lf-quick-trigger { display:none; }
+@supports not selector(:popover-open) {
+    .lf-shell .lf-quick-trigger, .lf-shell [popovertarget="lf-quick-draw"] { display:none; }
+}
+.lf-shell .lf-wiki > aside nav .lf-action { justify-content:flex-start; text-align:start; }
+.lf-shell .lf-rail .lf-action[aria-pressed=true] { box-shadow:none; }
+
 /* Native Mica reveal. The OS owns the material; these selective tints only
    expose its already-composited backdrop. Never reveal content before DWM
    acknowledgement. No blur, filters or animated transparency. */

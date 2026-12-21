@@ -681,7 +681,7 @@ pub(crate) fn AtlasPanel(
                     <div class="atlas-layout" class:lf-no-inspector=move || !inspector_open.get()>
                         <section class="atlas-map" aria-label="Map controls and viewport">
                             <Viewport state/>
-                            <Show when=move || !state.historical()><MapSettings state/></Show>
+                            <Show when=move || !state.historical()><div class="lf-atlas-sections"><MapSettings state/></div></Show>
                         </section>
                         <crate::panels::Divider navigator=false/>
                         <div class="lf-atlas-inspector" hidden=move || !inspector_open.get()>
