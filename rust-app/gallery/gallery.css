@@ -11,6 +11,7 @@ body { margin: 0; }
 .gallery-section p { margin: 0; }
 .gallery-form { display: grid; gap: var(--lf-space-3); }
 .gallery-error { color: var(--lf-danger); font: var(--lf-font-metadata); }
+.gallery-valid { color: var(--lf-success); font: var(--lf-font-metadata); }
 .gallery-list { margin: 0; padding-inline-start: 20px; }
 .gallery-list li { padding: 3px; }
 .gallery-scale { font-variant-numeric: tabular-nums; border-block-end: 1px solid var(--lf-control); }

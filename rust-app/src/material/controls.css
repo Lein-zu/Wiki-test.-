@@ -70,7 +70,9 @@
     cursor: pointer;
     text-align: start;
     overflow-wrap: anywhere;
-    transition: background-color var(--lf-hover), color var(--lf-hover), border-color var(--lf-hover);
+    /* Resolve all semantic colors atomically on theme and state changes.
+       Cosmetic hover timing is deferred to Phase D. */
+    transition: none;
 }
 .lf-material-host .lf-action[data-surface="flat"] { border-color: transparent; }
 @media (hover:hover) {
@@ -269,6 +271,8 @@
     .lf-material-host .lf-control { transition: none !important; }
 }
 @media (forced-colors: active) {
+    .lf-material-host { background: Canvas !important; color: CanvasText !important; }
+    .lf-material-host input { accent-color: auto; }
     .lf-material-host :is(.lf-control,.lf-material-group,.lf-floating,.lf-scroll) {
         background: Canvas !important;
         color: CanvasText !important;

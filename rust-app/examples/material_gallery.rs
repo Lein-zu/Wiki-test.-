@@ -118,7 +118,7 @@ fn Gallery() -> impl IntoView {
                         <TextField name=name("slug","Article slug").described_by("slug-error") value=slug.into()
                             invalid=invalid required=true form_name="slug".to_string()
                             change=Callback::new(move |raw| slug.set(raw))/>
-                        <span class="gallery-error" id="slug-error">{move || if invalid.get() {"Use lowercase letters and hyphens."} else {"Valid slug"}}</span>
+                        <span class=move || if invalid.get() {"gallery-error"} else {"gallery-valid"} id="slug-error">{move || if invalid.get() {"Use lowercase letters and hyphens."} else {"Valid slug"}}</span>
                         <Action name=name("submit","Validate article") surface=Surface::Raised intent=Intent::Primary
                             state=ButtonState::default() submit=true activate=noop()/>
                         <output id="submit-count">{move || format!("Valid submissions: {}",attempts.get())}</output>

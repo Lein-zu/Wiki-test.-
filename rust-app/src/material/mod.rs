@@ -258,7 +258,7 @@ pub fn Choice(
     }
 }
 
-/// Keyed options are supplied by the owner. No per-option effect or click listener.
+/// Fixed keyed options are supplied by the owner. Native select owns activation.
 #[component]
 pub fn SelectField(
     name: Name,
