@@ -25,10 +25,12 @@ let article = "# Capital\n\n[[Dock]] and [[Missing Place]].\n\n<!-- loreforge-id
 let workspace = {generation:1,path:"/synthetic/atlas",is_default:true,is_git:false,git:null,git_note:null};
 const save = () => {localStorage.setItem("mock-map",JSON.stringify(current)); return structuredClone(current);};
 window.__ATLAS_CALLS = [];
+window.mockMica = false;
 window.guard = {active:0, peak:0, fail:false, hold:false, last:null};
 window.__TAURI__ = { core: { invoke: async (cmd, args) => {
     window.__ATLAS_CALLS.push([cmd,args]);
     switch(cmd) {
+      case "set_native_mica": return {active:args.enabled && window.mockMica,message:"Synthetic backdrop response"};
       case "editor_pending": {
         const guard = window.guard;
         guard.peak = Math.max(++guard.active,guard.peak);
@@ -163,16 +165,32 @@ with sync_playwright() as playwright:
     expect(palette).to_be_hidden()
     expect(page.get_by_role("button", name="Workspace", exact=True)).to_be_focused()
     page.get_by_role("button", name="Appearance", exact=True).click()
+    shell = page.locator(".lf-shell")
+    mica = page.get_by_label("Native Windows Mica", exact=True)
+    expect(mica).to_be_checked()
+    expect(shell).to_have_attribute("data-material", "opaque")
+    page.evaluate("window.mockMica = true")
+    mica.uncheck()
+    page.wait_for_function("localStorage.getItem('loreforge.mica.v1') === '0'")
+    mica.check()
+    expect(shell).to_have_attribute("data-material", "mica")
+    page.wait_for_function("localStorage.getItem('loreforge.mica.v1') === '1'")
     page.get_by_role("combobox", name="Appearance", exact=True).select_option("dark")
     expect(page.locator(".lf-shell")).to_have_attribute("data-theme", "dark")
     page.get_by_label("Performance mode").check()
     expect(page.locator(".lf-shell")).to_have_attribute("data-performance", "true")
+    expect(shell).to_have_attribute("data-material", "opaque")
+    expect(mica).to_be_disabled()
+    page.wait_for_function("window.__ATLAS_CALLS.filter(([cmd]) => cmd === 'set_native_mica').at(-1)?.[1].enabled === false")
     expect(page.locator("#lf-appearance")).to_have_css("box-shadow", "none")
     expect(page.locator("#lf-appearance")).to_have_css("animation-duration", "0s")
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-dark-performance.png")
     page.get_by_role("combobox", name="Appearance", exact=True).select_option("light")
     page.get_by_label("Performance mode").uncheck()
+    expect(shell).to_have_attribute("data-material", "mica")
+    page.evaluate("window.mockMica = false; window.dispatchEvent(new Event('focus'))")
+    expect(shell).to_have_attribute("data-material", "opaque")
     page.get_by_role("button", name="Appearance", exact=True).click()
 
     expect(page.locator(".lf-status-path")).to_have_text("/synthetic/atlas")

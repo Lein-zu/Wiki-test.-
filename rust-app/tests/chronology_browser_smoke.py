@@ -56,7 +56,8 @@ window.chronologyCalls = [];
 window.__TAURI__ = {core:{invoke:async (cmd,args) => {
     window.chronologyCalls.push([cmd,args]);
     switch(cmd){
-      case "editor_pending": return null;
+      case "set_native_mica": return {active:false,message:"Synthetic opaque fallback"};
+    case "editor_pending": return null;
       case "workspace": return [{generation:1,path:"/synthetic/chronology",is_default:true,is_git:false,git:null},null];
       case "list_articles": return ["harbor"];
       case "metadata_index": return JSON.stringify({registry:{version:1,tags:{},templates:{}},expected:null,issue:null,articles:[],calendars:[]});

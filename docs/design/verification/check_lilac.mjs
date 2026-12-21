@@ -28,4 +28,4 @@ assert.ok(prototype.includes('mode, fit: true'));
 assert.ok(prototype.includes('pagehide'));
 assert.ok(!config.app.security.csp.includes("data:"));
 assert.ok(config.app.windows.every(window => !window.transparent && !window.windowEffects));
-console.log("PASS: exact palette, derived tokens, persisted toolbar contract, restoration hooks, isolated refraction and unchanged CSP/Mica defaults");
+console.log("PASS: exact palette, derived tokens, persisted toolbar contract, restoration hooks, isolated refraction and unchanged CSP/base non-Windows window defaults");

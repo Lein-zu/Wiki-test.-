@@ -62,3 +62,7 @@ Follow-up pass preserves scrollability of the status bar so long recovery/close-
 
 ## Follow-up CI observation
 Code revision [cb4c41c](https://github.com/Lein-zu/Wiki-test.-/commit/cb4c41c84bd75f8f2db1196ee070a4881dab9441); [run 50707753278](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50707753278). Final code tree readback verified all intended blobs, with zero unexpected changes. The synthetic CSS job, RustSec audit and chronology workload jobs completed successfully on this revision; both Windows and Linux desktop jobs completed formatting and the core wiki/atlas/chronology/Git integration tests. Native/WASM lint and packaging were still in progress during this observation. The CSS fixture produced a second [synthetic screenshot artifact](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50707753278/artifacts/17399391080), 941,351 bytes. Native visual inspection and paired metrics remain unverified. This note is documentation-only; use the linked code revision and CI run, not the documentation commit, for evidence.
+
+
+## Native Mica follow-up (separate branch)
+The historical Mica deferral above applies only to Meridian Lilac's original commit. On the approved isolated `design/windows-native-mica` branch, the genuine Tauri native effect and conservative Win32 readback gate are implemented; native rendering remains NOT VERIFIED. See the dedicated [native verification record](NATIVE_MICA_VERIFICATION.md) for scope, actual tests and release gate. No earlier CSS or desktop build result is attributed to the new native code.

@@ -931,7 +931,7 @@ pub fn App() -> impl IntoView {
     view! {
         <div class="lf-shell" node_ref=shell_node data-theme=move || appearance.theme.get()
             data-performance=move || appearance.performance.get().to_string()
-            data-material=move || if appearance.translucent.get() && !appearance.performance.get() { "tinted" } else { "opaque" }
+            data-material=move || appearance.material()
             data-motion=move || if appearance.reduced.get() { "reduced" } else { "system" }
             class:lf-focus=move || focus.get()
             class:lf-toolbar-collapsed=move || !appearance.toolbar_open.get()

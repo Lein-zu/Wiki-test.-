@@ -16,6 +16,7 @@ window.__TAURI__ = {core:{invoke:async (cmd,args)=>{
     case "workspace":return [{generation:1,path:"/test",is_default:true,is_git:false,git:null,git_note:null},null];
     case "metadata_index":return JSON.stringify({registry:{version:1,tags:{},templates:{}},expected:null,issue:null,articles:[],calendars:[]});
     case "list_articles":case "article_catalog":return [];
+    case "set_native_mica": return {active:false,message:"Synthetic opaque fallback"};
     case "editor_pending":return null;
     case "chronology_open":return {document:{version:1},token:"empty",dirty:false,conflict:false,can_undo:false,can_redo:false};
     default:

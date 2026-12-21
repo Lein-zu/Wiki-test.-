@@ -27,6 +27,7 @@ jobs:
           node ../docs/design/validation/check.mjs
           node ../docs/design/verification/check_production.mjs
           node ../docs/design/verification/check_lilac.mjs
+          node ../docs/design/verification/check_mica.mjs
           node --input-type=module --check < ../docs/design/glass-prototype/prototype.js
           node --input-type=module --check < ../docs/design/glass-prototype/vendor/liquid-glass.js
       - name: Render production CSS fixture

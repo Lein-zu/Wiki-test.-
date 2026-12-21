@@ -54,6 +54,35 @@ with sync_playwright() as p:
     page.screenshot(path=HERE/"css-atlas-collapsed.png")
     page.locator("#fixture-tools").click()
     assert page.locator("#lf-main-toolbar").is_visible()
+    # Inject an acknowledged Mica state into this synthetic fixture. This
+    # tests CSS alpha, not actual DWM pixels or unsupported-system behavior.
+    def alpha(selector):
+        return page.locator(selector).first.evaluate("""e => {
+            const c=document.createElement('canvas');c.width=c.height=1;
+            const ctx=c.getContext('2d');ctx.fillStyle=getComputedStyle(e).backgroundColor;
+            ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];
+        }""")
+    for theme in ["light", "dark"]:
+        for module in range(4):
+            page.evaluate("(args)=>fixture(...args)", [module, theme, False])
+            page.evaluate("shell.dataset.material='mica'")
+            assert alpha("html") == 0 and alpha(".lf-shell") == 0
+            for chrome in [".lf-title", ".lf-menu", ".lf-rail"]:
+                assert 238 <= alpha(chrome) <= 242, (theme, module, chrome)
+            if module == 0:
+                assert 238 <= alpha(".lf-wiki > aside") <= 242
+                assert alpha(".lf-article") == 255
+                assert alpha(".lf-article-body") == 255
+            else:
+                assert alpha(".lf-module") == 255, (theme, module)
+    page.evaluate("fixture(0,'light',true)")
+    assert alpha("html") == 255 and alpha(".lf-shell") == 255
+    assert alpha(".lf-title") == 255
+    page.evaluate("fixture(0,'light',false)")
+    page.emulate_media(forced_colors="active")
+    assert alpha("html") == 255 and alpha(".lf-shell") == 255
+    assert alpha(".lf-wiki > aside") == 255
+    page.emulate_media(forced_colors="none")
     browser.close()
 (HERE/"css-measurements.json").write_text(json.dumps(measurements,indent=2)+"\n")
-print(f"PASS: {len(measurements)} viewport/module geometry checks; performance flyout effect check")
+print(f"PASS: {len(measurements)} viewport/module geometry checks; performance flyout effect check; Mica tint alpha and fallback checks (synthetic)")

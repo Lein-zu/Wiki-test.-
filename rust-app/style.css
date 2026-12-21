@@ -851,3 +851,47 @@ small { color: var(--lf-secondary); }
 .lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: translateY(1px); }
 .lf-shell:is([data-performance=true],[data-motion=reduced]) :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: none; }
 @media (prefers-reduced-motion: reduce) { .lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: none; } }
+
+/* Native Mica reveal. The OS owns the material; these selective tints only
+   expose its already-composited backdrop. Never reveal content before DWM
+   acknowledgement. No blur, filters or animated transparency. */
+:root:has(.lf-shell[data-material=mica][data-performance=false]) {
+    background: transparent;
+}
+.lf-shell[data-material=mica][data-performance=false] {
+    --lf-mica-tint-opacity: 94%;
+    background: transparent;
+}
+.lf-shell[data-material=mica][data-performance=false] .lf-title {
+    background: color-mix(in srgb, var(--lf-title) var(--lf-mica-tint-opacity), transparent);
+}
+.lf-shell[data-material=mica][data-performance=false] .lf-menu {
+    background: color-mix(in srgb, var(--lf-menu) var(--lf-mica-tint-opacity), transparent);
+}
+.lf-shell[data-material=mica][data-performance=false] .lf-rail {
+    background: color-mix(in srgb, var(--lf-rail) var(--lf-mica-tint-opacity), transparent);
+}
+.lf-shell[data-material=mica][data-performance=false] .lf-module:has(.lf-wiki:not([hidden])) {
+    background: transparent;
+}
+.lf-shell[data-material=mica][data-performance=false] .lf-wiki > aside {
+    background: color-mix(in srgb, var(--lf-navigator) var(--lf-mica-tint-opacity), transparent);
+}
+.lf-shell[data-material=mica][data-performance=false] .lf-article {
+    background: var(--lf-paper);
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    :root:has(.lf-shell[data-material=mica][data-performance=false]) { background: var(--lf-base); }
+    .lf-shell[data-material=mica][data-performance=false] { background: var(--lf-base); }
+    .lf-shell[data-material=mica][data-performance=false] .lf-title { background: var(--lf-title); }
+    .lf-shell[data-material=mica][data-performance=false] .lf-menu { background: var(--lf-menu); }
+    .lf-shell[data-material=mica][data-performance=false] .lf-rail { background: var(--lf-rail); }
+    .lf-shell[data-material=mica][data-performance=false] .lf-wiki > aside { background: var(--lf-navigator); }
+    .lf-shell[data-material=mica][data-performance=false] .lf-module:has(.lf-wiki:not([hidden])) { background: var(--lf-paper); }
+}
+@media (forced-colors: active) {
+    :root:has(.lf-shell[data-material=mica][data-performance=false]),
+    .lf-shell[data-material=mica][data-performance=false],
+    .lf-shell[data-material=mica][data-performance=false] :is(.lf-title, .lf-menu, .lf-rail, .lf-wiki > aside, .lf-article),
+    .lf-shell[data-material=mica][data-performance=false] .lf-module:has(.lf-wiki:not([hidden])) { background: Canvas; }
+}

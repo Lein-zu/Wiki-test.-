@@ -1,0 +1,15 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Loreforge",
+        "width": 1120,
+        "height": 760,
+        "transparent": true,
+        "decorations": true,
+        "resizable": true
+      }
+    ]
+  }
+}
