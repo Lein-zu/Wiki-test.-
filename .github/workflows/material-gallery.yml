@@ -19,11 +19,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
-      - name: Format inspection
-        run: |
-          cargo fmt --all
-          git diff -- rust-app/examples/material_gallery.rs rust-app/src/material/mod.rs > target-format.patch
-          cat target-format.patch
+      - name: Check formatting
+        run: cargo fmt --all -- --check
       - name: Check and build gallery
         run: |
           node ../docs/design/phase-a/check.mjs
@@ -49,6 +46,5 @@ jobs:
         with:
           name: phase-b-format-and-gallery
           path: |
-            rust-app/target-format.patch
             rust-app/target/material-gallery-evidence/
           if-no-files-found: warn

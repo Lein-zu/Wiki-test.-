@@ -89,8 +89,7 @@ pub struct ButtonState {
 
 impl ButtonState {
     fn blocked(self) -> bool {
-        self.disabled.is_some_and(|value| value.get())
-            || self.busy.is_some_and(|value| value.get())
+        self.disabled.is_some_and(|value| value.get()) || self.busy.is_some_and(|value| value.get())
     }
 
     fn blocked_now(self) -> bool {
@@ -305,9 +304,11 @@ pub fn Slider(
     commit: Callback<i32>,
     #[prop(optional)] disabled: Option<Signal<bool>>,
 ) -> impl IntoView {
-    let parse = move |raw: String| raw.parse::<i32>().ok().filter(|v| {
-        *v >= range.min && *v <= range.max && range.step > 0
-    });
+    let parse = move |raw: String| {
+        raw.parse::<i32>()
+            .ok()
+            .filter(|v| *v >= range.min && *v <= range.max && range.step > 0)
+    };
     let id = name.id.clone();
     view! {
         <div class="lf-range">
@@ -331,7 +332,12 @@ pub fn Slider(
 }
 
 #[component]
-pub fn Disclosure(name: Name, open: Signal<bool>, toggle: Callback<bool>, children: Children) -> impl IntoView {
+pub fn Disclosure(
+    name: Name,
+    open: Signal<bool>,
+    toggle: Callback<bool>,
+    children: Children,
+) -> impl IntoView {
     let content = format!("{}-content", name.id);
     view! {
         <div class="lf-disclosure">
@@ -371,7 +377,12 @@ impl Severity {
 }
 
 #[component]
-pub fn Feedback(name: Name, severity: Severity, message: Signal<String>, #[prop(optional)] urgent: bool) -> impl IntoView {
+pub fn Feedback(
+    name: Name,
+    severity: Severity,
+    message: Signal<String>,
+    #[prop(optional)] urgent: bool,
+) -> impl IntoView {
     view! {
         <div class="lf-feedback" id=name.id data-severity=severity.name()
             role=if urgent {"alert"} else {"status"} aria-label=name.label
@@ -390,7 +401,7 @@ pub fn FloatingSurface(
 ) -> impl IntoView {
     view! {
         <section class="lf-floating" role="group" id=name.id aria-label=name.label
-            aria-describedby=name.description data-surface="floating" data-glass=glass.to_string()
+            aria-describedby=name.description data-surface=Surface::Floating.name() data-glass=glass.to_string()
             hidden=move || !visible.get()>{children()}</section>
     }
 }
@@ -398,7 +409,11 @@ pub fn FloatingSurface(
 /// Browser-owned nonmodal top layer. The owner supplies a docked fallback if
 /// the target WebView does not support native popovers.
 #[component]
-pub fn QuickPopover(name: Name, children: Children, #[prop(optional)] glass: bool) -> impl IntoView {
+pub fn QuickPopover(
+    name: Name,
+    children: Children,
+    #[prop(optional)] glass: bool,
+) -> impl IntoView {
     let panel = format!("{}-panel", name.id);
     let label = name.label.clone();
     view! {
@@ -407,7 +422,7 @@ pub fn QuickPopover(name: Name, children: Children, #[prop(optional)] glass: boo
             {name.label}
         </button>
         <div class="lf-floating lf-quick-surface" id=panel popover="auto"
-            role="group" aria-label=label data-surface="floating" data-glass=glass.to_string()>
+            role="group" aria-label=label data-surface=Surface::Floating.name() data-glass=glass.to_string()>
             {children()}
         </div>
     }
@@ -424,7 +439,7 @@ pub fn Modal(name: Name, children: Children) -> impl IntoView {
             on:click=move |_| {
                 if let Some(node) = dialog.get_untracked() { let _ = node.show_modal(); }
             }>{name.label}</button>
-        <dialog node_ref=dialog id=panel class="lf-floating lf-dialog" data-surface="floating"
+        <dialog node_ref=dialog id=panel class="lf-floating lf-dialog" data-surface=Surface::Floating.name()
             aria-label=label>
             {children()}
             <form method="dialog"><button class="lf-control lf-action" type="submit"

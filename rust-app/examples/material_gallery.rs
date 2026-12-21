@@ -171,14 +171,14 @@ fn Gallery() -> impl IntoView {
                     </Disclosure>
                     <Action name=name("inspector-toggle","Inspector") surface=Surface::Raised intent=Intent::Normal
                         state=ButtonState {expanded:Some(inspector.into()),..Default::default()} controls="inspector".to_string()
-                        activate=Callback::new(move |()| inspector.update(|v| *v=!*v))/>
+                        activate=Callback::new(move |()| inspector.update(|v| *v = !*v))/>
                     <Group name=name("inspector","Properties") surface=Surface::Paper density=Density::Compact visible=Signal::derive(move || inspector.get())>
                         <TextField name=name("property","Province name") value=search.into() change=Callback::new(move |v| search.set(v))/>
                     </Group>
                     <div class="gallery-overlay-sample">
                         <Action name=name("floating-toggle","Contextual inspector") surface=Surface::Raised intent=Intent::Normal
                             controls="floating".to_string() state=ButtonState {expanded:Some(floating.into()),..Default::default()}
-                            activate=Callback::new(move |()| floating.update(|v| *v=!*v))/>
+                            activate=Callback::new(move |()| floating.update(|v| *v = !*v))/>
                         <FloatingSurface name=name("floating","Contextual inspector") visible=floating.into() glass=true>
                             <p>"Transient tinted surface. No refraction."</p>
                             <p>"Selected feature: Fenward"</p>
