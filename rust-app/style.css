@@ -813,7 +813,7 @@ small { color: var(--lf-secondary); }
 .lf-shell .timeline-ruler span::before { content: ""; position: absolute; inset-block-start: 0; inset-inline-start: 50%; width: 1px; height: 5px; background: var(--lf-control); }
 .lf-shell .lf-vector-tools { padding: 4px; border: 1px solid var(--lf-rule); border-radius: 4px; box-shadow: var(--lf-recessed); }
 .lf-shell .vector-main aside { box-shadow: none; }
-.lf-shell .status { overflow: hidden; }
+.lf-shell .status { overflow: auto; }
 .lf-shell .status > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .lf-shell .lf-status-path { flex: 0 1 35%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lf-secondary); font-size: .6875rem; }
 .lf-shell .lf-status-mode { flex: none; }

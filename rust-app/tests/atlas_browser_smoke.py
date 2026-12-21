@@ -144,8 +144,10 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Hide tools", exact=True).click()
     expect(page.locator("#lf-main-toolbar")).to_be_hidden()
     expect(page.get_by_role("button", name="Show tools", exact=True)).to_be_visible()
+    page.wait_for_function("localStorage.getItem('loreforge.appearance.v1')?.split('|').at(-1) === '0'")
     page.keyboard.press("Control+Shift+1")
     expect(page.locator("#lf-main-toolbar")).to_be_visible()
+    page.wait_for_function("localStorage.getItem('loreforge.appearance.v1')?.split('|').at(-1) === '1'")
 
     page.get_by_role("button", name="Workspace", exact=True).click()
     page.get_by_role("button", name="Return to my workspace", exact=True).click()

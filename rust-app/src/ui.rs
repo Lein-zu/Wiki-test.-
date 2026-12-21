@@ -741,6 +741,10 @@ pub fn App() -> impl IntoView {
             if let Some(node) = palette_input.get() {
                 let _ = node.focus();
             }
+        } else if flyout.get() == "appearance" && appearance.toolbar_open.get() {
+            if let Some(node) = appearance_trigger.get() {
+                let _ = node.focus();
+            }
         }
     });
     let open_wiki = move || {

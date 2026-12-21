@@ -54,3 +54,8 @@ Follow PERFORMANCE_BASELINE.md with the identical executable profile, sample wor
 
 ## Release decision
 Not release-certified. Preserve branch isolation until current CI and direct native acceptance succeed.
+
+## First implementation CI observation
+Commit [1b8f171](https://github.com/Lein-zu/Wiki-test.-/commit/1b8f171fcbf539348496a49bceca6dd1b71c272c) triggered [run 50707452240](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50707452240). The remote tree readback matched all 22 intended blob SHAs; no unrelated blob changed or disappeared. The CSS job completed successfully; job logs show 196,656 policy cases, 122 role contrast checks, and 20 synthetic viewport/module geometry checks including the collapse and performance assertions. [Synthetic screenshot archive](https://github.com/Lein-zu/Wiki-test.-/actions/runs/50707452240/artifacts/17398498127) was uploaded (941,248 bytes). Download reference obtained, but local download failed host resolution: rendered pixels were not directly inspected. This is synthetic Chromium evidence, not WebView2/native evidence. RustSec and chronology workloads completed successfully. At the report update, both desktop jobs had passed rustfmt; Linux had passed core integration tests; compile, installer and WASM smoke were still running. Refer to the run for their eventual results.
+
+Follow-up pass preserves scrollability of the status bar so long recovery/close-warning messages are not clipped by the truncated workspace path. Appearance opened from the palette with collapsed tools restores its trigger focus after rendering. Smoke now checks that both visibility states actually reach localStorage. These follow-up changes require their own CI run; first-run results are not attributed to the follow-up.
