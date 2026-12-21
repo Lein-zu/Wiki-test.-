@@ -267,7 +267,7 @@ pub(crate) fn DateSelector(state: ChronologyState) -> impl IntoView {
         }
     });
     view! {
-        <form class="controls chronology-date" on:submit=move |ev| {
+        <form class="controls chronology-date" class:lf-inspecting=move || state.date.with(Option::is_some) on:submit=move |ev| {
             ev.prevent_default();
             if state.open.with_untracked(Option::is_none) {
                 state.editor.message.set("Load the chronology before inspecting a date.".into());
@@ -370,6 +370,7 @@ pub(crate) fn ChronologyPanel(
                 <DateSelector state/>
                 <div class="lf-chronology-layout" class:lf-no-inspector=move || !inspector_open.get()>
                 <div class="lf-timeline-stage"><Timeline state/></div>
+                <crate::panels::Divider navigator=false/>
                 <aside class="lf-chronology-inspector" aria-label="Chronology inspector" hidden=move || !inspector_open.get()>
                 <SelectedEvent state atlas event=selected_event/>
                 <RecordEditor state selected=selected_event/>

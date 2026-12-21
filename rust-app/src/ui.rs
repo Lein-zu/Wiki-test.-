@@ -19,6 +19,7 @@ use crate::{
     api,
     atlas_ui::{ArticleMapLinks, AtlasPanel, AtlasState},
     chronology_ui::{ArticleEvents, ChronologyPanel, ChronologyState},
+    panels::{Divider, InspectorToggle, PanelOptions, Panels},
     workbench::{Appearance, AppearanceControls},
 };
 
@@ -539,6 +540,10 @@ pub fn App() -> impl IntoView {
     let chronology = ChronologyState::new(editor);
     let atlas = AtlasState::new(editor, chronology);
     let appearance = Appearance::new();
+    let panels = Panels::new();
+    let lens_ready = RwSignal::new(false);
+    provide_context(appearance);
+    provide_context(panels);
     let shell_node = NodeRef::<leptos::html::Div>::new();
     let width = RwSignal::new(
         window()
@@ -584,7 +589,7 @@ pub fn App() -> impl IntoView {
     Effect::new(move |_| {
         let w = width.get();
         let wiki = !editor.atlas_active.get() && !editor.chronology_active.get();
-        let available = w.saturating_sub(if w < 480 { 0 } else { 48 });
+        let available = w.saturating_sub(if w < 480 || !panels.rail.get() { 0 } else { 56 });
         let nav_width = appearance.nav.get();
         let nav = appearance.nav_open.get()
             && (nav_override.get() || (w >= 800 && available >= nav_width + 560));
@@ -609,6 +614,7 @@ pub fn App() -> impl IntoView {
     let workspace_trigger = NodeRef::<leptos::html::Button>::new();
     let new_trigger = NodeRef::<leptos::html::Button>::new();
     let appearance_trigger = NodeRef::<leptos::html::Button>::new();
+    let panels_trigger = NodeRef::<leptos::html::Button>::new();
     let origin = StoredValue::new_local(None::<web_sys::HtmlElement>);
     // Keep the mounted editors and their selections, but exclude the background
     // from focus and accessibility navigation while the command dialog is open.
@@ -625,6 +631,15 @@ pub fn App() -> impl IntoView {
         if flyout.get_untracked() == "palette" {
             return;
         }
+        // Native top-layer popovers otherwise paint over the modal palette.
+        if let Ok(Some(popover)) = document().query_selector(".lf-quick:popover-open") {
+            let selector = format!("[popovertarget='{}']", popover.id());
+            if let Ok(Some(target)) = document().query_selector(&selector) {
+                if let Ok(button) = target.dyn_into::<web_sys::HtmlElement>() {
+                    button.click();
+                }
+            }
+        }
         origin.set_value(
             document()
                 .active_element()
@@ -637,6 +652,11 @@ pub fn App() -> impl IntoView {
     let toggle_toolbar = move || {
         if flyout.get_untracked() != "palette" {
             flyout.set("");
+            if focus.get_untracked() {
+                focus.set(false);
+                appearance.toolbar_open.set(true);
+                return;
+            }
             let collapsing = appearance.toolbar_open.get_untracked();
             let will_hide_focus = collapsing
                 && document().active_element().is_some_and(|node| {
@@ -668,6 +688,11 @@ pub fn App() -> impl IntoView {
         inspector_override.set(open);
         appearance.inspector_open.set(open);
     };
+    provide_context(InspectorToggle(Callback::new(move |()| toggle_inspector())));
+    let toggle_focus = move || {
+        flyout.set("");
+        focus.update(|value| *value = !*value);
+    };
     let shortcut = window_event_listener(leptos::ev::keydown, move |event| {
         if (event.ctrl_key() || event.meta_key())
             && event.shift_key()
@@ -681,6 +706,8 @@ pub fn App() -> impl IntoView {
                 "Digit2" => Some(2),
                 "Digit3" => Some(3),
                 "Digit4" => Some(4),
+                "Digit5" => Some(5),
+                "Digit6" => Some(6),
                 _ => None,
             };
             if let Some(command) = command {
@@ -690,7 +717,9 @@ pub fn App() -> impl IntoView {
                         1 => toggle_toolbar(),
                         2 => toggle_nav(),
                         3 => toggle_inspector(),
-                        _ => focus.update(|value| *value = !*value),
+                        4 => toggle_focus(),
+                        5 => panels.rail.update(|v| *v = !*v),
+                        _ => panels.context.update(|v| *v = !*v),
                     }
                 }
                 return;
@@ -714,6 +743,7 @@ pub fn App() -> impl IntoView {
     let close_palette = move || {
         let modal = flyout.get_untracked() == "palette";
         let trigger = match flyout.get_untracked() {
+            "panels" => panels_trigger,
             "workspace" => workspace_trigger,
             "new" => new_trigger,
             "appearance" => appearance_trigger,
@@ -846,6 +876,7 @@ pub fn App() -> impl IntoView {
     });
     let execute_palette = move |action: PaletteAction| {
         if action == PaletteAction::Appearance {
+            focus.set(false);
             appearance.toolbar_open.set(true);
             isolate(false);
             origin.set_value(None);
@@ -934,11 +965,19 @@ pub fn App() -> impl IntoView {
             data-material=move || appearance.material()
             data-motion=move || if appearance.reduced.get() { "reduced" } else { "system" }
             class:lf-focus=move || focus.get()
+            class:lf-hide-rail=move || !panels.rail.get()
+            class:lf-hide-help=move || !panels.help.get()
+            class:lf-hide-context=move || !panels.context.get()
+            class:lf-hide-dates=move || !panels.dates.get()
+            class:lf-hide-status=move || !panels.status.get()
+            class:lf-auto=move || panels.auto_hide.get()
+            class:lf-optics=move || lens_ready.get() && panels.glass.get() && !appearance.performance.get() && !appearance.reduced.get()
+            class:lf-menu-open=move || matches!(flyout.get(), "workspace" | "new" | "appearance")
             class:lf-toolbar-collapsed=move || !appearance.toolbar_open.get()
             style=move || appearance.style()
             on:click=move |event: web_sys::MouseEvent| {
                 let active = flyout.get_untracked();
-                if matches!(active, "new" | "workspace" | "appearance") {
+                if matches!(active, "new" | "workspace" | "appearance" | "panels") {
                     let inside = event.target()
                         .and_then(|target| target.dyn_into::<Element>().ok())
                         .and_then(|element| element.closest(".lf-menu-anchor, .lf-flyout").ok().flatten())
@@ -955,22 +994,40 @@ pub fn App() -> impl IntoView {
                     close_palette();
                 }
             }>
+        <Show when=move || panels.glass.get()>
+            <img hidden alt="" src="/lf-lens.png" on:load=move |_| lens_ready.set(true)
+                on:error=move |_| lens_ready.set(false)/>
+        </Show>
         <header class="lf-chrome">
             <div class="lf-title">
                 <svg class="lf-logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M3 3H17L22 8H9V15H19L14 21H9V29H3Z M19 11L29 11V17L23 23H17L23 17H19Z"/></svg>
                 <h1>"Loreforge"</h1>
                 <span class="lf-title-spacer" aria-hidden="true"></span>
-                <button node_ref=toolbar_trigger aria-controls="lf-main-toolbar" aria-expanded=move || appearance.toolbar_open.get().to_string()
+                <div class="lf-layout-actions">
+                    <button aria-pressed=move || (!focus.get() && nav_open.get()).to_string()
+                        disabled=move || editor.atlas_active.get() || editor.chronology_active.get()
+                        aria-keyshortcuts="Control+Shift+2 Meta+Shift+2"
+                        on:click=move |_| toggle_nav()>"Navigator"</button>
+                    <button aria-pressed=move || (!focus.get() && inspector_open.get()).to_string()
+                        aria-keyshortcuts="Control+Shift+3 Meta+Shift+3"
+                        on:click=move |_| toggle_inspector()>"Inspector"</button>
+                </div>
+                <div class="lf-menu-anchor lf-panels-anchor">
+                    <button node_ref=panels_trigger aria-controls="lf-panels" aria-expanded=move || (flyout.get() == "panels").to_string()
+                        on:click=move |_| flyout.update(|v| *v = if *v == "panels" { "" } else { "panels" })>"Panels"</button>
+                    <div id="lf-panels" class="lf-flyout" hidden=move || flyout.get() != "panels"><PanelOptions panels/></div>
+                </div>
+                <button node_ref=toolbar_trigger aria-controls="lf-main-toolbar" aria-expanded=move || (appearance.toolbar_open.get() && !focus.get()).to_string()
                     aria-keyshortcuts="Control+Shift+1 Meta+Shift+1" on:click=move |_| toggle_toolbar()>
-                    {move || if appearance.toolbar_open.get() { "Hide tools" } else { "Show tools" }}
+                    {move || if appearance.toolbar_open.get() && !focus.get() { "Hide tools" } else { "Show tools" }}
                 </button>
                 <button aria-pressed=move || focus.get().to_string() aria-keyshortcuts="Control+Shift+4 Meta+Shift+4"
-                    on:click=move |_| focus.update(|v| *v = !*v)>{move || if focus.get() { "Exit focus" } else { "Focus" }}</button>
+                    on:click=move |_| toggle_focus()>{move || if focus.get() { "Exit focus" } else { "Focus" }}</button>
                 <button class="lf-palette-trigger" aria-controls="lf-palette" node_ref=palette_trigger aria-label="Command palette" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
                     aria-expanded=move || (flyout.get() == "palette").to_string()
                     on:click=move |_| { palette_keyboard.set(false); open_palette(); }>"Search & commands" <kbd>"Ctrl+K"</kbd></button>
             </div>
-            <div id="lf-main-toolbar" class="lf-menu" hidden=move || !appearance.toolbar_open.get()>
+            <div id="lf-main-toolbar" class="lf-menu" hidden=move || !appearance.toolbar_open.get() || focus.get()>
                 <div class="lf-menu-anchor">
                     <button class="lf-tool-icon" aria-controls="lf-workspace" node_ref=workspace_trigger aria-expanded=move || (flyout.get() == "workspace").to_string()
                         on:click=move |_| flyout.update(|v| *v = if *v == "workspace" { "" } else { "workspace" })><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3zM3 6V4h8l2 3h7v2"/></svg>"Workspace"</button>
@@ -999,15 +1056,7 @@ pub fn App() -> impl IntoView {
                         on:click=move |_| flyout.update(|v| *v = if *v == "appearance" { "" } else { "appearance" })>"Appearance"</button>
                     <div id="lf-appearance" class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "appearance"><AppearanceControls appearance/></div>
                 </div>
-                <div class="lf-layout-actions">
-                    <button aria-pressed=move || (!focus.get() && nav_open.get()).to_string()
-                        disabled=move || editor.atlas_active.get() || editor.chronology_active.get()
-                        aria-keyshortcuts="Control+Shift+2 Meta+Shift+2"
-                        on:click=move |_| toggle_nav()>"Navigator"</button>
-                    <button aria-pressed=move || (!focus.get() && inspector_open.get()).to_string()
-                        aria-keyshortcuts="Control+Shift+3 Meta+Shift+3"
-                        on:click=move |_| toggle_inspector()>"Inspector"</button>
-                </div>
+
             </div>
         </header>
         <TutorialControls editor atlas chronology/>
@@ -1044,8 +1093,8 @@ pub fn App() -> impl IntoView {
                         on:input=move |event| editor.search.set(event_target_value(&event))/>
                     <button disabled=move || editor.busy.get()>"Search"</button>
                 </form>
-                <button class="new" disabled=move || editor.locked()
-                    on:click=move |_| editor.reset_draft()>"New article"</button>
+                <button class="new lf-tool-icon" disabled=move || editor.locked()
+                    on:click=move |_| editor.reset_draft()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5"/></svg>"New article"</button>
                 <MetadataBrowser editor visible=visible_articles/>
                 <nav aria-label="Articles">
                     <For each=move || visible_articles.get() key=|id| id.clone() children=move |id| {
@@ -1068,6 +1117,7 @@ pub fn App() -> impl IntoView {
                     }/>
                 </nav>
             </aside>
+            <Divider navigator=true/>
             <ArticleEditor editor atlas chronology show_mentions=Signal::derive(move || inspector_open.get() && !focus.get())/>
         </main>
         <AtlasPanel state=atlas inspector_open vector_launch/>
@@ -1075,7 +1125,7 @@ pub fn App() -> impl IntoView {
             </div>
         </div>
         <p class="status" role="status" aria-live="polite">
-            <span>{move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}</span>
+            <span class="lf-message">{move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}</span>
             <span hidden=move || !guard_warning.get() role="alert">"Close warning unavailable. Save before closing."</span>
             <span class="lf-status-path" title=move || editor.workspace.with(|w| w.path.clone())>
                 {move || editor.workspace.with(|w| w.path.clone())}
@@ -1193,7 +1243,7 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                         commit_message.set(String::new());
                         editor.list().await?;
                         Ok("Opened the default workspace.".into())
-                    })>"Default workspace"</button>
+                    }) class="lf-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></svg>"Default workspace"</button>
                 <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
                     editor.set_workspace(editor.empty("refresh").await?);
                     editor.list().await?;
@@ -1514,6 +1564,7 @@ fn ArticleEditor(
                 </div>
             </div>
             </div>
+            <Divider navigator=false/>
             <aside class="lf-article-inspector" aria-label="Article properties and relationships">
             <h2>"Inspector"</h2>
             <MetadataPanel editor atlas/>

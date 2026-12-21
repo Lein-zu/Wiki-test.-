@@ -1,6 +1,7 @@
 mod api;
 mod atlas_ui;
 mod chronology_ui;
+mod panels;
 mod ui;
 mod workbench;
 

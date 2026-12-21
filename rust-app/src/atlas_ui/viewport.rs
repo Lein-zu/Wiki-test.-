@@ -721,6 +721,16 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M12 7l4 5-4 5-4-5z"/><circle cx="12" cy="12" r="9"/></svg>"Fit map"</button>
             <label><input type="checkbox" prop:checked=move || labels.get()
                 on:change=move |ev| labels.set(event_target_checked(&ev))/>"Map labels"</label>
+            <button class="lf-quick-trigger" attr:popovertarget="lf-quick-map">"Map tools"</button>
+            <div id="lf-quick-map" attr:popover="auto" class="lf-quick" role="group" aria-label="Map tools">
+                <button on:click=move |_| scale(0.8)>"Zoom out"</button>
+                <button on:click=move |_| scale(1.25)>"Zoom in"</button>
+                <button on:click=move |_| if let Some(map) = state.map() {
+                    state.camera.update(|cam| cam.fit(map.map.raster));
+                }>"Fit map"</button>
+                <button aria-pressed=move || labels.get().to_string()
+                    on:click=move |_| labels.update(|value| *value = !*value)>"Labels"</button>
+            </div>
             <form class="controls" on:submit=move |ev| {
                 ev.prevent_default();
                 if let Some(point) = coords() { state.center(point); state.cursor.set(Some(point)); }
@@ -859,7 +869,7 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM6 7v5m4-5v3m4-3v5m4-5v3"/></svg>{move || if matches!(state.measurement.get(), Measurement::Off) { "Measure distance" } else { "Stop measuring" }}</button>
             <span>{move || state.cursor.get().map(|[x, y]| format!("X {x:.2} · Y {y:.2}"))}</span>
             <span>{move || format!("{:.0}%", state.camera.get().zoom * 100.0)}</span>
-            <span>{move || state.open.with(|m| m.as_ref().map(|m| {
+            <span class="lf-ruler">{move || state.open.with(|m| m.as_ref().map(|m| {
                 let scale = m.map.units_per_pixel;
                 let unit = &m.map.unit;
                 format!("100 screen px ≈ {:.3} {unit}", 100.0 * scale / state.camera.get().zoom)

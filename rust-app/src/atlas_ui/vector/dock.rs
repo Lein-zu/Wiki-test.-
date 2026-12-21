@@ -300,7 +300,7 @@ fn Actions(a: AtlasState) -> impl IntoView {
     let ids = move || v.selection.get_untracked();
     view! {
     <button hidden=move||v.selection.with(Vec::is_empty) on:click=move|_|a.command(Cmd::Remove{items:ids()})>"Delete"</button>
-    <details hidden=move||v.selection.with(Vec::is_empty)><summary>"Transform and combine"</summary>
+    <details class="lf-transform" hidden=move||v.selection.with(Vec::is_empty)><summary>"Transform and combine"</summary>
     {number("Move X",dx)}{number("Move Y",dy)}{number("Degrees",rot)}{number("Scale X",sx)}{number("Scale Y",sy)}{check("Detach shared vertices",detach)}
     <button on:click=move|_|{
     let Some(d)=v.active()else{return};let Ok(e)=d.doc.sheet(&a.era.get_untracked())else{return};

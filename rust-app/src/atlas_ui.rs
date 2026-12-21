@@ -665,7 +665,7 @@ pub(crate) fn AtlasPanel(
                                 }>"Confirm map removal"</button>
                         </Show>
                     </div>
-                    <div class="controls">
+                    <div class="controls lf-validity">
                         <button disabled=move || editor.locked() on:click=move |_| state.add_validity("era")>"Set era validity"</button>
                         <button disabled=move || editor.locked() || state.filter_layer.with(String::is_empty)
                             on:click=move |_| state.add_validity("layer")>"Set filtered layer validity"</button>
@@ -678,6 +678,7 @@ pub(crate) fn AtlasPanel(
                             <Viewport state/>
                             <Show when=move || !state.historical()><MapSettings state/></Show>
                         </section>
+                        <crate::panels::Divider navigator=false/>
                         <div class="lf-atlas-inspector" hidden=move || !inspector_open.get()>
                             <Show when=move || !state.historical()><FeatureInspector state/></Show>
                             <Show when=move || state.historical()><HistoricalInspector state/></Show>

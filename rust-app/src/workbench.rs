@@ -203,6 +203,7 @@ impl Appearance {
 
 #[component]
 pub(crate) fn AppearanceControls(appearance: Appearance) -> impl IntoView {
+    let panels = expect_context::<crate::panels::Panels>();
     view! {
         <div class="lf-appearance">
             <label>"Appearance"
@@ -252,6 +253,10 @@ pub(crate) fn AppearanceControls(appearance: Appearance) -> impl IntoView {
                 on:change=move |e| appearance.translucent.set(event_target_checked(&e))/>"Subtle translucent chrome (no blur)"</label>
             <label><input type="checkbox" prop:checked=move || appearance.reduced.get()
                 on:change=move |e| appearance.reduced.set(event_target_checked(&e))/>"Reduce motion"</label>
+            <label><input type="checkbox" disabled=move || appearance.performance.get() || appearance.reduced.get()
+                prop:checked=move || panels.glass.get()
+                on:change=move |e| panels.glass.set(event_target_checked(&e))/>"Liquid glass (experimental)"</label>
+            <small>"For compact menus and commands on compatible displays. Solid when motion or transparency is reduced."</small>
             <label>"Navigator width"
                 <input type="range" min="180" max="340" step="2" prop:value=move || appearance.nav.get()
                     on:input=move |e| {

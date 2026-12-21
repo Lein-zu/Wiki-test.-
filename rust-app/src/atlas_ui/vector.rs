@@ -524,6 +524,8 @@ pub(super) fn Launch(
 }
 #[component]
 pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl IntoView {
+    let toggle = expect_context::<crate::panels::InspectorToggle>();
+    let tools_open = expect_context::<crate::panels::Panels>().drawing;
     let a = state;
     let v = a.vector;
     let blocked = move || {
@@ -571,7 +573,19 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
     <div class="vector-row">
     <button on:click=move|_|v.focus.update(|x|*x = !*x)>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
     <button aria-pressed=move || inspector_open.get().to_string()
-        on:click=move |_| inspector_open.update(|open| *open = !*open)>"Vector inspector"</button>
+        on:click=move |_| toggle.0.run(())>"Vector inspector"</button>
+    <button hidden=move || a.historical() aria-controls="lf-drawing" aria-expanded=move || tools_open.get().to_string()
+        on:click=move |_| tools_open.update(|open| *open = !*open)>{move || if tools_open.get() {"Hide drawing tools"} else {"Drawing tools"}}</button>
+    <button hidden=move || tools_open.get() || a.historical() attr:popovertarget="lf-quick-draw"
+        aria-label="Quick drawing tools">{move || v.tool.get()}" ▾"</button>
+    <Show when=move || !tools_open.get() && !a.historical()>
+    <div id="lf-quick-draw" attr:popover="auto" class="lf-quick" role="group" aria-label="Drawing modes">
+        {tools::TOOLS.into_iter().map(|t|view!{
+            <button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string()
+                on:click=move|_|v.mode(t)>{t}</button>
+        }).collect_view()}
+    </div>
+    </Show>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
     <button on:click=move|_|a.zoom_vector(0.,None)>"Fit"</button>
     <button aria-label="Zoom in" on:click=move|_|a.zoom_vector(1.25,None)>"+"</button>
@@ -584,7 +598,7 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
     <recovery::Restore a/>
-    <div class="vector-row lf-vector-tools" hidden=move||a.historical()>
+    <div id="lf-drawing" class="vector-row lf-vector-tools" hidden=move||a.historical() || !tools_open.get()>
     {tools::TOOLS.into_iter().map(|t|view!{<button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)>{t}</button>}).collect_view()}
     </div>
     <div class="vector-row" hidden=move||v.knots.with(Vec::is_empty)||v.pencil_drag()||v.preview.with(Option::is_some)>
@@ -608,6 +622,7 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
     }}</small>
     <div class="vector-main">
     <Board a/>
+    <crate::panels::Divider navigator=false/>
     <aside hidden=move||!inspector_open.get() aria-label="Vector inspector"><Dock a/></aside>
     </div>
     <div role="status">{move||format!("{} · {} selected · {:.0}% · {}",if a.historical(){"Inspect date".into()}else{v.tool.get()},v.selection.with(Vec::len),a.camera.get().zoom*100.,v.message.get())}</div>
