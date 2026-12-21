@@ -128,7 +128,19 @@ with sync_playwright() as playwright:
     sample.mouse.move(point["x"] - 15, point["y"] + 70)
     sample.mouse.up()
     expect(grip).to_have_attribute("aria-valuenow", "284")
+    for digit, handle in (("2", nav), ("3", grip)):
+        body = sample.locator(".lf-article-body")
+        width = body.bounding_box()["width"]
+        sample.keyboard.press("Control+Shift+" + digit)
+        expect(handle).to_be_hidden()
+        assert body.bounding_box()["width"] > width
+        sample.keyboard.press("Control+Shift+" + digit)
+        expect(handle).to_be_visible()
     control("Panels").click()
+    sample.get_by_label("Workspace path and status", exact=True).uncheck()
+    expect(sample.locator(".lf-status-path")).to_be_hidden()
+    sample.get_by_label("Workspace path and status", exact=True).check()
+    expect(sample.locator(".lf-status-path")).to_be_visible()
     sample.get_by_label("Tutorial bar", exact=True).uncheck()
     sample.keyboard.press("Escape")
     expect(control("Panels")).to_be_focused()
@@ -156,6 +168,27 @@ with sync_playwright() as playwright:
     glass.check()
     sample.wait_for_selector(".lf-optics")
     sample.keyboard.press("Escape")
+    # Inspect the same control at rest, hover, press and release.
+    trigger = control("Workspace")
+    sample.mouse.move(0, 0)
+    sample.wait_for_timeout(220)
+    def material():
+        return trigger.evaluate("""e => {
+            const s = getComputedStyle(e);
+            return [s.backgroundColor, s.boxShadow, s.transform];
+        }""")
+    resting = material()
+    trigger.hover()
+    sample.wait_for_timeout(220)
+    hovered = material()
+    sample.mouse.down()
+    sample.wait_for_timeout(220)
+    pressed = material()
+    sample.mouse.up()
+    expect(sample.locator("#lf-workspace")).to_be_visible()
+    assert resting[0] != hovered[0] and hovered[1] != pressed[1], (resting, hovered, pressed)
+    sample.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
     sample.keyboard.press("Control+k")
     expect(sample.get_by_label("Search commands and articles")).to_be_focused()
     print("Optical CSS request (not a pixel test)", sample.locator("#lf-palette").evaluate("e=>getComputedStyle(e).backdropFilter"))
@@ -265,6 +298,14 @@ with sync_playwright() as playwright:
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-atlas.png")
     assert page.locator("svg image").first.evaluate("(e) => e.namespaceURI") == "http://www.w3.org/2000/svg"
+    page.get_by_role("button", name="Panels", exact=True).click()
+    dates = page.get_by_label("Historical date and validity", exact=True)
+    dates.uncheck()
+    expect(page.locator(".atlas .chronology-date")).to_be_hidden()
+    expect(page.locator(".lf-validity")).to_be_hidden()
+    dates.check()
+    expect(page.locator(".atlas .chronology-date")).to_be_visible()
+    page.keyboard.press("Escape")
     viewport = page.get_by_role("region", name=re.compile("Interactive map"))
     page.keyboard.press("Control+Shift+4")
     quick = page.get_by_role("button", name="Map tools", exact=True)

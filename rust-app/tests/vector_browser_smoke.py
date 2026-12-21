@@ -160,6 +160,18 @@ def editor_regressions(page):
     expect(board).to_be_visible()
     button("Focus canvas").click()
     settle()
+    button("Hide drawing tools").click()
+    expect(page.locator("#lf-drawing")).to_be_hidden()
+    button("Quick drawing tools").click()
+    quick = page.locator("#lf-quick-draw")
+    expect(quick).to_be_visible()
+    quick.get_by_role("button", name="Nodes", exact=True).click()
+    expect(quick.get_by_role("button", name="Nodes", exact=True)).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("Escape")
+    expect(quick).to_be_hidden()
+    button("Drawing tools").click()
+    button("Select").click()
+    settle()
     blank = accepted[0]
     picker = page.get_by_label("Map", exact=True)
     map_id = picker.input_value()
@@ -526,4 +538,3 @@ if __name__ == "__main__":
             finally:
                 browser.close()
                 server.shutdown()
-

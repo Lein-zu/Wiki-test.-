@@ -70,6 +70,32 @@ def check_optics(browser):
     page.wait_for_timeout(100)
     repeat = panel.screenshot()
     print("LENS PIXEL PROBE", computed, "difference", active != opaque, "repeatable", repeat == active)
+    assert active != opaque and repeat == active
+    # ABBA controls for warm-up and ordering. Invalidate a synthetic backdrop
+    # with a fixed-size translation. Account for Chromium and its subprocesses.
+    cdp = browser.new_browser_cdp_session()
+    def cpu():
+        return sum(p["cpuTime"] for p in cdp.send("SystemInfo.getProcessInfo")["processInfo"])
+    for enabled in (False, True, True, False):
+        panel.evaluate("(el, enabled) => el.style.backdropFilter = enabled ? '' : 'none'", enabled)
+        page.wait_for_timeout(250)
+        start = cpu()
+        frames = panel.evaluate("""async el => {
+            const raf = () => new Promise(requestAnimationFrame);
+            const shell = el.closest('.lf-shell'), samples = [];
+            let previous = await raf();
+            for(let i=0; i<60; i++) {
+                shell.style.backgroundPosition = (i % 8) + "px 0";
+                const now = await raf();
+                samples.push(now-previous);
+                previous = now;
+            }
+            return samples.sort((a,b)=>a-b);
+        }""")
+        print("LENS COST", enabled, "CPU ms/60 frames", round((cpu()-start)*1000, 1),
+              "p95 interval ms", round(frames[56], 2))
+    cdp.detach()
+    panel.evaluate("el => el.style.removeProperty('backdrop-filter')")
     for pref in ("performance", "motion"):
         page.evaluate("""key => {
             const shell = document.querySelector('.lf-shell');

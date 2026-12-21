@@ -860,6 +860,9 @@ small { color: var(--lf-secondary); }
 
 /* Keep the shell grid stable when an entire row leaves the layout. */
 .lf-chrome { grid-area: 1 / 1; gap: 0; }
+.lf-chrome:has(#lf-panels:not([hidden])) { z-index: 42; }
+.lf-restore-map { display: none; }
+.lf-shell:is(.lf-toolbar-collapsed,.lf-hide-context,.lf-focus) .lf-restore-map { display: inline; }
 .lf-shell .tutorials { grid-row: 2; }
 /* Once onboarding is dismissed, let the closed tutorial button use the
    free end of the menu row. Only the button occupies this grid cell. */

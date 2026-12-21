@@ -62,3 +62,20 @@ const icon = read('../../../rust-app/src-tauri/icons/meridian.svg')
 assert.ok(read('../../../rust-app/src/ui.rs').includes(icon.match(/<path d="([^"]+)"/)[1]))
 console.log('Production role pairs',rows.length,'contrast checks',count,'minimum by threshold',minima)
 console.log('PASS: light/dark roles, system dark parity, eight tints, panel steps and Meridian path')
+
+// Endpoint bounds for a 96% sRGB tint. Check interactive surfaces separately
+// so the published Phase 2 role inventory stays comparable.
+const beforeStates = count
+minima.clear()
+for (const theme of [light, dark]) {
+  const surfaces = ['hover-surface','pressed-surface','disabled-surface','selection','context','tab-idle'].map(name=>theme[name])
+  for (const end of [0, 255]) {
+    surfaces.push('#' + theme.popover.slice(1).match(/../g).map(hex =>
+      Math.round(.96*parseInt(hex,16)+.04*end).toString(16).padStart(2,'0')).join(''))
+  }
+  for (const surface of surfaces) {
+    for (const fg of ['ink','secondary']) check(theme[fg],surface,4.5)
+    for (const fg of ['control','focus']) check(theme[fg],surface,3)
+  }
+}
+console.log('States and optical bounds',count-beforeStates,'text',minima.get(4.5),'controls',minima.get(3))

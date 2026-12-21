@@ -615,7 +615,9 @@ pub(crate) fn AtlasPanel(
                 <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
                     <DateSelector state=state.chronology/>
                 </Show>
-                <p class="atlas-empty" hidden=move||!empty.get()>"Choose a saved map, start a blank drawing or try Canal districts."</p>
+                <p class="atlas-empty" hidden=move||!empty.get()>"Choose a saved map, start a blank drawing or try Canal districts."
+                    <span class="lf-restore-map">" Use Show tools and enable map tools in Panels to restore the map picker."</span>
+                </p>
                 <Show when=move || state.open.with(Option::is_some) fallback=move || view! {
     <Show when=move||!empty.get()><vector::Studio state inspector_open/></Show>
                 }>
