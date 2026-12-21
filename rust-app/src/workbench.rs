@@ -17,6 +17,7 @@ pub(crate) struct Appearance {
     pub nav_open: RwSignal<bool>,
     pub inspector_open: RwSignal<bool>,
     pub translucent: RwSignal<bool>,
+    pub toolbar_open: RwSignal<bool>,
 }
 
 impl Appearance {
@@ -53,6 +54,7 @@ impl Appearance {
         let nav_open = fields.next() != Some("0");
         let inspector_open = fields.next() != Some("0");
         let translucent = fields.next() == Some("1");
+        let toolbar_open = fields.next() != Some("0");
         let appearance = Self {
             theme: RwSignal::new(theme.into()),
             title: RwSignal::new(title),
@@ -63,10 +65,11 @@ impl Appearance {
             nav_open: RwSignal::new(nav_open),
             inspector_open: RwSignal::new(inspector_open),
             translucent: RwSignal::new(translucent),
+            toolbar_open: RwSignal::new(toolbar_open),
         };
         Effect::new(move |_| {
             let value = format!(
-                "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
                 appearance.theme.get(),
                 appearance.title.get(),
                 u8::from(appearance.performance.get()),
@@ -75,7 +78,8 @@ impl Appearance {
                 appearance.inspector.get(),
                 u8::from(appearance.nav_open.get()),
                 u8::from(appearance.inspector_open.get()),
-                u8::from(appearance.translucent.get())
+                u8::from(appearance.translucent.get()),
+                u8::from(appearance.toolbar_open.get())
             );
             if let Ok(Some(storage)) = window().local_storage() {
                 let _ = storage.set_item(KEY, &value);

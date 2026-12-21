@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
+  <title>Loreforge | isolated glass experiment</title>
+  <link rel="stylesheet" href="prototype.css">
+  <script type="module" src="prototype.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Liquid glass material experiment</h1>
+    <p>This is a synthetic, offline reference test, not the desktop application. The lens affects only the decorative layer behind controls.</p>
+    <div class="settings">
+      <label>Surface <select id="kind">
+        <option>Popover</option><option>Context menu</option><option>Dropdown</option>
+        <option>Command palette</option><option>Floating controls</option><option>Notification</option>
+      </select></label>
+      <label>Optics <select id="optics"><option value="content">Known backdrop copy</option><option value="backdrop">Live backdrop candidate (Blink)</option></select></label>
+      <label><input type="checkbox" id="performance"> Performance / opaque mode</label>
+      <button id="open" aria-controls="surface" aria-expanded="false">Open surface</button>
+    </div>
+    <div class="stage">
+      <div class="legend">Synthetic map underlay</div>
+      <section id="surface" hidden aria-labelledby="surface-label">
+        <div class="lens" aria-hidden="true"></div>
+        <div class="content">
+          <h2 id="surface-label">Popover</h2>
+          <label>Find <input type="search" placeholder="Search articles"></label>
+          <button type="button" id="select">Open selected article</button>
+          <button type="button" id="close">Close</button>
+        </div>
+      </section>
+    </div>
+    <output id="status" aria-live="polite">Opaque fallback · closed</output>
+  </main>
+</body>
+</html>

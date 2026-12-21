@@ -1,4 +1,4 @@
-# Meridian Pastel design system
+# Meridian Lilac design system
 
 Approved [surface study](mockups/meridian-pastel-sample.html), [identity](VISUAL_IDENTITY.md) and [interaction rules](INTERACTION_SPEC.md). Phase 2 specifies shared roles for ordinary CSS and Leptos. The original dark study supplies the dark companion. Use Pastel light on first use, offer System and Dark in Appearance. In System follow prefers-color-scheme live, defaulting to light when unavailable. This first-use choice is a design recommendation.
 
@@ -8,35 +8,35 @@ Use each name below prefixed with `--lf-` under one shell root including overlay
 
 | Role | Pastel | Dark | Scope |
 |---|---|---|---|
-| base | #DCE5E1 | #171B1C | window underlay |
-| title | #FFFAFA | #202625 | caption tint where supported |
-| menu | #F6F1F4 | #242B29 | menu bar |
-| rail | #30363D | #171B1C | activity bar |
-| rail-ink | #DCE6E4 | #E9EEEA | rail symbols |
-| navigator | #F1F9EC | #242B29 | tree |
-| inspector | #F8FAF6 | #242B29 | properties |
-| paper | #FFFFFF | #161B1A | article, code, fields, text dialog body |
-| tab-idle | #EBEEE8 | #202625 | inactive strip |
-| toolbar | #FAFBF8 | #202625 | contextual tools |
-| dropdown | #FCF5E5 | #2D3531 | menus, completion, floating tools |
-| context | #FFF5EE | #303632 | row actions and contextual menus |
-| popover | #FAEBD7 | #353C36 | New, palette shell and temporary panel |
-| selection | #FFF4CE | #34483D | active tree row, checked state, selected result |
-| status | #E6E8EB | #202625 | footer |
-| ink | #273632 | #E9EEEA | primary |
-| prose | #36403B | #E9EEEA | long-form reading |
-| secondary | #586861 | #A6B4AC | supporting text |
-| rule | #D0D9CE | #35433D | decorative dividers |
-| control | #68796C | #82978A | essential edges and resize affordance |
-| accent | #3D6657 | #B7D28F | actions and active tab marker |
-| on-accent | #FFFFFF | #162018 | filled controls |
-| focus | #3D6657 | #B7D28F | focus on content |
-| link | #255E9C | #9EC9EC | resolved underlined article link |
-| danger | #902C31 | #FFB3AA | errors, unresolved links with label |
-| warning | #75420B | #FFD08A | recoverable or uncertain with explanation |
-| success | #345F45 | #B7D28F | acknowledged success with text |
+| base | #F2EBF3 | #211C24 | window underlay |
+| title | #FFFAFA | #2B2430 | caption tint where supported |
+| menu | #F2EBF3 | #2B2430 | menu bar |
+| rail | #F2EBF3 | #211C24 | activity bar |
+| rail-ink | #38293B | #F2EBF3 | rail symbols |
+| navigator | #F2EBF3 | #2B2430 | tree |
+| inspector | #F2EBF3 | #2B2430 | properties |
+| paper | #FFFBFC | #241E28 | article, code, fields, text dialog body |
+| tab-idle | #F0E5F0 | #302635 | inactive strip |
+| toolbar | #F2EBF3 | #2B2430 | contextual tools |
+| dropdown | #F7EFF7 | #382D3C | menus, completion, floating tools |
+| context | #F5ECF2 | #382D3C | row actions and contextual menus |
+| popover | #F7EFF7 | #3A2F40 | New, palette shell and temporary panel |
+| selection | #E9D9E8 | #44334A | active tree row, checked state, selected result |
+| status | #F2EBF3 | #2B2430 | footer |
+| ink | #38293B | #F2EBF3 | primary |
+| prose | #38293B | #F2EBF3 | long-form reading |
+| secondary | #6C596F | #C6B4CA | supporting text |
+| rule | #D5C8D8 | #534458 | decorative dividers |
+| control | #8D778F | #A58CA9 | essential edges and resize affordance |
+| accent | #973681 | #EE82C3 | actions and active tab marker |
+| on-accent | #FFFFFF | #38293B | filled controls |
+| focus | #793AAB | #D7A0F3 | focus on content |
+| link | #315B99 | #9FC5FF | resolved underlined article link |
+| danger | #922D46 | #FFBBC9 | errors, unresolved links with label |
+| warning | #77470F | #FFD09B | recoverable or uncertain with explanation |
+| success | #35604A | #B9DDC4 | acknowledged success with text |
 
-Phase 4 adjusts dark secondary from #A3B1A9 to #A6B4AC. Opaque secondary text on selected rows increases from 4.40 to 4.55 against 1. All other palette roles retain their Phase 2 values.
+Meridian Lilac supersedes the former Pastel role values. The requested brand colors are retained as `--lf-brand-primary` (#C44EB0), `--lf-brand-highlight` (#EE82C3), `--lf-brand-secondary` (#8B54C9), and `--lf-brand-secondary-text` (#7C6980). Use #973681 for filled actions and #6C596F for smaller supporting text, rather than failing the 4.5:1 text threshold. The white and mauve shadows are decorative only; #8D778F identifies actual control edges. Dark and System-dark share a violet-neutral counterpart. The legacy title preset remains an explicit override.
 
 Active tab uses title and an accent line. Tooltips use ink with paper foreground. Quiet hover uses a subtle selection tint, press adds a control edge. Selection also uses a check, bold label or geometric marker. Disabled actions retain readable text and expose a reason. Status and notifications pair severity with text. Only subtle dividers may use rule. The prototype border #A5B4A9 on white gives 2.16:1, so use control for field recognition. The eight light title choices are White #FFFFFF, Pale Gold #FFF4CE, Snow #FFFAFA, Antique White #FAEBD7, Ivory #FCF5E5, Seashell #FFF5EE, Lavender Gray #F6F1F4 and Sage #F1F9EC. Store a named preset separately from theme. Changing title does not recolor other surfaces. Dark uses its own title.
 

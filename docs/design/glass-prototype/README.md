@@ -1,0 +1,11 @@
+# Offline refraction experiment
+
+This is an isolated browser test for Loreforge's transient material surfaces, not a WebView2 verification or integration into native application chrome. From the repository root run a trusted local static server, e.g. `python -m http.server 4180 --bind 127.0.0.1`, and visit `http://127.0.0.1:4180/docs/design/glass-prototype/`. No internet or external assets are needed.
+
+`vendor/liquid-glass.js` and `vendor/LICENSE` are the exact text retrieved from [gentpan/liquidglass at d5db099ef00828496aa2733e4f35542c05a0b1f8](https://github.com/gentpan/liquidglass/tree/d5db099ef00828496aa2733e4f35542c05a0b1f8), MIT, copyright (c) 2026 gentpan. The engine is intentionally not included in the Trunk bundle. No upstream demo wallpaper, Web Component markup, icons or other assets are copied. This experiment uses independent synthetic patterns.
+
+- Choose one of six representative transient surface sizes; only one decorative lens is active. The known-pattern copy demonstrates the content path; the Blink candidate attempts backdrop filtering. The controls remain normal HTML above the lens, not the object distorted by the filter.
+- The opaque fallback is the initial/closed/performance/reduced-motion/forced-colors state. A supported syntax or user-agent check is not proof that pixels refract. Compare an open surface with the performance checkbox and inspect the boundary; if the candidate does not render accurately, use opaque mode.
+- Closing/reconfiguring calls the engine's `destroy()`; no pointer-follow animation or WebGL loop is introduced. The engine retains its bounded map cache and shared SVG defs for the life of the page.
+- Test Escape, repeated open/close, viewport resize, a denied/missing 2D canvas, reduced motion, and performance toggling. Verify no detached filters, leaked observer, persistent CPU work, distorted text, pointer obstruction or blank frame. Test data URL loading under the actual Tauri CSP in a separate disposable build before moving this into production.
+- The upstream engine needs an SVG `feImage` displacement map backed by a generated data URL. The current production CSP intentionally permits only self/blob image sources; this isolated experiment permits `data:` solely for images. Do not widen production CSP or add a WebGL render loop until the Windows test is successful.

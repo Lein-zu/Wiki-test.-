@@ -604,6 +604,7 @@ pub fn App() -> impl IntoView {
     let palette_keyboard = RwSignal::new(false);
     let palette_input = NodeRef::<leptos::html::Input>::new();
     let palette_trigger = NodeRef::<leptos::html::Button>::new();
+    let toolbar_trigger = NodeRef::<leptos::html::Button>::new();
     let palette_close = NodeRef::<leptos::html::Button>::new();
     let workspace_trigger = NodeRef::<leptos::html::Button>::new();
     let new_trigger = NodeRef::<leptos::html::Button>::new();
@@ -633,7 +634,68 @@ pub fn App() -> impl IntoView {
         query.set(String::new());
         flyout.set("palette");
     };
+    let toggle_toolbar = move || {
+        if flyout.get_untracked() != "palette" {
+            flyout.set("");
+            let collapsing = appearance.toolbar_open.get_untracked();
+            let will_hide_focus = collapsing
+                && document().active_element().is_some_and(|node| {
+                    node.closest(".lf-menu, .lf-aux-toolbar, .lf-document-tab, .lf-vector-tools")
+                        .ok()
+                        .flatten()
+                        .is_some()
+                });
+            appearance.toolbar_open.set(!collapsing);
+            if will_hide_focus {
+                if let Some(node) = toolbar_trigger.get_untracked() {
+                    let _ = node.focus();
+                }
+            }
+        }
+    };
+    let toggle_nav = move || {
+        if editor.atlas_active.get_untracked() || editor.chronology_active.get_untracked() {
+            return;
+        }
+        let open = focus.get_untracked() || !nav_open.get_untracked();
+        focus.set(false);
+        nav_override.set(open);
+        appearance.nav_open.set(open);
+    };
+    let toggle_inspector = move || {
+        let open = focus.get_untracked() || !inspector_open.get_untracked();
+        focus.set(false);
+        inspector_override.set(open);
+        appearance.inspector_open.set(open);
+    };
     let shortcut = window_event_listener(leptos::ev::keydown, move |event| {
+        if (event.ctrl_key() || event.meta_key())
+            && event.shift_key()
+            && !event.alt_key()
+            && !event.is_composing()
+            && !event.default_prevented()
+            && flyout.get_untracked() != "palette"
+        {
+            let command = match event.code().as_str() {
+                "Digit1" => Some(1),
+                "Digit2" => Some(2),
+                "Digit3" => Some(3),
+                "Digit4" => Some(4),
+                _ => None,
+            };
+            if let Some(command) = command {
+                event.prevent_default();
+                if !event.repeat() {
+                    match command {
+                        1 => toggle_toolbar(),
+                        2 => toggle_nav(),
+                        3 => toggle_inspector(),
+                        _ => focus.update(|value| *value = !*value),
+                    }
+                }
+                return;
+            }
+        }
         if (event.ctrl_key() || event.meta_key())
             && !event.alt_key()
             && !event.shift_key()
@@ -780,6 +842,7 @@ pub fn App() -> impl IntoView {
     });
     let execute_palette = move |action: PaletteAction| {
         if action == PaletteAction::Appearance {
+            appearance.toolbar_open.set(true);
             isolate(false);
             origin.set_value(None);
             flyout.set("appearance");
@@ -867,6 +930,7 @@ pub fn App() -> impl IntoView {
             data-material=move || if appearance.translucent.get() && !appearance.performance.get() { "tinted" } else { "opaque" }
             data-motion=move || if appearance.reduced.get() { "reduced" } else { "system" }
             class:lf-focus=move || focus.get()
+            class:lf-toolbar-collapsed=move || !appearance.toolbar_open.get()
             style=move || appearance.style()
             on:click=move |event: web_sys::MouseEvent| {
                 let active = flyout.get_untracked();
@@ -891,15 +955,21 @@ pub fn App() -> impl IntoView {
             <div class="lf-title">
                 <svg class="lf-logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M3 3H17L22 8H9V15H19L14 21H9V29H3Z M19 11L29 11V17L23 23H17L23 17H19Z"/></svg>
                 <h1>"Loreforge"</h1>
-                <span class="lf-title-path">{move || editor.workspace.with(|w| w.path.clone())}</span>
+                <span class="lf-title-spacer" aria-hidden="true"></span>
+                <button node_ref=toolbar_trigger aria-controls="lf-main-toolbar" aria-expanded=move || appearance.toolbar_open.get().to_string()
+                    aria-keyshortcuts="Control+Shift+1 Meta+Shift+1" on:click=move |_| toggle_toolbar()>
+                    {move || if appearance.toolbar_open.get() { "Hide tools" } else { "Show tools" }}
+                </button>
+                <button aria-pressed=move || focus.get().to_string() aria-keyshortcuts="Control+Shift+4 Meta+Shift+4"
+                    on:click=move |_| focus.update(|v| *v = !*v)>{move || if focus.get() { "Exit focus" } else { "Focus" }}</button>
                 <button class="lf-palette-trigger" aria-controls="lf-palette" node_ref=palette_trigger aria-label="Command palette" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
                     aria-expanded=move || (flyout.get() == "palette").to_string()
                     on:click=move |_| { palette_keyboard.set(false); open_palette(); }>"Search & commands" <kbd>"Ctrl+K"</kbd></button>
             </div>
-            <div class="lf-menu">
+            <div id="lf-main-toolbar" class="lf-menu" hidden=move || !appearance.toolbar_open.get()>
                 <div class="lf-menu-anchor">
-                    <button aria-controls="lf-workspace" node_ref=workspace_trigger aria-expanded=move || (flyout.get() == "workspace").to_string()
-                        on:click=move |_| flyout.update(|v| *v = if *v == "workspace" { "" } else { "workspace" })>"Workspace"</button>
+                    <button class="lf-tool-icon" aria-controls="lf-workspace" node_ref=workspace_trigger aria-expanded=move || (flyout.get() == "workspace").to_string()
+                        on:click=move |_| flyout.update(|v| *v = if *v == "workspace" { "" } else { "workspace" })><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3zM3 6V4h8l2 3h7v2"/></svg>"Workspace"</button>
                     <div id="lf-workspace" class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "workspace"><WorkspaceControls editor/></div>
                 </div>
                 <div class="lf-menu-anchor">
@@ -928,21 +998,11 @@ pub fn App() -> impl IntoView {
                 <div class="lf-layout-actions">
                     <button aria-pressed=move || (!focus.get() && nav_open.get()).to_string()
                         disabled=move || editor.atlas_active.get() || editor.chronology_active.get()
-                        on:click=move |_| {
-                            let open = focus.get_untracked() || !nav_open.get_untracked();
-                            focus.set(false);
-                            nav_override.set(open);
-                            appearance.nav_open.set(open);
-                        }>"Navigator"</button>
+                        aria-keyshortcuts="Control+Shift+2 Meta+Shift+2"
+                        on:click=move |_| toggle_nav()>"Navigator"</button>
                     <button aria-pressed=move || (!focus.get() && inspector_open.get()).to_string()
-                        on:click=move |_| {
-                            let open = focus.get_untracked() || !inspector_open.get_untracked();
-                            focus.set(false);
-                            inspector_override.set(open);
-                            appearance.inspector_open.set(open);
-                        }>"Inspector"</button>
-                    <button aria-pressed=move || focus.get().to_string()
-                        on:click=move |_| focus.update(|v| *v = !*v)>{move || if focus.get() { "Exit focus" } else { "Focus" }}</button>
+                        aria-keyshortcuts="Control+Shift+3 Meta+Shift+3"
+                        on:click=move |_| toggle_inspector()>"Inspector"</button>
                 </div>
             </div>
         </header>
@@ -1013,6 +1073,9 @@ pub fn App() -> impl IntoView {
         <p class="status" role="status" aria-live="polite">
             <span>{move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}</span>
             <span hidden=move || !guard_warning.get() role="alert">"Close warning unavailable. Save before closing."</span>
+            <span class="lf-status-path" title=move || editor.workspace.with(|w| w.path.clone())>
+                {move || editor.workspace.with(|w| w.path.clone())}
+            </span>
             <span class="lf-status-mode">{move || if editor.draft.with(Draft::dirty) { "Unsaved article" } else { "Local workspace" }}</span>
         </p>
         <div class="lf-palette-shade" hidden=move || flyout.get() != "palette"

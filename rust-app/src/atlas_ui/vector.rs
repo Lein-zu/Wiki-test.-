@@ -584,7 +584,7 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
     <recovery::Restore a/>
-    <div class="vector-row" hidden=move||a.historical()>
+    <div class="vector-row lf-vector-tools" hidden=move||a.historical()>
     {tools::TOOLS.into_iter().map(|t|view!{<button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)>{t}</button>}).collect_view()}
     </div>
     <div class="vector-row" hidden=move||v.knots.with(Vec::is_empty)||v.pencil_drag()||v.preview.with(Option::is_some)>

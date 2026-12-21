@@ -572,7 +572,7 @@ pub(crate) fn AtlasPanel(
     });
     view! {
             <section class="atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
-                <div class="atlas-bar">
+                <div class="atlas-bar lf-aux-toolbar">
                     <label>"Map"
                         <select aria-label="Map" disabled=move || editor.locked()
                             prop:value=move || state.open.with(|map| map.as_ref().map(|m| m.map.id.clone()).or_else(||state.vector.id()).unwrap_or_default())

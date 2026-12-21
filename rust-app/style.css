@@ -323,35 +323,35 @@ small { color: var(--lf-secondary); }
 .vector-studio [role=status] { font-size:.88rem; overflow-wrap:anywhere; }
 
 
-/* Meridian Pastel — chrome and component roles, no workspace data. */
+/* Meridian Lilac — material and component roles, no workspace data. */
 :root, .lf-shell {
-    --lf-base: #DCE5E1;
+    --lf-base: #F2EBF3;
     --lf-title: var(--lf-light-title, #FFFAFA);
-    --lf-menu: #F6F1F4;
-    --lf-rail: #30363D;
-    --lf-rail-ink: #DCE6E4;
-    --lf-navigator: #F1F9EC;
-    --lf-inspector: #F8FAF6;
-    --lf-paper: #FFFFFF;
-    --lf-tab-idle: #EBEEE8;
-    --lf-toolbar: #FAFBF8;
-    --lf-dropdown: #FCF5E5;
-    --lf-context: #FFF5EE;
-    --lf-popover: #FAEBD7;
-    --lf-selection: #FFF4CE;
-    --lf-status: #E6E8EB;
-    --lf-ink: #273632;
-    --lf-prose: #36403B;
-    --lf-secondary: #586861;
-    --lf-rule: #D0D9CE;
-    --lf-control: #68796C;
-    --lf-accent: #3D6657;
+    --lf-menu: #F2EBF3;
+    --lf-rail: #F2EBF3;
+    --lf-rail-ink: #38293B;
+    --lf-navigator: #F2EBF3;
+    --lf-inspector: #F2EBF3;
+    --lf-paper: #FFFBFC;
+    --lf-tab-idle: #F0E5F0;
+    --lf-toolbar: #F2EBF3;
+    --lf-dropdown: #F7EFF7;
+    --lf-context: #F5ECF2;
+    --lf-popover: #F7EFF7;
+    --lf-selection: #E9D9E8;
+    --lf-status: #F2EBF3;
+    --lf-ink: #38293B;
+    --lf-prose: #38293B;
+    --lf-secondary: #6C596F;
+    --lf-rule: #D5C8D8;
+    --lf-control: #8D778F;
+    --lf-accent: #973681;
     --lf-on-accent: #FFFFFF;
-    --lf-focus: #3D6657;
-    --lf-link: #255E9C;
-    --lf-danger: #902C31;
-    --lf-warning: #75420B;
-    --lf-success: #345F45;
+    --lf-focus: #793AAB;
+    --lf-link: #315B99;
+    --lf-danger: #922D46;
+    --lf-warning: #77470F;
+    --lf-success: #35604A;
     --lf-rail-width: 48px;
     --lf-nav-width: 222px;
     --lf-inspector-width: 264px;
@@ -361,69 +361,106 @@ small { color: var(--lf-secondary); }
     --lf-new-motion: 220ms;
     --lf-palette-motion: 160ms;
     --lf-ease: cubic-bezier(.16,1,.3,1);
-    --lf-shadow: 0 6px 18px #263c3026;
     color-scheme: light;
+
+    --lf-brand-primary: #C44EB0;
+    --lf-brand-highlight: #EE82C3;
+    --lf-brand-secondary: #8B54C9;
+    --lf-brand-secondary-text: #7C6980;
+    --lf-light-shadow: #FFFFFF;
+    --lf-dark-shadow: #D5C8D8;
+    --lf-shadow: 0 4px 14px #38293B22;
+    --lf-raised: 1px 1px 3px var(--lf-dark-shadow), -1px -1px 3px var(--lf-light-shadow);
+    --lf-recessed: inset 1px 1px 3px var(--lf-dark-shadow), inset -1px -1px 2px var(--lf-light-shadow);
+    --lf-hover-surface: #F7EAF4;
+    --lf-pressed-surface: #E9D9E8;
+    --lf-disabled-surface: #ECE4ED;
+    --lf-paper-edge: #D5C8D8;
+    --lf-selection-mark: #C44EB0;
+    --lf-tool-mark: #8B54C9;
+    --lf-motion-press: 100ms;
+    --lf-canvas-budget: 272px;
 }
 .lf-shell[data-theme="dark"] {
-    --lf-base: #171B1C;
-    --lf-title: #202625;
-    --lf-menu: #242B29;
-    --lf-rail: #171B1C;
-    --lf-rail-ink: #E9EEEA;
-    --lf-navigator: #242B29;
-    --lf-inspector: #242B29;
-    --lf-paper: #161B1A;
-    --lf-tab-idle: #202625;
-    --lf-toolbar: #202625;
-    --lf-dropdown: #2D3531;
-    --lf-context: #303632;
-    --lf-popover: #353C36;
-    --lf-selection: #34483D;
-    --lf-status: #202625;
-    --lf-ink: #E9EEEA;
-    --lf-prose: #E9EEEA;
-    --lf-secondary: #A6B4AC;
-    --lf-rule: #35433D;
-    --lf-control: #82978A;
-    --lf-accent: #B7D28F;
-    --lf-on-accent: #162018;
-    --lf-focus: #B7D28F;
-    --lf-link: #9EC9EC;
-    --lf-danger: #FFB3AA;
-    --lf-warning: #FFD08A;
-    --lf-success: #B7D28F;
+    --lf-base: #211C24;
+    --lf-title: #2B2430;
+    --lf-menu: #2B2430;
+    --lf-rail: #211C24;
+    --lf-rail-ink: #F2EBF3;
+    --lf-navigator: #2B2430;
+    --lf-inspector: #2B2430;
+    --lf-paper: #241E28;
+    --lf-tab-idle: #302635;
+    --lf-toolbar: #2B2430;
+    --lf-dropdown: #382D3C;
+    --lf-context: #382D3C;
+    --lf-popover: #3A2F40;
+    --lf-selection: #44334A;
+    --lf-status: #2B2430;
+    --lf-ink: #F2EBF3;
+    --lf-prose: #F2EBF3;
+    --lf-secondary: #C6B4CA;
+    --lf-rule: #534458;
+    --lf-control: #A58CA9;
+    --lf-accent: #EE82C3;
+    --lf-on-accent: #38293B;
+    --lf-focus: #D7A0F3;
+    --lf-link: #9FC5FF;
+    --lf-danger: #FFBBC9;
+    --lf-warning: #FFD09B;
+    --lf-success: #B9DDC4;
     color-scheme: dark;
+
+    --lf-light-shadow: #3A3040;
+    --lf-dark-shadow: #17131A;
+    --lf-shadow: 0 4px 14px #100D1344;
+    --lf-hover-surface: #3D3042;
+    --lf-pressed-surface: #44334A;
+    --lf-disabled-surface: #302635;
+    --lf-paper-edge: #534458;
+    --lf-selection-mark: #EE82C3;
+    --lf-tool-mark: #D7A0F3;
 }
 @media (prefers-color-scheme: dark) {
     .lf-shell[data-theme="system"] {
-    --lf-base: #171B1C;
-    --lf-title: #202625;
-    --lf-menu: #242B29;
-    --lf-rail: #171B1C;
-    --lf-rail-ink: #E9EEEA;
-    --lf-navigator: #242B29;
-    --lf-inspector: #242B29;
-    --lf-paper: #161B1A;
-    --lf-tab-idle: #202625;
-    --lf-toolbar: #202625;
-    --lf-dropdown: #2D3531;
-    --lf-context: #303632;
-    --lf-popover: #353C36;
-    --lf-selection: #34483D;
-    --lf-status: #202625;
-    --lf-ink: #E9EEEA;
-    --lf-prose: #E9EEEA;
-    --lf-secondary: #A6B4AC;
-    --lf-rule: #35433D;
-    --lf-control: #82978A;
-    --lf-accent: #B7D28F;
-    --lf-on-accent: #162018;
-    --lf-focus: #B7D28F;
-    --lf-link: #9EC9EC;
-    --lf-danger: #FFB3AA;
-    --lf-warning: #FFD08A;
-    --lf-success: #B7D28F;
+    --lf-base: #211C24;
+    --lf-title: #2B2430;
+    --lf-menu: #2B2430;
+    --lf-rail: #211C24;
+    --lf-rail-ink: #F2EBF3;
+    --lf-navigator: #2B2430;
+    --lf-inspector: #2B2430;
+    --lf-paper: #241E28;
+    --lf-tab-idle: #302635;
+    --lf-toolbar: #2B2430;
+    --lf-dropdown: #382D3C;
+    --lf-context: #382D3C;
+    --lf-popover: #3A2F40;
+    --lf-selection: #44334A;
+    --lf-status: #2B2430;
+    --lf-ink: #F2EBF3;
+    --lf-prose: #F2EBF3;
+    --lf-secondary: #C6B4CA;
+    --lf-rule: #534458;
+    --lf-control: #A58CA9;
+    --lf-accent: #EE82C3;
+    --lf-on-accent: #38293B;
+    --lf-focus: #D7A0F3;
+    --lf-link: #9FC5FF;
+    --lf-danger: #FFBBC9;
+    --lf-warning: #FFD09B;
+    --lf-success: #B9DDC4;
         color-scheme: dark;
+
+    --lf-light-shadow: #3A3040;
+    --lf-dark-shadow: #17131A;
+    --lf-shadow: 0 4px 14px #100D1344;
+    --lf-hover-surface: #3D3042;
+    --lf-pressed-surface: #44334A;
+    --lf-disabled-surface: #302635;
+    --lf-paper-edge: #534458;
+    --lf-selection-mark: #EE82C3;
+    --lf-tool-mark: #D7A0F3;
 }
 }
 
@@ -513,7 +550,7 @@ small { color: var(--lf-secondary); }
 }
 .lf-shell .lf-rail button:disabled { border-style: dashed; }
 .lf-shell .lf-rail button[aria-pressed=true], .lf-shell .lf-rail button:not(:disabled):hover {
-    background: #46534e; color: #fff; border-left-color: #c5dcc0; box-shadow: inset 2px 0 #c5dcc0;
+    background: var(--lf-selection); color: var(--lf-ink); border-left-color: var(--lf-accent); box-shadow: inset 2px 0 var(--lf-accent);
 }
 .lf-shell .lf-rail button:focus-visible { outline-color: var(--lf-rail-ink); outline-offset: -2px; }
 .lf-module { min-width: 0; min-height: 0; overflow: hidden; container-type: inline-size; background: var(--lf-paper); }
@@ -604,13 +641,13 @@ small { color: var(--lf-secondary); }
     max-height: calc(100vh - 210px); min-height: 140px; overflow: auto; padding: 8px;
 }
 .lf-atlas-inspector aside { padding: 0; border: 0; }
-.lf-shell .atlas-viewport { height: max(320px, calc(100vh - 272px)); border-radius: 3px; }
+.lf-shell .atlas-viewport { height: max(320px, calc(100vh - var(--lf-canvas-budget))); border-radius: 3px; }
 .lf-shell .atlas-settings { background: var(--lf-navigator); border: 1px solid var(--lf-rule); }
 .lf-shell .vector-studio { background: var(--lf-toolbar); padding: 6px; }
 .lf-shell .vector-studio:not(.vector-focus) > .vector-row:first-child {
     position: sticky; top: 0; z-index: 1; background: var(--lf-toolbar);
 }
-.lf-shell .vector-main { min-height: 320px; height: max(320px, calc(100vh - 245px)); }
+.lf-shell .vector-main { min-height: 320px; height: max(320px, calc(100vh - var(--lf-canvas-budget) + 27px)); }
 .lf-shell .vector-focus .vector-main { height: 0; min-height: 220px; }
 .lf-shell .vector-main aside { background: var(--lf-inspector); flex-basis: min(var(--lf-inspector-width), 45%); }
 .lf-shell .vector-studio.vector-focus { background: var(--lf-toolbar); z-index: 55; }
@@ -631,7 +668,7 @@ small { color: var(--lf-secondary); }
 .lf-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lf-module:has(.atlas:not([hidden]) .vector-focus) { container-type: normal; }
 .lf-shell .status span { overflow-wrap: anywhere; }
-.lf-palette-shade { position: fixed; inset: 0; z-index: 60; background: #1b282966; }
+.lf-palette-shade { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--lf-ink) 32%, transparent); }
 .lf-palette {
     position: fixed; top: min(12vh, 90px); left: 50%; translate: -50% 0;
     z-index: 61; width: min(36rem, calc(100vw - 24px)); max-width: none;
@@ -723,3 +760,94 @@ small { color: var(--lf-secondary); }
     .lf-shell[data-material=tinted] .lf-menu, .lf-shell[data-material=tinted] .lf-wiki > aside { background: Canvas; }
 }
 .lf-rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+
+/* Lilac material pass. Geometry and document colors remain untouched. */
+.lf-shell .lf-title { min-height: 32px; gap: 6px; }
+.lf-shell .lf-menu { min-height: 34px; padding-block: 3px; }
+.lf-title-spacer { flex: 1 1 0; min-width: 0; }
+.lf-shell .lf-title .lf-palette-trigger { min-width: 0; }
+.lf-shell button:where(:not(.timeline-event)):not(:disabled) {
+    transition: background-color var(--lf-hover), border-color var(--lf-hover), color var(--lf-hover);
+}
+.lf-shell button:where(:not(.timeline-event)):not(:disabled):hover { background: var(--lf-hover-surface); }
+.lf-shell button:where(:not(.timeline-event)):not(:disabled):active {
+    background: var(--lf-pressed-surface); box-shadow: var(--lf-recessed);
+}
+.lf-shell :is(.lf-primary, .lf-save-row button:first-child):not(:disabled) {
+    background: var(--lf-accent); color: var(--lf-on-accent);
+    border-color: var(--lf-accent);
+}
+.lf-shell :is(.lf-primary, .lf-save-row button:first-child):not(:disabled):is(:hover,:active) {
+    background: var(--lf-accent); color: var(--lf-on-accent);
+}
+.lf-shell :is(.lf-menu, .lf-layout-actions, .lf-article-header, .atlas-bar, .atlas-tools, .vector-row, .chronology-bar, .lf-flyout) button:where(:not(.timeline-event)):not(:disabled) {
+    box-shadow: var(--lf-raised);
+}
+.lf-shell :is(.lf-menu, .lf-layout-actions, .lf-article-header, .atlas-bar, .atlas-tools, .vector-row, .chronology-bar, .lf-flyout) button[aria-pressed=true],
+.lf-shell :is(.lf-menu, .lf-layout-actions, .lf-article-header, .atlas-bar, .atlas-tools, .vector-row, .chronology-bar, .lf-flyout) button:not(:disabled):active {
+    box-shadow: var(--lf-recessed);
+}
+.lf-shell button[aria-pressed=true]:not(.timeline-event):not(:disabled),
+.lf-shell nav button.active:not(:disabled) {
+    background: var(--lf-selection); border-color: var(--lf-accent);
+}
+.lf-shell :is(input:not([type=checkbox]):not([type=range]):not([type=color]), select) {
+    box-shadow: var(--lf-recessed);
+}
+.lf-shell :is(button, input, select, textarea):disabled {
+    background: var(--lf-disabled-surface); color: var(--lf-secondary);
+    border-style: dashed; box-shadow: none;
+}
+.lf-shell .lf-rail button { box-shadow: none; }
+.lf-shell .lf-rail button[aria-pressed=true] { box-shadow: inset 2px 0 var(--lf-accent); }
+.lf-shell .lf-view-switch { gap: 2px; border: 1px solid var(--lf-rule); border-radius: 5px; padding: 2px; box-shadow: var(--lf-recessed); }
+.lf-shell .lf-view-switch button { border-radius: 3px; }
+.lf-shell .lf-article-body .preview { border-inline: 1px solid var(--lf-paper-edge); padding-inline: clamp(16px, 4%, 32px); }
+.lf-shell .lf-article-body textarea { border-color: var(--lf-control); background: var(--lf-paper); }
+.lf-shell .atlas-tools, .lf-shell .atlas-readout { padding: 5px 6px; border: 1px solid var(--lf-rule); border-radius: 4px; background: var(--lf-toolbar); }
+.lf-shell .atlas-readout { font-variant-numeric: tabular-nums; }
+.lf-shell .atlas-readout button, .lf-shell button[aria-label="Zoom out"], .lf-shell button[aria-label="Zoom in"] { font-variant-numeric: tabular-nums; }
+.lf-shell .timeline-ruler { background: var(--lf-toolbar); border-bottom: 1px solid var(--lf-control); }
+.lf-shell .timeline-ruler span { position: relative; padding-block-start: 7px; }
+.lf-shell .timeline-ruler span::before { content: ""; position: absolute; inset-block-start: 0; inset-inline-start: 50%; width: 1px; height: 5px; background: var(--lf-control); }
+.lf-shell .lf-vector-tools { padding: 4px; border: 1px solid var(--lf-rule); border-radius: 4px; box-shadow: var(--lf-recessed); }
+.lf-shell .vector-main aside { box-shadow: none; }
+.lf-shell .status { overflow: hidden; }
+.lf-shell .status > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.lf-shell .lf-status-path { flex: 0 1 35%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lf-secondary); font-size: .6875rem; }
+.lf-shell .lf-status-mode { flex: none; }
+.lf-shell.lf-toolbar-collapsed { --lf-canvas-budget: 165px; }
+.lf-toolbar-collapsed .lf-menu,
+.lf-toolbar-collapsed .lf-aux-toolbar,
+.lf-toolbar-collapsed .lf-document-tab,
+.lf-toolbar-collapsed .vector-studio:not(.vector-focus) > .lf-vector-tools { display: none !important; }
+.lf-toolbar-collapsed .lf-article-header { padding-top: 5px; }
+.lf-shell[data-performance=true] { --lf-raised: none; --lf-recessed: none; --lf-shadow: none; --lf-motion-press: 0ms; }
+.lf-shell[data-performance=true] :is(.lf-view-switch, .lf-vector-tools) { box-shadow: none; }
+.lf-shell[data-motion=reduced] { --lf-motion-press: 0ms; }
+@media (prefers-reduced-motion: reduce) { .lf-shell { --lf-motion-press: 0ms; } }
+@media (forced-colors: active) {
+    .lf-shell { --lf-raised: none; --lf-recessed: none; --lf-shadow: none; }
+    .lf-shell button[aria-pressed=true]:not(.timeline-event) { outline: 2px solid Highlight; }
+    .lf-shell .timeline-ruler span::before { background: CanvasText; }
+}
+@media (max-width: 600px) {
+    .lf-shell .lf-status-path { flex-basis: 25%; }
+    .lf-shell .lf-title { padding-inline: 6px; }
+    .lf-palette-trigger kbd { display: none; }
+}
+
+.lf-focus .vector-studio:not(.vector-focus) aside[aria-label="Vector inspector"] { display: none; }
+
+/* Raw saturated accent is restricted to non-text indicators; text actions use derived contrast roles. */
+.lf-shell .lf-logo { color: var(--lf-selection-mark); }
+.lf-shell .lf-document-tab { border-bottom-color: var(--lf-selection-mark); }
+.lf-shell .lf-vector-tools button[aria-pressed=true] { border-bottom: 2px solid var(--lf-tool-mark); }
+
+.lf-shell .lf-tool-icon { display: inline-flex; align-items: center; gap: 5px; }
+.lf-tool-icon svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled) { transition: background-color var(--lf-hover), color var(--lf-hover), border-color var(--lf-hover), transform var(--lf-motion-press); }
+.lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: translateY(1px); }
+.lf-shell:is([data-performance=true],[data-motion=reduced]) :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: none; }
+@media (prefers-reduced-motion: reduce) { .lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: none; } }

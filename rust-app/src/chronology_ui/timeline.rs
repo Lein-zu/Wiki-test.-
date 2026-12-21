@@ -327,7 +327,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
         })
     };
     view! {
-        <div class="controls chronology-bar">
+        <div class="controls chronology-bar lf-aux-toolbar">
             <label>"Axis"
                 <select aria-label="Temporal axis" on:change=move |ev| { state.axis.set(event_target_value(&ev)); state.window.set(Window::default()); }>
                     {move || state.open.with(|open| {

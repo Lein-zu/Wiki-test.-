@@ -716,9 +716,9 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
         <div class="controls atlas-tools">
             <button aria-label="Zoom out" on:click=move |_| scale(0.8)>"−"</button>
             <button aria-label="Zoom in" on:click=move |_| scale(1.25)>"+"</button>
-            <button on:click=move |_| if let Some(map) = state.map() {
+            <button class="lf-tool-icon" on:click=move |_| if let Some(map) = state.map() {
                 state.camera.update(|cam| cam.fit(map.map.raster));
-            }>"Fit map"</button>
+            }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M12 7l4 5-4 5-4-5z"/><circle cx="12" cy="12" r="9"/></svg>"Fit map"</button>
             <label><input type="checkbox" prop:checked=move || labels.get()
                 on:change=move |ev| labels.set(event_target_checked(&ev))/>"Map labels"</label>
             <form class="controls" on:submit=move |ev| {
@@ -852,10 +852,11 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             </svg>
         </div>
         <div class="controls atlas-readout">
-            <button disabled=move || state.sketch.with(Option::is_some) on:click=move |_| {
+            <button class="lf-tool-icon" aria-pressed=move || (!matches!(state.measurement.get(), Measurement::Off)).to_string()
+                disabled=move || state.sketch.with(Option::is_some) on:click=move |_| {
                 state.topology.set(Topology::Select);
                 state.measurement.update(|mode| *mode = if matches!(mode, Measurement::Off) { Measurement::Start } else { Measurement::Off });
-            }>{move || if matches!(state.measurement.get(), Measurement::Off) { "Measure distance" } else { "Stop measuring" }}</button>
+            }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3zM6 7v5m4-5v3m4-3v5m4-5v3"/></svg>{move || if matches!(state.measurement.get(), Measurement::Off) { "Measure distance" } else { "Stop measuring" }}</button>
             <span>{move || state.cursor.get().map(|[x, y]| format!("X {x:.2} · Y {y:.2}"))}</span>
             <span>{move || format!("{:.0}%", state.camera.get().zoom * 100.0)}</span>
             <span>{move || state.open.with(|m| m.as_ref().map(|m| {

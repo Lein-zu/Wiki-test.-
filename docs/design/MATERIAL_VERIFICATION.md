@@ -1,0 +1,56 @@
+# Meridian Lilac — implementation verification
+Date: 2026-12-20 (America/Bogota)
+Baseline source: fc203bbac661e3cca225517017558bf8fad517e4 (completed redesign + vector fixes). Main has not been altered. Work in the separate design/meridian-lilac-materials branch.
+
+## Scope and evidence
+
+Source received through GitHub connector and staged for static checks in a temporary local folder. No checkout, Rust/Cargo/Trunk/rustfmt, installed Loreforge process, Chrome or Edge desktop browser executable found in the execution environment. The WebView2 runtime directory exists, but that is not proof of a working application build or usable effect. Direct git ls-remote failed resolving github.com. No native executable was started, no real-world workspace was opened, no screenshots were produced. No claims of native interaction, Windows refraction, Mica, performance improvement or release readiness.
+
+### Executed checks
+
+| Check | Classification | Result |
+|---|---|---|
+| node docs/design/validation/check.mjs | VERIFIED (historical policy model) | Exit 0. 196,656 independent layout cases, historical palette arithmetic. Not actual DOM measurements. |
+| node docs/design/verification/check_production.mjs | VERIFIED (source/opaque contrast) | Exit 0. 27 light/dark roles, system-dark parity, 122 opaque contrast checks. Minimum text 4.719:1; minimum checked non-text 3.474:1. Eight title tints and width steps pass. Not an accessibility certification. |
+| node docs/design/verification/check_lilac.mjs | VERIFIED (source contract) | Exit 0. Exact palette, derived tokens, toolbar persistence/restoration hooks, isolated refraction, unchanged CSP/Mica defaults. |
+| Node module syntax check for prototype and exact upstream engine | VERIFIED (syntax only) | Exit 0 for both. |
+| Supplementary role and source checks | VERIFIED (static only) | 106 opaque role pairs including selection control edges; minimum text 4.719:1, non-text 3.010:1. Twelve assertions on final source, including exact vendored engine/license, four shortcuts, path/title removal, and preserved preview controls, passed. |
+| Cargo format, WASM/native compile, tests and installer | NOT VERIFIED | Missing local toolchain. Existing desktop workflow retained; new source checks added. |
+| Chromium synthetic CSS fixture and WASM regression tests | NOT VERIFIED | Browser executables/toolchain unavailable locally. Fixture updated to cover collapsed toolbar viewport height and status path; atlas smoke checks collapsing and shortcut restoration. |
+| Rendered application native interaction, screenshots, accessibility | NOT VERIFIED | Actual desktop application not executable here. |
+| Windows Mica and WebView2 refraction | NOT VERIFIED | No native test or production activation. |
+
+Static token calculations are for opaque role colors; blended backdrop and custom event/tag colors require additional checks. Dynamic hover/pressed and keyboard states have source coverage only; not a full WCAG 2.2 AA audit.
+
+## Feature ledger
+
+| Requested feature | Classification | Implementation / limitation |
+|---|---|---|
+| Exact lavender material palette and derived state/semantic tokens | VERIFIED (source and contrast) | Shared CSS roles, 27 role table updated. Raw colors retained as brand tokens; darker foreground/action role. Optional warmer variant is a reference, not separate selectable theme. |
+| Neumorphic buttons, inputs, tool wells, selected/disabled/focus | PARTIALLY VERIFIED | CSS implementation; no rendered interaction or perceived-depth test. Performance/forced-colors flatten shadows. |
+| Wiki paper, Atlas instrument glyphs and ruler, Timeline actual tick engravings, Vector tool well, Workspace folder icon | PARTIALLY VERIFIED | Source-level implementation with existing functionality preserved; actual rendered evidence missing. No uncalibrated north compass or decorative overlay on maps. |
+| Left/right/inspector sizing and visibility | PARTIALLY VERIFIED | Retained existing persisted width sliders and adaptive fit logic, focus suppression, new shortcuts. Direct drag resizing and per-module dimensions are not implemented here. |
+| Top toolbar, map chooser, timeline filter, tab strip and ordinary vector tool-well retract | PARTIALLY VERIFIED | Persistent shared toggle; title restore and Ctrl/Meta+Shift+1. Save, active preview/apply/cancel and warning controls remain. Focus remains transient. Individual bar toggles and auto-hide not shipped. |
+| Workspace directory in bottom status | PARTIALLY VERIFIED | Truncated with tooltip; source and smoke assertion. No rendered check. |
+| Full-canvas Atlas/Vector and Wiki distraction-free | PARTIALLY VERIFIED | Existing focus plus reduced chrome budget; native vector fullscreen retained. Not all nonessential controls independently collapsible; no full-canvas native measurement. |
+| Contextual floating toolbar, complete morph, close/collapse/module transitions | NOT VERIFIED / not implemented | Existing anchored flyout entry and palette animations remain; short color/press feedback added. Animated layout collapse intentionally avoided pending responsiveness testing. |
+| Liquid Glass popover/menu/dropdown/palette/floating control/notification prototype | PARTIALLY VERIFIED | One isolated synthetic harness with exact vendored engine, opaque fallbacks and teardown, not production integration. No rendered pixels or WebView2 test. |
+| Genuine native Mica | NOT VERIFIED / deferred | Tauri configuration and native host remain opaque. Requires disposable Windows-native composition experiment. No CSS blur is called Mica. |
+| Performance mode / reduced-motion preferences | PARTIALLY VERIFIED | Static source checks: no decorative shadows/transitions in performance; no refraction in production; opt-in existing tinted chrome disabled. Actual rendering and measured CPU/GPU overhead missing. |
+| Offline architecture and data compatibility | PARTIALLY VERIFIED | No core geometry, backend, dependencies, schema, IPC, canonical data, CSP or window config edits. UI-only preference appended compatibly. Regression builds still needed. |
+
+## Performance comparison
+No equivalent pre/post native benchmark was possible. Do not compare the historic core-service/vector/Chromium measurements in PERFORMANCE_BASELINE.md/PERFORMANCE_RESULTS.md to this static check.
+
+| Metric | Baseline | Material update |
+|---|---|---|
+| Native startup (cold/warm), total process idle RSS and CPU/GPU | Not measured here | Not measured |
+| Pan/zoom/draw/frame and search responsiveness | Not measured here | Not measured |
+| Transient refraction overhead | No production effect | No production effect; isolated experiment not measured |
+| Workbench geometry | Source CSS viewport budget 272 px | Source budget 272 px, 165 px with tools collapsed (not measured) |
+| Native window composition | Opaque | Opaque; Mica deferred |
+
+Follow PERFORMANCE_BASELINE.md with the identical executable profile, sample world, screen scale, Windows power state, and disposable copy on both revisions. Include process tree memory (not just Loreforge.exe), CPU/GPU, p50/p95 frame/input latency and cold/warm startup; capture screenshots of all modules at 1366×768, 1920×1080 and 2560×1440. Inspect actual Windows focus, status path, keyboard retraction, width restore, hidden pointer overlays, mutation during draft/preview, native contrast and reduced motion. Verify the standalone prototype first in browser and then in a dedicated Tauri/WebView2 test harness; only afterward consider production adoption.
+
+## Release decision
+Not release-certified. Preserve branch isolation until current CI and direct native acceptance succeed.
