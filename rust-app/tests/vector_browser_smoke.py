@@ -381,6 +381,7 @@ def exercise(page):
     button("Practice · Canal districts").click()
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
         expect(page.locator(".vector-board")).to_be_visible()
+        page.wait_for_timeout(250)  # Capture settled chrome after module entry.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-vector.png")
     button("Focus canvas").click()
     board = page.locator(".vector-board")

@@ -1037,10 +1037,15 @@ small { color: var(--lf-secondary); }
 .lf-shell .vector-studio:not(.vector-focus) .vector-main aside { position: absolute; inset: 0 0 0 auto; width: var(--lf-inspector-width); }
 .lf-shell .vector-studio:not(.vector-focus) .vector-main:has(> aside:not([hidden])) { padding-right: calc(var(--lf-inspector-width) + 8px); }
 .lf-shell.lf-focus .vector-studio:not(.vector-focus) .vector-main:has(> aside) { padding-right: 0; }
-.lf-shell.lf-focus .atlas:has(.atlas-map) { display: flex; flex-direction: column; }
-.lf-shell.lf-focus .atlas .atlas-layout { flex: 1 0 auto; display: flex; }
-.lf-shell.lf-focus .atlas-map { flex: 1; display: flex; flex-direction: column; }
-.lf-shell.lf-focus .atlas-viewport { min-height: 200px; flex: 1 0 200px; height: auto; }
+/* The inspector grid aligns items to start. Stretch only the map so its
+   viewport can consume the free height after measuring the tools and ruler. */
+.lf-shell .atlas:has(.atlas-map) { display: flex; flex-direction: column; }
+.lf-shell .atlas > .atlas-layout { flex: 1 0 auto; }
+.lf-shell .atlas-layout > .atlas-map { align-self: stretch; display: flex; flex-direction: column; }
+.lf-shell .atlas-map > :not(.atlas-viewport) { flex-shrink: 0; }
+.lf-shell .atlas-map > .atlas-viewport { min-height: 200px; flex: 1 0 200px; height: auto; }
+.lf-shell.lf-focus .atlas .atlas-layout { display: flex; align-items: stretch; }
+.lf-shell.lf-focus .atlas-map { flex: 1; }
 .lf-shell.lf-focus .atlas-settings:not([open]) { display: none; }
 .lf-shell.lf-focus .atlas { padding: 0; }
 .lf-shell.lf-focus .atlas-tools, .lf-shell.lf-focus .atlas-readout { align-self: center; box-shadow: var(--lf-raised); }

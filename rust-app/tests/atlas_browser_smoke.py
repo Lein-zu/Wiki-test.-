@@ -278,6 +278,7 @@ with sync_playwright() as playwright:
     expect(page.locator("#lf-appearance")).to_have_css("box-shadow", "none")
     expect(page.locator("#lf-appearance")).to_have_css("animation-duration", "0s")
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture settled chrome after module entry.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-dark-performance.png")
     page.get_by_role("combobox", name="Appearance", exact=True).select_option("light")
     page.get_by_label("Performance mode").uncheck()
@@ -296,6 +297,7 @@ with sync_playwright() as playwright:
     page.get_by_label("Map", exact=True).select_option("a" * 32)
     expect(page.locator("svg image").first).to_have_attribute("href", re.compile(r"^blob:"))
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture settled chrome after module entry.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-atlas.png")
     assert page.locator("svg image").first.evaluate("(e) => e.namespaceURI") == "http://www.w3.org/2000/svg"
     page.get_by_role("button", name="Panels", exact=True).click()
@@ -307,13 +309,20 @@ with sync_playwright() as playwright:
     expect(page.locator(".atlas .chronology-date")).to_be_visible()
     page.keyboard.press("Escape")
     viewport = page.get_by_role("region", name=re.compile("Interactive map"))
+    docked = viewport.bounding_box()
     page.keyboard.press("Control+Shift+4")
     quick = page.get_by_role("button", name="Map tools", exact=True)
     quick.click()
     expect(page.locator("#lf-quick-map")).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.locator("#lf-quick-map")).to_be_hidden()
+    focused = viewport.bounding_box()
+    print("Atlas docked/focused", docked, focused)
+    assert focused["width"] > docked["width"] and focused["height"] > docked["height"]
+    assert focused["height"] >= 0.75 * page.viewport_size["height"]
+    expect(page.locator(".lf-ruler")).to_be_in_viewport()
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture settled chrome after module entry.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-atlas-focus.png")
     page.keyboard.press("Control+Shift+4")
     camera = page.locator(".atlas-svg")
@@ -371,6 +380,7 @@ with sync_playwright() as playwright:
     expect(page.locator(".preview a.resolved")).to_have_count(1)
     expect(page.locator(".preview a.unresolved")).to_have_count(1)
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture settled chrome after module entry.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-wiki.png")
     expect(page.locator(".preview a.resolved")).to_have_attribute("title", re.compile("The harbor dock"))
     editor_body = page.get_by_label("Markdown", exact=True)

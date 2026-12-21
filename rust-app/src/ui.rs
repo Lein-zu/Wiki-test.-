@@ -1018,7 +1018,7 @@ pub fn App() -> impl IntoView {
                 <h1>"Loreforge"</h1>
                 <span class="lf-title-spacer" aria-hidden="true"></span>
                 <div class="lf-layout-actions">
-                    <button aria-pressed=move || (!focus.get() && nav_open.get()).to_string()
+                    <button aria-pressed=move || (!focus.get() && !editor.atlas_active.get() && !editor.chronology_active.get() && nav_open.get()).to_string()
                         disabled=move || editor.atlas_active.get() || editor.chronology_active.get()
                         aria-keyshortcuts="Control+Shift+2 Meta+Shift+2"
                         class="lf-tool-icon" title="Navigator" on:click=move |_| toggle_nav()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM10 4v16M7 8v8"/></svg><span class="lf-caption">"Navigator"</span></button>

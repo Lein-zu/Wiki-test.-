@@ -109,6 +109,7 @@ with sync_playwright() as playwright:
     expect(uncertain).to_have_css("background-image", re.compile("repeating-linear-gradient"))
     expect(timeline.locator(".timeline-event.instant").first).to_have_css("min-height", "0px")
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.wait_for_timeout(250)  # Capture settled chrome after module entry.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-chronology.png")
     samples = timeline.locator(".timeline-chart").evaluate("""async el => {
         const samples = [];
@@ -198,4 +199,3 @@ with sync_playwright() as playwright:
     chromium.close()
 
 server.shutdown()
-

@@ -54,6 +54,11 @@ with sync_playwright() as p:
     page.screenshot(path=HERE/"css-atlas-collapsed.png")
     page.locator("#fixture-tools").click()
     assert page.locator("#lf-main-toolbar").is_visible()
+    page.locator(".lf-shell").evaluate("shell => shell.classList.add('lf-focus')")
+    focused = page.locator(".atlas-viewport").bounding_box()
+    assert focused["height"] > before and focused["height"] >= 0.7 * 768, (before, focused)
+    print("Atlas fixture docked/focused heights", before, focused["height"])
+    page.locator(".lf-shell").evaluate("shell => shell.classList.remove('lf-focus')")
     # Inject an acknowledged Mica state into this synthetic fixture. This
     # tests CSS alpha, not actual DWM pixels or unsupported-system behavior.
     def alpha(selector):
