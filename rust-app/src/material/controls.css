@@ -1,0 +1,294 @@
+/* Shared component styles. The host supplies exactly one inherited token set.
+   Production style.css and its current roles remain untouched during Phase B. */
+.lf-material-host {
+    color: var(--lf-ink);
+    background: var(--lf-base);
+    font: var(--lf-font-tool);
+    color-scheme: light;
+    --lf-target: var(--lf-target-compact);
+    --lf-control-radius: var(--lf-radius);
+    --lf-lift: var(--lf-raised);
+    --lf-inset: var(--lf-recessed);
+}
+.lf-material-host[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+    .lf-material-host[data-theme="system"] { color-scheme: dark; }
+}
+.lf-material-host [data-density="regular"] {
+    --lf-target: var(--lf-target-regular);
+    --lf-control-radius: var(--lf-radius-control);
+    --lf-lift: var(--lf-raised-regular);
+    --lf-inset: var(--lf-recessed-regular);
+}
+.lf-material-host [data-density="compact"] {
+    --lf-target: var(--lf-target-compact);
+    --lf-control-radius: var(--lf-radius);
+    --lf-lift: var(--lf-raised);
+    --lf-inset: var(--lf-recessed);
+}
+.lf-material-host :where(.lf-control, .lf-material-group, .lf-floating, .lf-scroll, .lf-feedback) {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    font: inherit;
+    color: inherit;
+}
+.lf-material-host :where(.lf-control, .lf-material-group, .lf-floating)[data-surface="raised"] {
+    background: var(--lf-toolbar);
+    box-shadow: var(--lf-lift);
+}
+.lf-material-host :where(.lf-control, .lf-material-group)[data-surface="well"] {
+    background: var(--lf-pressed-surface);
+    box-shadow: var(--lf-inset);
+}
+.lf-material-host :where(.lf-control, .lf-material-group)[data-surface="paper"] {
+    background: var(--lf-paper);
+    color: var(--lf-prose);
+}
+.lf-material-host :where(.lf-control, .lf-material-group)[data-surface="flat"] {
+    background: transparent;
+    box-shadow: none;
+}
+.lf-material-host :where(.lf-control, .lf-material-group)[data-surface="instrument"] {
+    background: var(--lf-toolbar);
+    box-shadow: var(--lf-inset);
+    font-variant-numeric: tabular-nums;
+}
+.lf-material-host .lf-control {
+    min-block-size: var(--lf-target);
+    border: var(--lf-stroke) solid var(--lf-control);
+    border-radius: var(--lf-control-radius);
+    padding: var(--lf-space-1) var(--lf-space-3);
+}
+.lf-material-host .lf-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    gap: var(--lf-space-2);
+    min-inline-size: var(--lf-target);
+    cursor: pointer;
+    text-align: start;
+    overflow-wrap: anywhere;
+    transition: background-color var(--lf-hover), color var(--lf-hover), border-color var(--lf-hover);
+}
+.lf-material-host .lf-action[data-surface="flat"] { border-color: transparent; }
+@media (hover:hover) {
+    .lf-material-host .lf-action:not(:disabled):hover {
+        background: var(--lf-hover-surface);
+        border-color: var(--lf-control);
+    }
+}
+.lf-material-host .lf-action:is([aria-pressed="true"],[aria-current="page"],[aria-expanded="true"]) {
+    background: var(--lf-selection);
+    border-color: var(--lf-selection-mark);
+    box-shadow: var(--lf-inset);
+    font-weight: 700;
+}
+.lf-material-host .lf-action:is([aria-pressed="true"],[aria-current="page"],[aria-expanded="true"])::before {
+    content: "";
+    inline-size: 4px;
+    block-size: 12px;
+    border-radius: var(--lf-space-1);
+    background: var(--lf-selection-mark);
+    flex: none;
+}
+.lf-material-host .lf-action[data-intent="primary"]:not(:disabled) {
+    color: var(--lf-on-accent);
+    background: var(--lf-accent);
+    border-color: var(--lf-accent);
+}
+.lf-material-host .lf-action[data-intent="danger"]:not(:disabled) {
+    color: var(--lf-danger);
+    border-color: var(--lf-danger);
+}
+.lf-material-host .lf-action:not(:disabled):active {
+    box-shadow: var(--lf-pressed);
+    background: var(--lf-pressed-surface);
+    color: var(--lf-ink);
+}
+.lf-material-host .lf-action[data-intent="primary"]:not(:disabled):active {
+    background: var(--lf-accent);
+    color: var(--lf-on-accent);
+}
+.lf-material-host :where(.lf-action,.lf-control):disabled {
+    cursor: default;
+    color: var(--lf-secondary);
+    border-style: dashed;
+    border-color: var(--lf-control);
+    background: var(--lf-disabled-surface);
+    box-shadow: none;
+}
+.lf-material-host .lf-action:disabled { box-shadow: none; }
+.lf-material-host .lf-busy-mark { position: absolute; inset-inline-end: 3px; inset-block-start: -5px; font-weight: 700; }
+.lf-material-host .lf-glyph {
+    flex: none;
+    width: var(--lf-icon);
+    height: var(--lf-icon);
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.lf-material-host .lf-icon-only { inline-size: var(--lf-target); padding: var(--lf-space-1); }
+.lf-material-host .lf-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.lf-material-host :is(.lf-control, .lf-scroll):focus-visible {
+    outline: var(--lf-outline) solid var(--lf-focus);
+    outline-offset: var(--lf-outline-gap);
+}
+.lf-material-host .lf-material-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-space-2);
+    padding: var(--lf-space-2);
+    border-radius: var(--lf-radius-group);
+}
+.lf-material-host .lf-material-group[data-surface="well"] .lf-action[data-surface="flat"]:not(:active) {
+    box-shadow: none;
+}
+.lf-material-host .lf-field {
+    display: grid;
+    gap: var(--lf-space-1);
+    min-inline-size: 0;
+}
+.lf-material-host .lf-field > span { font: var(--lf-font-chrome); }
+.lf-material-host .lf-field > :is(input,select,textarea) { inline-size: 100%; }
+.lf-material-host .lf-control[aria-invalid="true"] { border-color: var(--lf-danger); border-width: 2px; }
+.lf-material-host .lf-manuscript { font: var(--lf-font-manuscript); resize: vertical; min-block-size: 72px; }
+.lf-material-host .lf-choice {
+    display:inline-flex;
+    align-items: center;
+    min-block-size: var(--lf-target);
+    gap: var(--lf-space-2);
+    cursor: pointer;
+}
+.lf-material-host .lf-choice input {
+    min-block-size: var(--lf-target-min);
+    inline-size: var(--lf-target-min);
+    margin: 0;
+    accent-color: var(--lf-accent);
+}
+.lf-material-host .lf-choice input:disabled + span { color: var(--lf-secondary); }
+.lf-material-host .lf-choice input[role="switch"] {
+    appearance: none;
+    position: relative;
+    inline-size: 42px;
+    block-size: 24px;
+    border-radius: 12px;
+    background: var(--lf-pressed-surface);
+    box-shadow: var(--lf-inset);
+}
+.lf-material-host .lf-choice input[role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    width: 16px;
+    border-radius: 50%;
+    background: var(--lf-control);
+}
+.lf-material-host .lf-choice input[role="switch"]:checked {
+    background: var(--lf-accent);
+    border-color: var(--lf-accent);
+}
+.lf-material-host .lf-choice input[role="switch"]:checked::after {
+    inset-inline-start: 21px;
+    background: var(--lf-on-accent);
+}
+.lf-material-host input[type="range"] { accent-color: var(--lf-accent); width: 100%; padding: 0; }
+.lf-material-host .lf-range {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--lf-space-2);
+}
+.lf-material-host .lf-range input { grid-column: 1/-1; }
+.lf-material-host .lf-range output { font-variant-numeric: tabular-nums; }
+.lf-material-host .lf-disclosure { display: grid; gap: var(--lf-space-2); }
+.lf-material-host .lf-disclosure > .lf-action { justify-content: start; }
+.lf-material-host .lf-disclosure > .lf-action::after { content: "▸"; margin-inline-start: auto; }
+.lf-material-host .lf-disclosure > .lf-action[aria-expanded="true"]::after { content: "▾"; }
+.lf-material-host .lf-scroll {
+    overflow: auto;
+    max-block-size: 132px;
+    padding: var(--lf-space-2);
+    scrollbar-width: auto;
+    scrollbar-color: var(--lf-control) var(--lf-pressed-surface);
+    border: var(--lf-stroke) solid var(--lf-control);
+    border-radius: var(--lf-radius-group);
+}
+.lf-material-host .lf-feedback {
+    font: var(--lf-font-metadata);
+    padding: var(--lf-space-2);
+    border-inline-start: 2px solid currentColor;
+    overflow-wrap: anywhere;
+}
+.lf-material-host .lf-feedback[data-severity="error"] { color: var(--lf-danger); }
+.lf-material-host .lf-feedback[data-severity="warning"] { color: var(--lf-warning); }
+.lf-material-host .lf-feedback[data-severity="success"] { color: var(--lf-success); }
+.lf-material-host .lf-floating {
+    color: var(--lf-ink);
+    background: var(--lf-popover);
+    padding: var(--lf-space-5);
+    box-shadow: var(--lf-shadow);
+    border: var(--lf-stroke) solid var(--lf-control);
+    border-radius: var(--lf-radius-panel);
+    max-block-size: 60vh;
+    overflow: auto;
+}
+.lf-material-host .lf-dialog { max-inline-size: min(90vw, 420px); }
+.lf-material-host .lf-dialog::backdrop { background: color-mix(in srgb, var(--lf-ink) 30%, transparent); }
+.lf-material-host .lf-quick-surface { max-inline-size: min(90vw, 320px); }
+@supports (background: color-mix(in srgb, white 96%, transparent)) {
+    @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+        .lf-material-host[data-performance="false"][data-transparency="allowed"] .lf-floating[data-glass="true"] {
+            background: color-mix(in srgb, var(--lf-popover) var(--lf-glass-tint-opacity), transparent);
+            box-shadow: inset 0 1px var(--lf-highlight-soft), var(--lf-shadow);
+        }
+    }
+}
+.lf-material-host [hidden] { display: none !important; }
+@media (pointer: coarse) {
+    .lf-material-host, .lf-material-host [data-density] { --lf-target: var(--lf-target-coarse); }
+}
+.lf-material-host[data-performance="true"] :is(.lf-control,.lf-material-group,.lf-floating) {
+    box-shadow: none !important;
+    transition: none !important;
+}
+.lf-material-host[data-performance="true"] .lf-dialog::backdrop { background: var(--lf-base); }
+.lf-material-host[data-motion="reduced"] .lf-control { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    .lf-material-host .lf-control { transition: none !important; }
+}
+@media (forced-colors: active) {
+    .lf-material-host :is(.lf-control,.lf-material-group,.lf-floating,.lf-scroll) {
+        background: Canvas !important;
+        color: CanvasText !important;
+        border-color: ButtonText !important;
+        box-shadow: none !important;
+        transition: none !important;
+    }
+    .lf-material-host .lf-action:is([aria-pressed="true"],[aria-current="page"],[aria-expanded="true"]) {
+        border: 2px solid Highlight !important;
+    }
+    .lf-material-host .lf-action::before { background: Highlight !important; }
+    .lf-material-host :is(.lf-control,.lf-scroll):focus-visible { outline-color: Highlight; }
+    .lf-material-host .lf-control[aria-invalid="true"] { border-style: dashed; }
+    .lf-material-host .lf-choice input[role="switch"] { appearance: auto; }
+    .lf-material-host .lf-choice input[role="switch"]::after { content: none; }
+    .lf-material-host .lf-dialog::backdrop { background: Canvas; }
+}
+.lf-material-host .lf-action:disabled {
+    color: var(--lf-secondary);
+    background: var(--lf-disabled-surface);
+    border-color: var(--lf-control);
+    border-style: dashed;
+}

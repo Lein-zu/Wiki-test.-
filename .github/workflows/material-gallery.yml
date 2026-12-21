@@ -1,0 +1,54 @@
+name: Loreforge component gallery
+on:
+  push:
+    branches: ['design/windows-native-mica']
+    paths: ['rust-app/src/material/**', 'rust-app/examples/material_gallery.rs', 'rust-app/gallery/**', 'rust-app/tests/material_gallery.py', 'rust-app/Cargo.toml', 'docs/design/phase-a/tokens.json', '.github/workflows/material-gallery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gallery:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: rust-app
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
+      - name: Format inspection
+        run: |
+          cargo fmt --all
+          git diff -- rust-app/examples/material_gallery.rs rust-app/src/material/mod.rs > target-format.patch
+          cat target-format.patch
+      - name: Check and build gallery
+        run: |
+          node ../docs/design/phase-a/check.mjs
+          node gallery/generate-tokens.mjs --check
+          cargo clippy --locked --target wasm32-unknown-unknown --example material_gallery -- -D warnings
+          cargo install wasm-bindgen-cli --locked --version 0.2.130
+          bash gallery/build.sh
+      - name: Exercise gallery components
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 tests/material_gallery.py
+      - name: Build production and inspect isolation
+        run: |
+          cargo install trunk --version 0.21.14 --locked
+          trunk build --release --locked
+          test ! -e dist/gallery.css
+          test ! -e dist/tokens.css
+          test ! -e dist/controls.css
+          ! grep -a -q 'Loreforge · Component gallery' dist/*.wasm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-b-format-and-gallery
+          path: |
+            rust-app/target-format.patch
+            rust-app/target/material-gallery-evidence/
+          if-no-files-found: warn
