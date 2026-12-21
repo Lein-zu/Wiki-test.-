@@ -107,10 +107,10 @@ pub(super) fn Restore(a: AtlasState) -> impl IntoView {
     view! {
     <div hidden=move||v.offer.with(Option::is_none)>
     {move||v.offer.get().map(|s|if v.saved.with(|d|d.as_ref().is_some_and(|d|d.view.token==s.origin)){"Unfinished sketch"}else{"Map changed since sketch. Review recovered coordinates before applying."})}
-    <button disabled=move||a.historical() on:click=move|_|if let Some(s)=v.offer.get_untracked(){
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move||a.historical() on:click=move|_|if let Some(s)=v.offer.get_untracked(){
     v.tool.set(s.tool);v.name.set(s.name);a.filter_layer.set(s.layer);v.knots.set(s.knots);v.offer.set(None)
     }>"Resume sketch"</button>
-    <button on:click=move|_|if confirm("Delete the recovered sketch?"){v.offer.set(None)}>"Discard sketch"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move|_|if confirm("Delete the recovered sketch?"){v.offer.set(None)}>"Discard sketch"</button>
     </div>
     <span hidden=move||!risk.get()>{move||if pending.get(){"Protecting sketch…"}else{"Sketch unsaved. Finish before leaving."}}</span>
     }

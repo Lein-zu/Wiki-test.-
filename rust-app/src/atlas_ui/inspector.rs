@@ -36,13 +36,13 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
             <h2>"Features"</h2>
             <div class="atlas-fields">
                 <label>"Search by name"
-                    <input type="search" prop:value=move || state.filter.get() on:input=move |ev| {
+                    <input class:lf-control=true data-surface="well" type="search" prop:value=move || state.filter.get() on:input=move |ev| {
                         state.filter.set(event_target_value(&ev));
                         state.page.set(0);
                     }/>
                 </label>
                 <label>"Layer"
-                    <select aria-label="Filter by layer" on:change=move |ev| {
+                    <select class:lf-control=true data-surface="well" aria-label="Filter by layer" on:change=move |ev| {
                         state.filter_layer.set(event_target_value(&ev)); state.page.set(0);
                     }>
                         <option value="" prop:selected=move || state.filter_layer.with(String::is_empty)>"All layers"</option>
@@ -53,7 +53,7 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                     </select>
                 </label>
                 <label>"Type"
-                    <select aria-label="Filter by type" on:change=move |ev| {
+                    <select class:lf-control=true data-surface="well" aria-label="Filter by type" on:change=move |ev| {
                         state.filter_kind.set(event_target_value(&ev)); state.page.set(0);
                     }>
                         <option value="" prop:selected=move || state.filter_kind.with(String::is_empty)>"All types"</option>
@@ -64,20 +64,20 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                 </label>
             </div>
             <div class="controls">
-                <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                     on:click=move |_| state.sketch_begin(Kind::Marker, None)>"New marker"</button>
-                <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                     on:click=move |_| state.sketch_begin(Kind::Line, None)>"New polyline"</button>
-                <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                     on:click=move |_| state.sketch_begin(Kind::Territory, None)>"New territory"</button>
             </div>
             <Show when=move || state.sketch.with(Option::is_some) fallback=move || view! {
                 <div class="controls">
-                    <button disabled=move || editor.busy.get() on:click=move |_| {
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() on:click=move |_| {
                         state.measurement.set(Measurement::Off);
                         state.topology.update(|mode| *mode = if matches!(mode, Topology::Move(_)) { Topology::Select } else { Topology::Move(None) });
                     }>{move || if matches!(state.topology.get(), Topology::Move(_)) { "Cancel move" } else { "Move vertex" }}</button>
-                    <button disabled=move || editor.busy.get() on:click=move |_| {
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() on:click=move |_| {
                         state.measurement.set(Measurement::Off);
                         state.topology.update(|mode| *mode = if *mode == Topology::Split { Topology::Select } else { Topology::Split });
                     }>{move || if state.topology.get() == Topology::Split { "Cancel split" } else { "Split edge" }}</button>
@@ -115,9 +115,9 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                             <p>{label}" · "{details}</p>
                             <p hidden=!hidden>"This layer is hidden. Enable it in map settings to see this feature."</p>
                             <div class="controls">
-                                <button disabled=move || editor.busy.get() on:click=move |_| state.sketch_begin(Kind::Marker, Some(edit_id.clone()))>"Edit feature"</button>
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() on:click=move |_| state.sketch_begin(Kind::Marker, Some(edit_id.clone()))>"Edit feature"</button>
                                 {article.map(|id| view! {
-                                    <button disabled=move || editor.locked() on:click=move |_| {
+                                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| {
                                         let id = id.clone();
                                         editor.run(async move {
                                             editor.open_stable(&id).await?;
@@ -125,8 +125,8 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                                         });
                                     }>"Open linked article"</button>
                                 })}
-                                <button disabled=move || editor.busy.get() on:click=move |_| removing.update(|v| *v = !*v)>"Delete feature…"</button>
-                                <button hidden=move || !removing.get() disabled=move || editor.busy.get() on:click=move |_| {
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="danger" disabled=move || editor.busy.get() on:click=move |_| removing.update(|v| *v = !*v)>"Delete feature…"</button>
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || !removing.get() disabled=move || editor.busy.get() on:click=move |_| {
                                     removing.set(false);
                                     state.edit(Edit::DeleteFeature { era: era_id.clone(), id: id.clone() });
                                 }>"Confirm feature deletion"</button>
@@ -139,8 +139,8 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
             </Show>
             <div class="controls">
                 <span>{move || format!("{} matching features", count.get())}</span>
-                <button disabled=move || state.page.get() == 0 on:click=move |_| state.page.update(|p| *p = p.saturating_sub(PAGE))>"Previous"</button>
-                <button disabled={move || state.page.get() + PAGE >= count.get()} on:click=move |_| state.page.update(|p| *p += PAGE)>"Next"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.page.get() == 0 on:click=move |_| state.page.update(|p| *p = p.saturating_sub(PAGE))>"Previous"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled={move || state.page.get() + PAGE >= count.get()} on:click=move |_| state.page.update(|p| *p += PAGE)>"Next"</button>
             </div>
             <nav class="atlas-results" aria-label="Feature results">
                 {move || state.open.with(|map| map.as_ref().map(|map| {
@@ -152,7 +152,7 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                             let anchor = feature.shape.vertices().next().and_then(|id| era.vertices.get(id)).copied();
                             let active = id.clone();
                             view! {
-                                <button class:active=move || state.selected.with(|current| *current == active)
+                                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" class:active=move || state.selected.with(|current| *current == active)
                                     disabled=move || editor.busy.get() on:click=move |_| {
                                         state.selected.set(id.clone());
                                         if let Some(p) = anchor { state.center(p); }
@@ -190,11 +190,11 @@ fn SketchForm(state: AtlasState) -> impl IntoView {
             <h3>{move || state.sketch.with(|s| s.as_ref().map(|s| s.kind.name()))}</h3>
             <p>"Click the map or use a coordinate to add a point. Drag or use the arrow keys to pan."</p>
             <label>"Name"
-                <input required maxlength="100" disabled=disabled prop:value=move || state.sketch.with(|s| s.as_ref().map(|s| s.name.clone()))
+                <input class:lf-control=true data-surface="well" required maxlength="100" disabled=disabled prop:value=move || state.sketch.with(|s| s.as_ref().map(|s| s.name.clone()))
                     on:input=move |ev| state.sketch_update(|s| s.name = event_target_value(&ev))/>
             </label>
             <label>"Layer"
-                <select disabled=disabled on:change=move |ev| state.sketch_update(|s| s.layer = event_target_value(&ev))>
+                <select class:lf-control=true data-surface="well" disabled=disabled on:change=move |ev| state.sketch_update(|s| s.layer = event_target_value(&ev))>
                     {move || state.open.with(|map| map.as_ref().map(|map| state.epoch_era(map, &state.era.get())
                         .layers.iter().map(|layer| {
                             let id = layer.id.clone();
@@ -208,40 +208,40 @@ fn SketchForm(state: AtlasState) -> impl IntoView {
                 state.sketch.with(|s| s.as_ref().is_some_and(|s| era.layers.iter().any(|l|l.id==s.layer && !l.visible)))
             }))>"This feature will be on a hidden layer."</p>
             <label>"Article slug"
-                <input maxlength="100" disabled=disabled placeholder="article-slug"
+                <input class:lf-control=true data-surface="well" maxlength="100" disabled=disabled placeholder="article-slug"
                     prop:value=move || state.sketch.with(|s| s.as_ref().map(|s| s.slug.clone()))
                     on:input=move |ev| state.sketch_update(|s| s.slug = event_target_value(&ev))/>
             </label>
             <Show when=move || state.sketch.with(|s| s.as_ref().is_some_and(|s| s.article.is_some()))>
-                <button type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| { s.article = None; s.slug.clear(); })>"Remove article link"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| { s.article = None; s.slug.clear(); })>"Remove article link"</button>
             </Show>
             <div class="controls">
                 <label>"Fill"
-                    <input type="color" disabled=disabled prop:value=move || style().fill
+                    <input class:lf-native-choice=true type="color" disabled=disabled prop:value=move || style().fill
                         on:input=move |ev| state.sketch_update(|s| s.style.fill = event_target_value(&ev))/>
                 </label>
                 <label>"Border"
-                    <input type="color" disabled=disabled prop:value=move || style().stroke
+                    <input class:lf-native-choice=true type="color" disabled=disabled prop:value=move || style().stroke
                         on:input=move |ev| state.sketch_update(|s| s.style.stroke = event_target_value(&ev))/>
                 </label>
             </div>
             <label>"Fill opacity"
-                <input type="range" min="0" max="1" step=".05" disabled=disabled prop:value=move || style().opacity.to_string()
+                <input class:lf-native-choice=true type="range" min="0" max="1" step=".05" disabled=disabled prop:value=move || style().opacity.to_string()
                     on:input=move |ev| state.sketch_update(|s| if let Ok(v) = event_target_value(&ev).parse() { s.style.opacity = v; })/>
             </label>
             <label>"Border opacity"
-                <input type="range" min="0" max="1" step=".05" disabled=disabled prop:value=move || style().stroke_opacity.to_string()
+                <input class:lf-native-choice=true type="range" min="0" max="1" step=".05" disabled=disabled prop:value=move || style().stroke_opacity.to_string()
                     on:input=move |ev| state.sketch_update(|s| if let Ok(v) = event_target_value(&ev).parse() { s.style.stroke_opacity = v; })/>
             </label>
             <label>"Border width"
-                <input type="range" min="0" max="24" step=".5" disabled=disabled prop:value=move || style().width.to_string()
+                <input class:lf-native-choice=true type="range" min="0" max="24" step=".5" disabled=disabled prop:value=move || style().width.to_string()
                     on:input=move |ev| state.sketch_update(|s| if let Ok(v) = event_target_value(&ev).parse() { s.style.width = v; })/>
             </label>
-            <label><input type="checkbox" disabled=disabled prop:checked=move || style().label
+            <label><input class:lf-native-choice=true type="checkbox" disabled=disabled prop:checked=move || style().label
                 on:change=move |ev| state.sketch_update(|s| s.style.label = event_target_checked(&ev))/>"Show label"</label>
             <Show when=move || state.sketch.with(|s| s.as_ref().is_some_and(|s| s.kind == Kind::Marker))>
                 <label>"Icon"
-                    <select disabled=disabled on:change=move |ev| {
+                    <select class:lf-control=true data-surface="well" disabled=disabled on:change=move |ev| {
                         let icon = match event_target_value(&ev).as_str() {
                             "Diamond" => Icon::Diamond, "Square" => Icon::Square, "Star" => Icon::Star, _ => Icon::Circle,
                         };
@@ -254,11 +254,11 @@ fn SketchForm(state: AtlasState) -> impl IntoView {
                     </select>
                 </label>
             </Show>
-            <label><input type="checkbox" disabled=disabled prop:checked=move || state.sketch.with(|s| s.as_ref().is_some_and(|s| s.snap))
+            <label><input class:lf-native-choice=true type="checkbox" disabled=disabled prop:checked=move || state.sketch.with(|s| s.as_ref().is_some_and(|s| s.snap))
                 on:change=move |ev| state.sketch_update(|s| s.snap = event_target_checked(&ev))/>"Share nearby vertices"</label>
             <Show when=move || state.sketch.with(|s| s.as_ref().is_some_and(|s| s.kind == Kind::Territory))>
                 <label>"Drawing ring"
-                    <select disabled=disabled on:change=move |ev| {
+                    <select class:lf-control=true data-surface="well" disabled=disabled on:change=move |ev| {
                         let value = event_target_value(&ev);
                         if let Some((part, ring)) = value.split_once(':') {
                             if let Ok(part) = part.parse() {
@@ -278,15 +278,15 @@ fn SketchForm(state: AtlasState) -> impl IntoView {
                     </select>
                 </label>
                 <div class="controls">
-                    <button type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| s.append_part(true))>"Add hole"</button>
-                    <button type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| s.append_part(false))>"Add territory part"</button>
-                    <button type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| s.remove_ring())>"Remove active ring"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| s.append_part(true))>"Add hole"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| s.append_part(false))>"Add territory part"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| s.remove_ring())>"Remove active ring"</button>
                 </div>
             </Show>
             <div class="controls">
-                <button type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| { if let Some(r) = s.ring() { r.pop(); } })>"Remove last point"</button>
-                <button type="submit" disabled=move || disabled() || stale()>"Apply feature"</button>
-                <button type="button" disabled=disabled on:click=move |_| state.sketch_cancel()>"Discard sketch"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| state.sketch_update(|s| { if let Some(r) = s.ring() { r.pop(); } })>"Remove last point"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" type="submit" disabled=move || disabled() || stale()>"Apply feature"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| state.sketch_cancel()>"Discard sketch"</button>
             </div>
             <p role="status" hidden=move || !stale()>"This sketch starts from a previous revision. Its points remain visible for reference."</p>
         </form>
@@ -295,6 +295,7 @@ fn SketchForm(state: AtlasState) -> impl IntoView {
 
 #[component]
 pub(super) fn MapSettings(state: AtlasState) -> impl IntoView {
+    let sections = expect_context::<crate::panels::Panels>().sections;
     let title = RwSignal::new(String::new());
     let unit = RwSignal::new(String::new());
     let scale = RwSignal::new(String::new());
@@ -312,44 +313,46 @@ pub(super) fn MapSettings(state: AtlasState) -> impl IntoView {
         delete_era.set(false);
     });
     view! {
-        <details class="atlas-settings">
-            <summary>"Map settings, eras and layers"</summary>
+        <details class="atlas-settings lf-section" open=move || sections.atlas_settings.get() on:toggle=move |ev| crate::panels::section_toggled(sections.atlas_settings, &ev)>
+            <summary>"Map settings and eras"</summary>
             <form class="controls" on:submit=move |ev| {
                 ev.prevent_default();
                 if let Ok(units_per_pixel) = scale.get_untracked().parse() {
                     state.edit(Edit::Settings { title: title.get_untracked(), unit: unit.get_untracked(), units_per_pixel });
                 }
             }>
-                <label>"Map name" <input required disabled=disabled prop:value=move || title.get()
+                <label>"Map name" <input class:lf-control=true data-surface="well" required disabled=disabled prop:value=move || title.get()
                     on:input=move |ev| title.set(event_target_value(&ev))/></label>
-                <label>"Distance unit" <input required disabled=disabled maxlength="32" prop:value=move || unit.get()
+                <label>"Distance unit" <input class:lf-control=true data-surface="well" required disabled=disabled maxlength="32" prop:value=move || unit.get()
                     on:input=move |ev| unit.set(event_target_value(&ev))/></label>
-                <label>"Units per image pixel" <input required type="number" step="any" min="0.000000000001"
+                <label>"Units per image pixel" <input class:lf-control=true data-surface="well" required type="number" step="any" min="0.000000000001"
                     disabled=disabled prop:value=move || scale.get() on:input=move |ev| scale.set(event_target_value(&ev))/></label>
-                <button disabled=disabled>"Apply map settings"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" disabled=disabled>"Apply map settings"</button>
             </form>
             <div class="controls">
-                <label>"Era name" <input disabled=disabled prop:value=move || era_name.get()
+                <label>"Era name" <input class:lf-control=true data-surface="well" disabled=disabled prop:value=move || era_name.get()
                     on:input=move |ev| era_name.set(event_target_value(&ev))/></label>
-                <button disabled=disabled on:click=move |_| state.edit(Edit::RenameEra {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=disabled on:click=move |_| state.edit(Edit::RenameEra {
                     era: state.era.get_untracked(), name: era_name.get_untracked(),
                 })>"Rename era"</button>
-                <button disabled=disabled on:click=move |_| state.edit(Edit::ForkEra {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=disabled on:click=move |_| state.edit(Edit::ForkEra {
                     from: state.era.get_untracked(), name: era_name.get_untracked(),
                 })>"Copy to new era"</button>
-                <button disabled=move || disabled() || state.open.with(|m| m.as_ref().is_none_or(|m| m.map.eras.len() < 2))
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="danger" disabled=move || disabled() || state.open.with(|m| m.as_ref().is_none_or(|m| m.map.eras.len() < 2))
                     on:click=move |_| delete_era.update(|v| *v = !*v)>"Delete era…"</button>
-                <button hidden=move || !delete_era.get() disabled=disabled
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="danger" hidden=move || !delete_era.get() disabled=disabled
                     on:click=move |_| state.edit(Edit::DeleteEra { era: state.era.get_untracked() })>"Confirm era deletion"</button>
             </div>
-            <h3>"Layers"</h3>
+        </details>
+        <details class="lf-atlas-layers lf-section" open=move || sections.atlas_layers.get() on:toggle=move |ev| crate::panels::section_toggled(sections.atlas_layers, &ev)>
+            <summary>"Layers"</summary>
             <form class="controls" on:submit=move |ev| {
                 ev.prevent_default();
                 state.edit(Edit::AddLayer { era: state.era.get_untracked(), name: layer_name.get_untracked() });
             }>
-                <label>"Layer name" <input disabled=disabled required prop:value=move || layer_name.get()
+                <label>"Layer name" <input class:lf-control=true data-surface="well" disabled=disabled required prop:value=move || layer_name.get()
                     on:input=move |ev| layer_name.set(event_target_value(&ev))/></label>
-                <button disabled=disabled>"Add layer"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=disabled>"Add layer"</button>
             </form>
             <ul class="atlas-layers">
                 {move || state.open.with(|map| map.as_ref().map(|map| {
@@ -372,26 +375,26 @@ pub(super) fn MapSettings(state: AtlasState) -> impl IntoView {
                         let upper = id.clone();
                         view! {
                             <li class="controls">
-                                <label><input type="checkbox" prop:checked=visible disabled=disabled
+                                <label><input class:lf-native-choice=true type="checkbox" prop:checked=visible disabled=disabled
                                     on:change=move |ev| {
                                         let mut layer = for_visibility.clone();
                                         layer.visible = event_target_checked(&ev);
                                         state.edit(Edit::SetLayer { era: visibility_era.clone(), layer });
                                     }/>"Visible"</label>
-                                <label>"Layer name" <input disabled=disabled prop:value=move || rename.get()
+                                <label>"Layer name" <input class:lf-control=true data-surface="well" disabled=disabled prop:value=move || rename.get()
                                     on:input=move |ev| rename.set(event_target_value(&ev))/></label>
-                                <button disabled=disabled on:click=move |_| {
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=disabled on:click=move |_| {
                                     let mut layer = for_rename.clone();
                                     layer.name = rename.get_untracked();
                                     state.edit(Edit::SetLayer { era: rename_era.clone(), layer });
                                 }>"Rename"</button>
-                                <button disabled=move || disabled() || top on:click=move |_| state.edit(Edit::ShiftLayer {
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || disabled() || top on:click=move |_| state.edit(Edit::ShiftLayer {
                                     era: upper_era.clone(), id: upper.clone(), up: true,
                                 })>"Raise"</button>
-                                <button disabled=move || disabled() || index == 0 on:click=move |_| state.edit(Edit::ShiftLayer {
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || disabled() || index == 0 on:click=move |_| state.edit(Edit::ShiftLayer {
                                     era: lower_era.clone(), id: lower.clone(), up: false,
                                 })>"Lower"</button>
-                                <button disabled=disabled on:click=move |_| state.edit(Edit::DeleteLayer { era: era.clone(), id: id.clone() })>"Remove empty layer"</button>
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="danger" disabled=disabled on:click=move |_| state.edit(Edit::DeleteLayer { era: era.clone(), id: id.clone() })>"Remove empty layer"</button>
                             </li>
                         }
                     }).collect_view()

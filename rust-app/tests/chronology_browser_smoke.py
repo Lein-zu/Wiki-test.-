@@ -180,6 +180,13 @@ with sync_playwright() as playwright:
     calendar.get_by_role("button", name="Calculate", exact=True).click()
     expect(calendar.locator("output")).to_contain_text("60 elapsed ticks")
     expect(calendar.locator("output")).to_contain_text("0 completed years")
+    calendar.locator("summary").click()
+    expect(calendar.get_by_label("Date", exact=True)).to_be_hidden()
+    calendar.locator("summary").click()
+    expect(calendar.get_by_label("Date", exact=True)).to_have_value("coast/original/1/1/1")
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        calendar.scroll_into_view_if_needed()
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-calendar.png")
     calendar.get_by_label("Date", exact=True).fill("world@-100")
     expect(calendar.get_by_role("button", name="Inspect result date")).to_be_disabled()
 

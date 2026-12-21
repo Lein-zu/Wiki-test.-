@@ -503,15 +503,15 @@ pub(super) fn Launch(
     let locked = move || state.editor.locked() || state.historical();
     view! {
     <div class="lf-vector-launch">
-    <button aria-controls="vector-create" aria-expanded=move||vector_launch.get().to_string()
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-controls="vector-create" aria-expanded=move||vector_launch.get().to_string()
         on:click=move|_|vector_launch.update(|open|*open = !*open)>"Vector maps"</button>
     <div id="vector-create" hidden=move||!vector_launch.get()>
-    <label>"Width" <input type="number" min="1" prop:value=move||w.get() on:input=move|e|w.set(event_target_value(&e).parse().unwrap_or(0))/></label>
-    <label>"Height" <input type="number" min="1" prop:value=move||h.get() on:input=move|e|h.set(event_target_value(&e).parse().unwrap_or(0))/></label>
-    <button disabled=locked on:click=move|_|{let mut name=title.get_untracked();if name.trim().is_empty(){name="Untitled map".into()}state.invoke_vector(Request::New{title:name,extent:Raster{width:w.get_untracked(),height:h.get_untracked()}})}>"New vector map"</button>
-    <button disabled=locked on:click=move|_|state.invoke_vector(Request::Practice)>"Practice · Canal districts"</button>
+    <label>"Width" <input class:lf-control=true data-surface="well" type="number" min="1" prop:value=move||w.get() on:input=move|e|w.set(event_target_value(&e).parse().unwrap_or(0))/></label>
+    <label>"Height" <input class:lf-control=true data-surface="well" type="number" min="1" prop:value=move||h.get() on:input=move|e|h.set(event_target_value(&e).parse().unwrap_or(0))/></label>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" disabled=locked on:click=move|_|{let mut name=title.get_untracked();if name.trim().is_empty(){name="Untitled map".into()}state.invoke_vector(Request::New{title:name,extent:Raster{width:w.get_untracked(),height:h.get_untracked()}})}>"New vector map"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=locked on:click=move|_|state.invoke_vector(Request::Practice)>"Practice · Canal districts"</button>
     <Show when=move||state.open.with(Option::is_some)>
-    <button disabled=move||locked()||state.open.with(|o|o.as_ref().is_none_or(|m|m.dirty)) on:click=move|_|{
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move||locked()||state.open.with(|o|o.as_ref().is_none_or(|m|m.dirty)) on:click=move|_|{
     if let Some(m)=state.map(){
     let path=state.editor.workspace.with_untracked(|w|w.path.clone());
     let check=window().local_storage().ok().flatten().is_some_and(|s|m.map.eras.iter().all(|e|matches!(s.get_item(&format!("loreforge-atlas-sketch/v1/{path}/{}/{}",m.map.id,e.id)),Ok(None))));
@@ -571,47 +571,47 @@ pub(super) fn Studio(state: AtlasState, inspector_open: RwSignal<bool>) -> impl 
             }
         }>
     <div class="vector-row">
-    <button on:click=move|_|v.focus.update(|x|*x = !*x)>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
-    <button aria-pressed=move || inspector_open.get().to_string()
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move|_|v.focus.update(|x|*x = !*x)>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-pressed=move || inspector_open.get().to_string()
         on:click=move |_| toggle.0.run(())>"Vector inspector"</button>
-    <button hidden=move || a.historical() aria-controls="lf-drawing" aria-expanded=move || tools_open.get().to_string()
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || a.historical() aria-controls="lf-drawing" aria-expanded=move || tools_open.get().to_string()
         on:click=move |_| tools_open.update(|open| *open = !*open)>{move || if tools_open.get() {"Hide drawing tools"} else {"Drawing tools"}}</button>
-    <button hidden=move || tools_open.get() || a.historical() popovertarget="lf-quick-draw"
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || tools_open.get() || a.historical() popovertarget="lf-quick-draw"
         aria-label="Quick drawing tools">{move || v.tool.get()}" ▾"</button>
     <Show when=move || !tools_open.get() && !a.historical()>
     <div id="lf-quick-draw" popover="auto" class="lf-quick" role="group" aria-label="Drawing modes">
         {tools::TOOLS.into_iter().map(|t|view!{
-            <button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string()
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string()
                 on:click=move|_|v.mode(t)>{t}</button>
         }).collect_view()}
     </div>
     </Show>
-    <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
-    <button on:click=move|_|a.zoom_vector(0.,None)>"Fit"</button>
-    <button aria-label="Zoom in" on:click=move|_|a.zoom_vector(1.25,None)>"+"</button>
-    <select aria-label="Vector era" disabled=move||a.editor.busy.get()||v.preview.with(Option::is_some)||a.editor.sketch_at_risk.get() on:change=move|ev|a.choose_era(&event_target_value(&ev))>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move|_|a.zoom_vector(0.,None)>"Fit"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-label="Zoom in" on:click=move|_|a.zoom_vector(1.25,None)>"+"</button>
+    <select class:lf-control=true data-surface="well" aria-label="Vector era" disabled=move||a.editor.busy.get()||v.preview.with(Option::is_some)||a.editor.sketch_at_risk.get() on:change=move|ev|a.choose_era(&event_target_value(&ev))>
     {move||v.saved.get().map(|d|d.doc.eras.iter().map(|e|view!{<option value=e.id.clone() prop:selected=e.id==a.era.get()>{e.name.clone()}</option>}).collect_view())}
     </select>
-    <button disabled=move||blocked()||!v.can_step(false) on:click=move|_|a.history_vector("undo")>"Undo"</button>
-    <button disabled=move||blocked()||!v.can_step(true) on:click=move|_|a.history_vector("redo")>"Redo"</button>
-    <button disabled=move||blocked()||!v.knots.with(Vec::is_empty)||v.drag.with(Option::is_some) on:click=move|_|a.history_vector("save")>"Save Atlas"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move||blocked()||!v.can_step(false) on:click=move|_|a.history_vector("undo")>"Undo"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move||blocked()||!v.can_step(true) on:click=move|_|a.history_vector("redo")>"Redo"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" disabled=move||blocked()||!v.knots.with(Vec::is_empty)||v.drag.with(Option::is_some) on:click=move|_|a.history_vector("save")>"Save Atlas"</button>
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
     <recovery::Restore a/>
-    <div id="lf-drawing" class="vector-row lf-vector-tools" hidden=move||a.historical() || !tools_open.get()>
-    {tools::TOOLS.into_iter().map(|t|view!{<button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)>{t}</button>}).collect_view()}
+    <div id="lf-drawing" class="vector-row lf-vector-tools lf-material-group" role="group" aria-label="Drawing tools" data-density="compact" data-surface="well" hidden=move||a.historical() || !tools_open.get()>
+    {tools::TOOLS.into_iter().enumerate().map(|(i,t)|view!{<crate::material::Action name=crate::material::Name::new(format!("lf-draw-{i}"),t) surface=crate::material::Surface::Flat intent=crate::material::Intent::Normal state=crate::material::ButtonState {disabled:Some(Signal::derive(blocked)),pressed:Some(Signal::derive(move||v.tool.get()==t)),..Default::default()} activate=Callback::new(move|()|v.mode(t))/>}).collect_view()}
     </div>
     <div class="vector-row" hidden=move||v.knots.with(Vec::is_empty)||v.pencil_drag()||v.preview.with(Option::is_some)>
-    <button disabled=blocked on:click=move|_|a.finish(false,false)>"Finish"</button>
-    <button disabled=blocked on:click=move|_|a.finish(true,false)>"Close path"</button>
-    <button disabled=blocked on:click=move|_|a.finish(true,true)>"Add island or hole"</button>
-    <button disabled=move||blocked()||!v.can_step(false) on:click=move|_|a.history_vector("undo")>"Back one point"</button>
-    <button disabled=blocked on:click=move|_|v.cancel()>"Cancel sketch"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=blocked on:click=move|_|a.finish(false,false)>"Finish"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=blocked on:click=move|_|a.finish(true,false)>"Close path"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=blocked on:click=move|_|a.finish(true,true)>"Add island or hole"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move||blocked()||!v.can_step(false) on:click=move|_|a.history_vector("undo")>"Back one point"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=blocked on:click=move|_|v.cancel()>"Cancel sketch"</button>
     </div>
     <div class="vector-row" hidden=move||v.preview.with(Option::is_none)>
     <strong>{move||v.preview.get().map(|d|d.view.notice.clone())}</strong>
-    <button disabled=move||a.editor.busy.get() on:click=move|_|if let Some(d)=v.preview.get_untracked(){a.invoke_vector(Request::Apply{receipt:d.view.token.clone()})}>"Apply preview"</button>
-    <button disabled=move||a.editor.busy.get() on:click=move|_|v.preview.set(None)>"Cancel preview"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" disabled=move||a.editor.busy.get() on:click=move|_|if let Some(d)=v.preview.get_untracked(){a.invoke_vector(Request::Apply{receipt:d.view.token.clone()})}>"Apply preview"</button>
+    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move||a.editor.busy.get() on:click=move|_|v.preview.set(None)>"Cancel preview"</button>
     </div>
     <small hidden=move||a.historical()||v.preview.with(Option::is_some)>{move||match v.tool.get().as_str(){
         "Select" if v.selection.with(Vec::is_empty)=>"Click an object or its outline. Alt-click cycles overlaps. Shift-click adds to the selection.",

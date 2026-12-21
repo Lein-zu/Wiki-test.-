@@ -12,33 +12,33 @@ Use each name below prefixed with `--lf-` under one shell root including overlay
 |---|---|---|---|
 | base | #F2EBF3 | #211C24 | window underlay |
 | title | #FFFAFA | #2B2430 | caption tint where supported |
-| menu | #F2EBF3 | #2B2430 | menu bar |
-| rail | #F2EBF3 | #211C24 | activity bar |
-| rail-ink | #38293B | #F2EBF3 | rail symbols |
-| navigator | #F2EBF3 | #2B2430 | tree |
+| menu | #EEE7F5 | #2B2430 | menu bar |
+| rail | #E9E4FA | #211C24 | activity bar |
+| rail-ink | #40364E | #F2EBF3 | rail symbols |
+| navigator | #EEE7F5 | #2B2430 | tree |
 | inspector | #F2EBF3 | #2B2430 | properties |
 | paper | #FFFBFC | #241E28 | article, code, fields, text dialog body |
-| tab-idle | #F0E5F0 | #302635 | inactive strip |
+| tab-idle | #EEE7F5 | #302635 | inactive strip |
 | toolbar | #F2EBF3 | #2B2430 | contextual tools |
-| dropdown | #F7EFF7 | #382D3C | menus, completion, floating tools |
-| context | #F5ECF2 | #382D3C | row actions and contextual menus |
-| popover | #F7EFF7 | #3A2F40 | New, palette shell and temporary panel |
-| selection | #E9D9E8 | #44334A | active tree row, checked state, selected result |
+| dropdown | #F5EFFB | #382D3C | menus, completion, floating tools |
+| context | #EEE7F5 | #382D3C | row actions and contextual menus |
+| popover | #F5EFFB | #3A2F40 | New, palette shell and temporary panel |
+| selection | #E9E4FA | #44334A | active tree row, checked state, selected result |
 | status | #F2EBF3 | #2B2430 | footer |
-| ink | #38293B | #F2EBF3 | primary |
-| prose | #38293B | #F2EBF3 | long-form reading |
-| secondary | #6C596F | #C6B4CA | supporting text |
+| ink | #40364E | #F2EBF3 | primary |
+| prose | #40364E | #F2EBF3 | long-form reading |
+| secondary | #60536C | #C6B4CA | supporting text |
 | rule | #D5C8D8 | #534458 | decorative dividers |
-| control | #8D778F | #A58CA9 | essential edges and resize affordance |
-| accent | #973681 | #EE82C3 | actions and active tab marker |
+| control | #79658A | #B59AC2 | essential edges and resize affordance |
+| accent | #78388F | #EE82C3 | actions and active tab marker |
 | on-accent | #FFFFFF | #38293B | filled controls |
-| focus | #793AAB | #D7A0F3 | focus on content |
-| link | #315B99 | #9FC5FF | resolved underlined article link |
+| focus | #673487 | #D7A0F3 | focus on content |
+| link | #31558E | #9FC5FF | resolved underlined article link |
 | danger | #922D46 | #FFBBC9 | errors, unresolved links with label |
-| warning | #77470F | #FFD09B | recoverable or uncertain with explanation |
-| success | #35604A | #B9DDC4 | acknowledged success with text |
+| warning | #74410C | #FFD09B | recoverable or uncertain with explanation |
+| success | #305E49 | #B9DDC4 | acknowledged success with text |
 
-Meridian Lilac supersedes the former Pastel role values. The requested brand colors are retained as `--lf-brand-primary` (#C44EB0), `--lf-brand-highlight` (#EE82C3), `--lf-brand-secondary` (#8B54C9), and `--lf-brand-secondary-text` (#7C6980). Use #973681 for filled actions and #6C596F for smaller supporting text, rather than failing the 4.5:1 text threshold. The white and mauve shadows are decorative only; #8D778F identifies actual control edges. Dark and System-dark share a violet-neutral counterpart. The legacy title preset remains an explicit override.
+The generated Phase A registry now resolves the production palette. Brand accents are supplementary; #78388F is the light filled-action role, #60536C is supporting text and #79658A provides essential control edges. Dark and System-dark share the explicit second registry column; title presets remain an override.
 
 Active tab uses title and an accent line. Tooltips use ink with paper foreground. Quiet hover uses a subtle selection tint, press adds a control edge. Selection also uses a check, bold label or geometric marker. Disabled actions retain readable text and expose a reason. Status and notifications pair severity with text. Only subtle dividers may use rule. The prototype border #A5B4A9 on white gives 2.16:1, so use control for field recognition. The eight light title choices are White #FFFFFF, Pale Gold #FFF4CE, Snow #FFFAFA, Antique White #FAEBD7, Ivory #FCF5E5, Seashell #FFF5EE, Lavender Gray #F6F1F4 and Sage #F1F9EC. Store a named preset separately from theme. Changing title does not recolor other surfaces. Dark uses its own title.
 

@@ -98,6 +98,7 @@ fn describe(bounds: Option<Bounds>) -> String {
 
 #[component]
 pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
+    let timeline_tracks_open = expect_context::<crate::panels::Panels>().sections.timeline_tracks;
     let search = RwSignal::new(String::new());
     let status = RwSignal::new(String::new());
     let category = RwSignal::new(String::new());
@@ -329,7 +330,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
     view! {
         <div class="controls chronology-bar lf-aux-toolbar">
             <label>"Axis"
-                <select aria-label="Temporal axis" on:change=move |ev| { state.axis.set(event_target_value(&ev)); state.window.set(Window::default()); }>
+                <select class:lf-control=true data-surface="well" aria-label="Temporal axis" on:change=move |ev| { state.axis.set(event_target_value(&ev)); state.window.set(Window::default()); }>
                     {move || state.open.with(|open| {
                         let mut choices = open.as_ref().map(|open| axes(open)).unwrap_or_default();
                         choices.insert(state.axis.get());
@@ -341,33 +342,33 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                     })}
                 </select>
             </label>
-            <label>"Search events" <input prop:value=move || search.get() on:input=move |ev| search.set(event_target_value(&ev))/></label>
+            <label>"Search events" <input class:lf-control=true data-surface="well" prop:value=move || search.get() on:input=move |ev| search.set(event_target_value(&ev))/></label>
             <label>"Canon"
-                <select aria-label="Canon status" on:change=move |ev| status.set(event_target_value(&ev))>
+                <select class:lf-control=true data-surface="well" aria-label="Canon status" on:change=move |ev| status.set(event_target_value(&ev))>
                     <option value="">"All statuses"</option><option>"Canonical"</option><option>"Disputed"</option>
                     <option>"Hypothetical"</option><option>"Non-canonical"</option>
                 </select>
             </label>
             <label>"Category"
-                <select aria-label="Timeline category" on:change=move |ev| category.set(event_target_value(&ev))>
+                <select class:lf-control=true data-surface="well" aria-label="Timeline category" on:change=move |ev| category.set(event_target_value(&ev))>
                     <option value="">"All categories"</option>
                     {move || state.open.with(|open| open.as_ref().map(|open| open.document.categories.iter()
                         .map(|cat| view! { <option value=cat.id.clone()>{cat.name.clone()}</option> }).collect_view()))}
                 </select>
             </label>
             <label>"View"
-                <select aria-label="Timeline view" on:change=move |ev| mode.set(event_target_value(&ev))>
+                <select class:lf-control=true data-surface="well" aria-label="Timeline view" on:change=move |ev| mode.set(event_target_value(&ev))>
                     <option value="chart">"Timeline"</option><option value="list">"Event list"</option>
                     <option value="table">"Chronological table"</option><option value="undated">"Unplaced events"</option>
                 </select>
             </label>
-            <details class="timeline-groups">
+            <details class="timeline-groups lf-section" open=move || timeline_tracks_open.get() on:toggle=move |ev| crate::panels::section_toggled(timeline_tracks_open, &ev)>
                 <summary>"Tracks"</summary>
                 {move || index.try_with(|index| index.as_ref().map(|index| index.tracks.iter().map(|track| {
                     let name = track.clone();
                     let check = track.clone();
                     view! {
-                        <label><input type="checkbox" prop:checked=move || !collapsed.with(|rows| rows.contains(&check))
+                        <label><input class:lf-native-choice=true type="checkbox" prop:checked=move || !collapsed.with(|rows| rows.contains(&check))
                             on:change=move |ev| collapsed.update(|rows| {
                                 if event_target_checked(&ev) { rows.remove(&name); } else { rows.insert(name.clone()); }
                             })/>{track.clone()}</label>
@@ -377,11 +378,11 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
         </div>
         <Show when=move || mode.with(|s| s == "chart")>
             <div class="controls">
-                <button aria-label="Earlier" on:click=move |_| nav(-1)>"←"</button>
-                <button aria-label="Later" on:click=move |_| nav(1)>"→"</button>
-                <button aria-label="Zoom out" on:click=move |_| zoom(false)>"−"</button>
-                <button aria-label="Zoom in" on:click=move |_| zoom(true)>"+"</button>
-                <button on:click=move |_| index.with_untracked(|i| {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-label="Earlier" on:click=move |_| nav(-1)>"←"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-label="Later" on:click=move |_| nav(1)>"→"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-label="Zoom out" on:click=move |_| zoom(false)>"−"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-label="Zoom in" on:click=move |_| zoom(true)>"+"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| index.with_untracked(|i| {
                     if let Some((start, end)) = i.as_ref().and_then(|i| i.index.extent()) {
                         let padding = ((end - start) / 20).max(10);
                         state.window.set(Window::new(start - padding, end + padding));
@@ -394,9 +395,9 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                         _ => state.editor.message.set("Enter increasing ticks for the visible range.".into()),
                     }
                 }>
-                    <label>"From tick" <input prop:value=move || value_from.get() on:input=move |ev| value_from.set(event_target_value(&ev))/></label>
-                    <label>"To tick" <input prop:value=move || value_to.get() on:input=move |ev| value_to.set(event_target_value(&ev))/></label>
-                    <button>"Go to range"</button>
+                    <label>"From tick" <input class:lf-control=true data-surface="well" prop:value=move || value_from.get() on:input=move |ev| value_from.set(event_target_value(&ev))/></label>
+                    <label>"To tick" <input class:lf-control=true data-surface="well" prop:value=move || value_to.get() on:input=move |ev| value_to.set(event_target_value(&ev))/></label>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal">"Go to range"</button>
                 </form>
             </div>
             <div class="timeline-chart" node_ref=frame tabindex="0" role="region" aria-label="Timeline. Drag, use arrow keys or use plus and minus."
@@ -452,7 +453,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                     let end = if row.timing.is_some_and(|t| t.instant) { "Instant".into() } else { describe(row.timing.and_then(|t| t.end)) };
                     view! {
                         <tr>
-                            <td><button on:click=move |_| state.select(id.clone(), false)>{row.title.clone()}</button></td>
+                            <td><button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| state.select(id.clone(), false)>{row.title.clone()}</button></td>
                             <td>{start}</td><td>{end}</td><td>{row.track.clone()}</td><td>{row.status.clone()}</td>
                         </tr>
                     }
@@ -463,15 +464,15 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
             <ul>{move || visible.try_with(|rows| rows.iter().take(PAGE).map(|row| {
                 let id = row.id.clone();
                 view! {
-                    <li><button on:click=move |_| state.select(id.clone(), false)>{row.title.clone()}</button>
+                    <li><button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| state.select(id.clone(), false)>{row.title.clone()}</button>
                     {format!(" · {} · {}", row.track, row.status)}</li>
                 }
             }).collect_view())}</ul>
         </Show>
         <div class="controls">
             <p hidden=move || !visible.try_with(Vec::is_empty).unwrap_or(true)>"No matching events in this view."</p>
-            <button disabled=move || page.get() == 0 on:click=move |_| page.update(|p| *p = p.saturating_sub(1))>"Previous events"</button>
-            <button disabled=move || visible.try_with(Vec::len).unwrap_or_default() <= PAGE on:click=move |_| page.update(|p| *p += 1)>"More events"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || page.get() == 0 on:click=move |_| page.update(|p| *p = p.saturating_sub(1))>"Previous events"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || visible.try_with(Vec::len).unwrap_or_default() <= PAGE on:click=move |_| page.update(|p| *p += 1)>"More events"</button>
         </div>
     }
 }

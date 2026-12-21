@@ -1,5 +1,5 @@
 /* Shared component styles. The host supplies exactly one inherited token set.
-   Production style.css and its current roles remain untouched during Phase B. */
+   Phase C production adapters and the development gallery share these rules. */
 .lf-material-host {
     color: var(--lf-ink);
     background: var(--lf-base);
@@ -207,6 +207,10 @@
     background: var(--lf-on-accent);
 }
 .lf-material-host input[type="range"] { accent-color: var(--lf-accent); width: 100%; padding: 0; }
+.lf-material-host .lf-native-choice { accent-color: var(--lf-accent); min-inline-size: 16px; }
+.lf-material-host .lf-native-choice:focus-visible { outline:var(--lf-outline) solid var(--lf-focus); outline-offset:var(--lf-outline-gap); }
+.lf-material-host .lf-native-choice[type=checkbox], .lf-material-host .lf-native-choice[type=radio] { min-block-size:16px; margin-inline:2px; }
+.lf-material-host .lf-native-choice[type=color] { border:1px solid var(--lf-control); border-radius:var(--lf-radius); min-block-size:var(--lf-target); background:var(--lf-toolbar); }
 .lf-material-host .lf-range {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

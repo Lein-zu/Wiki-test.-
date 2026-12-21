@@ -279,12 +279,12 @@ pub(crate) fn DateSelector(state: ChronologyState) -> impl IntoView {
                 _ => state.editor.message.set("Enter an axis ID and a signed decimal tick.".into()),
             }
         }>
-            <label>"Historical axis" <input required maxlength="100" prop:value=move || input_axis.get()
+            <label>"Historical axis" <input class:lf-control=true data-surface="well" required maxlength="100" prop:value=move || input_axis.get()
                 on:input=move |ev| input_axis.set(event_target_value(&ev))/></label>
-            <label>"Historical tick" <input required maxlength="32" prop:value=move || ticks.get()
+            <label>"Historical tick" <input class:lf-control=true data-surface="well" required maxlength="32" prop:value=move || ticks.get()
                 on:input=move |ev| ticks.set(event_target_value(&ev))/></label>
-            <button disabled=move || state.editor.busy.get() || state.editor.sketch_at_risk.get()>"Inspect date"</button>
-            <button type="button" disabled=move || state.date.with(Option::is_none)
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.busy.get() || state.editor.sketch_at_risk.get()>"Inspect date"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || state.date.with(Option::is_none)
                 on:click=move |_| state.date.set(None)>"Clear date"</button>
         </form>
     }
@@ -344,25 +344,28 @@ pub(crate) fn ChronologyPanel(
     view! {
         <section class="chronology" aria-label="Chronology" hidden=move || !state.editor.chronology_active.get()>
             <div class="controls chronology-bar">
-                <button disabled=move || state.editor.locked() on:click=move |_| state.reload(None)>"Reload chronology"</button>
-                <button disabled=move || state.editor.locked() || !state.open.with(|o| o.as_ref().is_some_and(|d| d.can_undo && !d.conflict))
+                <crate::material::Action name=crate::material::Name::new("lf-reload-chronology","Reload chronology")
+                    surface=crate::material::Surface::Raised intent=crate::material::Intent::Normal
+                    state=crate::material::ButtonState { disabled:Some(Signal::derive(move || state.editor.locked())), ..Default::default() }
+                    activate=Callback::new(move |()| state.reload(None))/>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked() || !state.open.with(|o| o.as_ref().is_some_and(|d| d.can_undo && !d.conflict))
                     on:click=move |_| state.action(ChronologyAction::Undo)>"Undo"</button>
-                <button disabled=move || state.editor.locked() || !state.open.with(|o| o.as_ref().is_some_and(|d| d.can_redo && !d.conflict))
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked() || !state.open.with(|o| o.as_ref().is_some_and(|d| d.can_redo && !d.conflict))
                     on:click=move |_| state.action(ChronologyAction::Redo)>"Redo"</button>
-                <button disabled=move || state.editor.locked() || !state.open.with(|o| o.as_ref().is_some_and(|d| d.dirty && !d.conflict))
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" disabled=move || state.editor.locked() || !state.open.with(|o| o.as_ref().is_some_and(|d| d.dirty && !d.conflict))
                     on:click=move |_| state.action(ChronologyAction::Save)>"Save chronology"</button>
                 <Show when=move || state.open.with(|o| o.as_ref().is_some_and(|d| d.dirty))>
                     <span>"Recovery saved locally"</span>
-                    <button disabled=move || state.editor.locked() on:click=move |_| discard.update(|open| *open = !*open)>"Discard draft…"</button>
-                    <button hidden=move || !discard.get() disabled=move || state.editor.locked()
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked() on:click=move |_| discard.update(|open| *open = !*open)>"Discard draft…"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="danger" hidden=move || !discard.get() disabled=move || state.editor.locked()
                         on:click=move |_| { discard.set(false); state.action(ChronologyAction::Discard); }>"Confirm discard"</button>
                 </Show>
             </div>
             <Show when=move || state.open.with(|o| o.as_ref().is_some_and(|d| d.conflict))>
                 <p role="alert">"The saved chronology changed on disk. Copy the recovery data before discarding this draft."</p>
-                <button on:click=move |_| show_recovery.update(|open| *open = !*open)>"Show recovery JSON"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| show_recovery.update(|open| *open = !*open)>"Show recovery JSON"</button>
                 <Show when=move || show_recovery.get()>
-                    <textarea aria-label="Recoverable chronology" readonly prop:value=move || state.open.with(|o| o.as_ref()
+                    <textarea class:lf-control=true data-surface="paper" aria-label="Recoverable chronology" readonly prop:value=move || state.open.with(|o| o.as_ref()
                         .and_then(|d| serde_json::to_string_pretty(&d.document).ok()).unwrap_or_default())/>
                 </Show>
             </Show>
@@ -388,15 +391,15 @@ pub(crate) fn ChronologyPanel(
                         };
                         view! {
                             <li>
-                                <button disabled=id.is_empty() on:click=move |_| state.select(id.clone(), true)>{event.clone()}</button>
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=id.is_empty() on:click=move |_| state.select(id.clone(), true)>{event.clone()}</button>
                                 {format!(" {severity} · {} {message}", related.as_deref().unwrap_or_default())}
                             </li>
                         }
                     }).collect_view())}</ul>
                     <div class="controls" hidden=move || diagnostics.with(Vec::len) <= 100>
-                        <button disabled=move || diagnostic_page.get() == 0
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || diagnostic_page.get() == 0
                             on:click=move |_| diagnostic_page.update(|p| *p = p.saturating_sub(1))>"Previous issues"</button>
-                        <button disabled=move || (diagnostic_page.get() + 1) * 100 >= diagnostics.with(Vec::len)
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || (diagnostic_page.get() + 1) * 100 >= diagnostics.with(Vec::len)
                             on:click=move |_| diagnostic_page.update(|p| *p += 1)>"More issues"</button>
                     </div>
                 </details>
@@ -438,18 +441,18 @@ fn SelectedEvent(
                     <p class="chronology-text">{sources}</p>
                     <div class="controls">
                         {date.map(|date| view! {
-                            <button on:click=move |_| state.inspect(date.clone())>"Inspect event date"</button>
+                            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| state.inspect(date.clone())>"Inspect event date"</button>
                         })}
                         {event.articles.into_iter().map(|id| {
                             let title = format!("Open article {}", &id[..8.min(id.len())]);
                             view! {
-                                <button disabled=move || state.editor.locked() on:click=move |_| state.open_article(id.clone())>{title}</button>
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked() on:click=move |_| state.open_article(id.clone())>{title}</button>
                             }
                         }).collect_view()}
                         {event.atlas.into_iter().map(|target| {
                             let label = format!("Open atlas · {}", target.era_id());
                             view! {
-                                <button disabled=move || state.editor.locked() on:click=move |_| atlas.open_history_target(target.clone())>{label}</button>
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked() on:click=move |_| atlas.open_history_target(target.clone())>{label}</button>
                             }
                         }).collect_view()}
                     </div>
@@ -472,7 +475,7 @@ pub(crate) fn ArticleEvents(
             <h2>"Timeline events"</h2>
             <div class="controls">
                 {events.into_iter().map(|(id, title)| view! {
-                    <button disabled=move || state.editor.locked() on:click=move |_| state.enter(Some(id.clone()))>{title}</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked() on:click=move |_| state.enter(Some(id.clone()))>{title}</button>
                 }).collect_view()}
             </div>
         })}

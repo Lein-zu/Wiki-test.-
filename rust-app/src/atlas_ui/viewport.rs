@@ -713,22 +713,22 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
         })
     };
     view! {
-        <div class="controls atlas-tools">
-            <button aria-label="Zoom out" on:click=move |_| scale(0.8)>"−"</button>
-            <button aria-label="Zoom in" on:click=move |_| scale(1.25)>"+"</button>
-            <button class="lf-tool-icon" on:click=move |_| if let Some(map) = state.map() {
+        <div class="controls atlas-tools lf-material-group" data-surface="instrument" data-density="compact" role="group" aria-label="Map instruments">
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-label="Zoom out" on:click=move |_| scale(0.8)>"−"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-label="Zoom in" on:click=move |_| scale(1.25)>"+"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" class="lf-tool-icon" on:click=move |_| if let Some(map) = state.map() {
                 state.camera.update(|cam| cam.fit(map.map.raster));
             }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M12 7l4 5-4 5-4-5z"/><circle cx="12" cy="12" r="9"/></svg>"Fit map"</button>
-            <label><input type="checkbox" prop:checked=move || labels.get()
+            <label><input class:lf-native-choice=true type="checkbox" prop:checked=move || labels.get()
                 on:change=move |ev| labels.set(event_target_checked(&ev))/>"Map labels"</label>
-            <button class="lf-quick-trigger" popovertarget="lf-quick-map">"Map tools"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" class="lf-quick-trigger" popovertarget="lf-quick-map">"Map tools"</button>
             <div id="lf-quick-map" popover="auto" class="lf-quick" role="group" aria-label="Map tools">
-                <button on:click=move |_| scale(0.8)>"Zoom out"</button>
-                <button on:click=move |_| scale(1.25)>"Zoom in"</button>
-                <button on:click=move |_| if let Some(map) = state.map() {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| scale(0.8)>"Zoom out"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| scale(1.25)>"Zoom in"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| if let Some(map) = state.map() {
                     state.camera.update(|cam| cam.fit(map.map.raster));
                 }>"Fit map"</button>
-                <button aria-pressed=move || labels.get().to_string()
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-pressed=move || labels.get().to_string()
                     on:click=move |_| labels.update(|value| *value = !*value)>"Labels"</button>
             </div>
             <form class="controls" on:submit=move |ev| {
@@ -736,12 +736,12 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
                 if let Some(point) = coords() { state.center(point); state.cursor.set(Some(point)); }
                 else { state.editor.message.set("Enter X and Y inside the map.".into()); }
             }>
-                <label>"X" <input type="number" step="any" prop:value=move || x.get()
+                <label>"X" <input class:lf-control=true data-surface="well" type="number" step="any" prop:value=move || x.get()
                     on:input=move |ev| x.set(event_target_value(&ev))/></label>
-                <label>"Y" <input type="number" step="any" prop:value=move || y.get()
+                <label>"Y" <input class:lf-control=true data-surface="well" type="number" step="any" prop:value=move || y.get()
                     on:input=move |ev| y.set(event_target_value(&ev))/></label>
-                <button>"Go to coordinates"</button>
-                <button type="button" disabled=move || state.editor.busy.get()
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal">"Go to coordinates"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || state.editor.busy.get()
                     on:click=move |_| {
                         if let Some(point) = coords() { pick(state, point, None); state.center(point); }
                         else { state.editor.message.set("Enter X and Y inside the map.".into()); }
@@ -861,8 +861,8 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
                 }}
             </svg>
         </div>
-        <div class="controls atlas-readout">
-            <button class="lf-tool-icon" aria-pressed=move || (!matches!(state.measurement.get(), Measurement::Off)).to_string()
+        <div class="controls atlas-readout lf-material-group" data-surface="instrument" role="group" aria-label="Map measures">
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" class="lf-tool-icon" aria-pressed=move || (!matches!(state.measurement.get(), Measurement::Off)).to_string()
                 disabled=move || state.sketch.with(Option::is_some) on:click=move |_| {
                 state.topology.set(Topology::Select);
                 state.measurement.update(|mode| *mode = if matches!(mode, Measurement::Off) { Measurement::Start } else { Measurement::Off });

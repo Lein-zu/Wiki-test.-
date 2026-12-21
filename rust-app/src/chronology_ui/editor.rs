@@ -263,6 +263,7 @@ pub(super) fn RecordEditor(
     state: ChronologyState,
     selected: Signal<Option<Event>>,
 ) -> impl IntoView {
+    let records_open = expect_context::<crate::panels::Panels>().sections.timeline_records;
     let kind = RwSignal::new(None::<Record>);
     let data = RwSignal::new(String::new());
     let identity = RwSignal::new(String::new());
@@ -416,18 +417,20 @@ pub(super) fn RecordEditor(
     };
     view! {
         <section class="chronology-records" aria-label="Chronology records">
+            <details class="lf-section" open=move || records_open.get() on:toggle=move |ev| crate::panels::section_toggled(records_open, &ev)>
+            <summary>"Records and calendars"</summary>
             <div class="controls">
-                <button disabled=move || conflicted() || state.editor.locked() on:click=move |_| {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || conflicted() || state.editor.locked() on:click=move |_| {
                     let event = empty_event(state.axis.get_untracked());
                     quick.load(&event);
                     begin(Record::Event, pretty(&event), event.id);
                 }>"New event"</button>
-                <button disabled=move || conflicted() || state.editor.locked() || selected.with(Option::is_none)
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || conflicted() || state.editor.locked() || selected.with(Option::is_none)
                     on:click=move |_| if let Some(event) = selected.get_untracked() {
                         quick.load(&event);
                         begin(Record::Event, pretty(&event), event.id);
                     }>"Edit selected event"</button>
-                <button disabled=move || conflicted() || state.editor.locked() on:click=move |_| {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || conflicted() || state.editor.locked() on:click=move |_| {
                     let mut calendar = example_calendar(state.axis.get_untracked());
                     if let Some(open) = state.open.get_untracked() {
                         let doc = &open.document;
@@ -437,13 +440,13 @@ pub(super) fn RecordEditor(
                     }
                     begin(Record::Calendar, pretty(&calendar), String::new());
                 }>"New calendar"</button>
-                <button disabled=move || conflicted() || state.editor.locked() on:click=move |_| {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || conflicted() || state.editor.locked() on:click=move |_| {
                     begin(Record::Category, pretty(&Category { id: String::new(), name: String::new(), color: "#81a6e1".into() }), String::new());
                 }>"New category"</button>
             </div>
             <details>
                 <summary>"Calendars, categories and atlas history"</summary>
-                <label>"Find records" <input prop:value=move || filter.get() on:input=move |ev| filter.set(event_target_value(&ev))/></label>
+                <label>"Find records" <input class:lf-control=true data-surface="well" prop:value=move || filter.get() on:input=move |ev| filter.set(event_target_value(&ev))/></label>
                 <ul>{move || {
                     let filter = filter.with(|s| s.trim().to_lowercase());
                     state.open.with(|open| open.as_ref().map(|open| {
@@ -461,16 +464,16 @@ pub(super) fn RecordEditor(
                                     Record::Event => unreachable!(),
                                 };
                                 let id = id.clone();
-                                view! { <li><button disabled=move || conflicted() || state.editor.locked()
+                                view! { <li><button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || conflicted() || state.editor.locked()
                                     on:click=move |_| begin(record, json.clone(), id.clone())>{title}</button></li> }
                             }).collect_view();
                         has_more.set(matches.next().is_some());
                         rows
                     }))
                 }}</ul>
-                <button disabled=move || record_page.get() == 0
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || record_page.get() == 0
                     on:click=move |_| record_page.update(|p| *p = p.saturating_sub(1))>"Previous records"</button>
-                <button disabled=move || !has_more.get()
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || !has_more.get()
                     on:click=move |_| record_page.update(|p| *p += 1)>"More records"</button>
             </details>
             <Show when=move || kind.with(Option::is_some)>
@@ -481,17 +484,17 @@ pub(super) fn RecordEditor(
                         None => "",
                     }}</legend>
                     <Show when=move || kind.get() == Some(Record::Event)>
-                        <button on:click=move |_| switch_mode()>
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| switch_mode()>
                             {move || if advanced.get() { "Show event fields" } else { "Edit full event record" }}
                         </button>
                         <div class="controls">
-                            <label>"Link article by slug" <input prop:value=move || slug.get() on:input=move |ev| slug.set(event_target_value(&ev))/></label>
-                            <button disabled=move || slug.with(|s| s.trim().is_empty()) on:click=move |_| link_article()>"Link wiki article"</button>
+                            <label>"Link article by slug" <input class:lf-control=true data-surface="well" prop:value=move || slug.get() on:input=move |ev| slug.set(event_target_value(&ev))/></label>
+                            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || slug.with(|s| s.trim().is_empty()) on:click=move |_| link_article()>"Link wiki article"</button>
                         </div>
                     </Show>
                     <Show when=move || advanced.get()>
                         <label>"Record JSON"
-                            <textarea class="chronology-json" spellcheck="false" prop:value=move || data.get()
+                            <textarea class:lf-control=true data-surface="paper" class="chronology-json" spellcheck="false" prop:value=move || data.get()
                                 on:input=move |ev| data.set(event_target_value(&ev))/>
                         </label>
                     </Show>
@@ -502,7 +505,7 @@ pub(super) fn RecordEditor(
                             <Text label="Track" value=quick.track/>
                             <Text label="Color (#RRGGBB)" value=quick.color/>
                             <label>"Category"
-                                <select on:change=move |ev| quick.category.set(event_target_value(&ev))>
+                                <select class:lf-control=true data-surface="well" on:change=move |ev| quick.category.set(event_target_value(&ev))>
                                     <option value="" prop:selected=move || quick.category.with(String::is_empty)>"None"</option>
                                     {move || state.open.with(|o| o.as_ref().map(|o| o.document.categories.iter().map(|c| {
                                         view! { <option value=c.id.clone() prop:selected=quick.category.with(|id| id == &c.id)>{c.name.clone()}</option> }
@@ -510,26 +513,26 @@ pub(super) fn RecordEditor(
                                 </select>
                             </label>
                             <label>"Canon"
-                                <select on:change=move |ev| quick.canon.set(event_target_value(&ev))>
+                                <select class:lf-control=true data-surface="well" on:change=move |ev| quick.canon.set(event_target_value(&ev))>
                                     {["Canonical", "Disputed", "Hypothetical", "Non-canonical"].into_iter().map(|choice| view! {
                                         <option prop:selected=move || quick.canon.with(|c| c == choice)>{choice}</option>
                                     }).collect_view()}
                                 </select>
                             </label>
                             <Text label="Date or start" value=quick.start/>
-                            <label><input type="checkbox" prop:checked=move || quick.span.get()
+                            <label><input class:lf-native-choice=true type="checkbox" prop:checked=move || quick.span.get()
                                 on:change=move |ev| quick.span.set(event_target_checked(&ev))/>"Spans time"</label>
                             <Show when=move || quick.span.get()><Text label="End" value=quick.end/></Show>
                         </div>
                         <p>"Use axis@tick or calendar/rule/[era/]year/day/tick-of-day. Empty dates are unknown. Use two dates separated by .. for a range, then ~ and a label for an approximation."</p>
-                        <label>"Description" <textarea prop:value=move || quick.body.get()
+                        <label>"Description" <textarea class:lf-control=true data-surface="paper" prop:value=move || quick.body.get()
                             on:input=move |ev| quick.body.set(event_target_value(&ev))/></label>
                     </Show>
                     <div class="controls">
-                        <button on:click=move |_| save()>"Apply record"</button>
-                        <button on:click=move |_| close()>"Cancel record edits"</button>
-                        <button hidden=move || identity.with(String::is_empty) on:click=move |_| removing.update(|r| *r = !*r)>"Remove record…"</button>
-                        <button hidden=move || !removing.get() on:click=move |_| {
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" on:click=move |_| save()>"Apply record"</button>
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| close()>"Cancel record edits"</button>
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || identity.with(String::is_empty) on:click=move |_| removing.update(|r| *r = !*r)>"Remove record…"</button>
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || !removing.get() on:click=move |_| {
                             if let Some(record) = kind.get_untracked() {
                                 state.edit(ChronologyEdit::Remove { collection: record.collection(), id: identity.get_untracked() }, close);
                             }
@@ -537,6 +540,7 @@ pub(super) fn RecordEditor(
                     </div>
                 </fieldset>
             </Show>
+        </details>
         </section>
     }
 }
@@ -551,11 +555,12 @@ fn enforce_id(expected: &str, actual: &str) -> Result<(), String> {
 
 #[component]
 fn Text(label: &'static str, value: RwSignal<String>) -> impl IntoView {
-    view! { <label>{label} <input prop:value=move || value.get() on:input=move |ev| value.set(event_target_value(&ev))/></label> }
+    view! { <label>{label} <input class:lf-control=true data-surface="well" prop:value=move || value.get() on:input=move |ev| value.set(event_target_value(&ev))/></label> }
 }
 
 #[component]
 pub(super) fn Calculator(state: ChronologyState) -> impl IntoView {
+    let calendar_open = expect_context::<crate::panels::Panels>().sections.calendar;
     let first = RwSignal::new(String::new());
     let second = RwSignal::new(String::new());
     let calendar = RwSignal::new(String::new());
@@ -632,7 +637,7 @@ pub(super) fn Calculator(state: ChronologyState) -> impl IntoView {
         Ok((result, when))
     };
     view! {
-        <details>
+        <details class="lf-section" open=move || calendar_open.get() on:toggle=move |ev| crate::panels::section_toggled(calendar_open, &ev)>
             <summary>"Date conversion, elapsed time and age"</summary>
             <form on:submit=move |ev| {
                 ev.prevent_default();
@@ -650,8 +655,8 @@ pub(super) fn Calculator(state: ChronologyState) -> impl IntoView {
                 </div>
                 <p>"Dates accept axis@tick or calendar/rule/[era/]year/day/tick-of-day."</p>
                 <div class="controls">
-                    <button>"Calculate"</button>
-                    <button type="button" disabled=move || moment.with(Option::is_none)
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal">"Calculate"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || moment.with(Option::is_none)
                         on:click=move |_| if let Some(when) = moment.get_untracked() { state.inspect(when); }>"Inspect result date"</button>
                 </div>
                 <output aria-live="polite">{move || output.get()}</output>

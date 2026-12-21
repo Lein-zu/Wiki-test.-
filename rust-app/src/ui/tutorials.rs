@@ -148,7 +148,7 @@ pub(super) fn TutorialControls(
     view! {
         <section class="tutorials" aria-label="Loreforge tutorials">
             <div class="controls">
-                <button aria-controls="tutorial-content" aria-expanded=move || open.get().to_string()
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-controls="tutorial-content" aria-expanded=move || open.get().to_string()
                     on:click=move |_| {
                         dismiss_welcome();
                         confirm_reset.set(false);
@@ -159,13 +159,13 @@ pub(super) fn TutorialControls(
                     }>"Tutorials"</button>
                 <Show when=move || welcome.get()>
                     <span>"New to Loreforge? Open Tutorials for a walkthrough and a practice world."</span>
-                    <button on:click=move |_| dismiss_welcome()>"Skip onboarding"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| dismiss_welcome()>"Skip onboarding"</button>
                 </Show>
             </div>
             <div id="tutorial-content" hidden=move || !open.get()>
                 <div class="controls">
                     <label for="tutorial-topic">"Topic"</label>
-                    <select id="tutorial-topic" prop:value=move || topic.get().to_string()
+                    <select class:lf-control=true data-surface="well" id="tutorial-topic" prop:value=move || topic.get().to_string()
                         on:change=move |event| {
                             if let Ok(index) = event_target_value(&event).parse::<usize>() {
                                 if index < TOPICS.len() {
@@ -177,17 +177,17 @@ pub(super) fn TutorialControls(
                             view! { <option value=index.to_string() selected=move || topic.get()==index>{*title}</option> }
                         }).collect_view()}
                     </select>
-                    <button disabled=move || topic.get() == 0
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || topic.get() == 0
                         on:click=move |_| topic.update(|index| *index = index.saturating_sub(1))>"Previous topic"</button>
-                    <button disabled=move || topic.get() + 1 == TOPICS.len()
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || topic.get() + 1 == TOPICS.len()
                         on:click=move |_| topic.update(|index| *index = (*index + 1).min(TOPICS.len() - 1))>"Next topic"</button>
-                    <button on:click=move |_| topic.set(0)>"Restart tutorial"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| topic.set(0)>"Restart tutorial"</button>
                 </div>
                 <ol aria-live="polite">
                     {move || TOPICS[topic.get()].1.iter().map(|step| view! { <li>{*step}</li> }).collect_view()}
                 </ol>
                 <div class="controls">
-                    <button hidden=move || topic.get() == 0 || topic.get() == 6
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || topic.get() == 0 || topic.get() == 6
                         disabled=move || editor.locked()
                         on:click=move |_| match topic.get_untracked() {
                             4 => atlas.enter(),
@@ -201,19 +201,19 @@ pub(super) fn TutorialControls(
                             5 => "Go to Timeline",
                             _ => "Go to Wiki",
                         }}</button>
-                    <button disabled=move || editor.locked() || editor.workspace.with(|w| w.generation == 0 || w.is_sample)
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" disabled=move || editor.locked() || editor.workspace.with(|w| w.generation == 0 || w.is_sample)
                         on:click=move |_| open_sample(editor, false)>"Open sample workspace"</button>
-                    <button disabled=move || editor.locked() || editor.workspace.with(|w| w.generation == 0)
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || editor.workspace.with(|w| w.generation == 0)
                         on:click=move |_| confirm_reset.update(|value| *value = !*value)>"Reset sample workspace…"</button>
                 </div>
                 <Show when=move || confirm_reset.get()>
                     <p>"Open a fresh copy of the Sere Basin? Your current practice copy will remain on disk."</p>
                     <div class="controls">
-                        <button disabled=move || editor.locked() on:click=move |_| {
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| {
                             confirm_reset.set(false);
                             open_sample(editor, true);
                         }>"Open fresh copy"</button>
-                        <button on:click=move |_| confirm_reset.set(false)>"Cancel reset"</button>
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| confirm_reset.set(false)>"Cancel reset"</button>
                     </div>
                 </Show>
             </div>

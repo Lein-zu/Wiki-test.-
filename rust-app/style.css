@@ -41,24 +41,13 @@ aside form { display: grid; gap: .45rem; }
 aside .new { width: 100%; margin-block: .75rem; }
 nav { display: grid; gap: .35rem; }
 nav button { text-align: left; overflow-wrap: anywhere; }
-nav button.active { border-color: var(--lf-accent); background: var(--lf-selection); }
-button, input, textarea {
-    font: inherit;
-    color: inherit;
-    background: var(--lf-paper);
-    border: 1px solid var(--lf-control);
-    border-radius: .35rem;
-    padding: .45rem .65rem;
-    min-width: 0;
-}
+
+/* Native fields and actions are explicit material adapters. Timeline event
+   buttons retain their data-driven geometry and color. */
+button, input, textarea, select { font: inherit; color: inherit; min-width: 0; }
 button { cursor: pointer; }
-button:disabled, input:disabled, textarea:disabled { opacity: .55; }
 button:disabled { cursor: default; }
-button:where(:not(.timeline-event)):not(:disabled):hover { background: var(--lf-selection); }
-button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {
-    outline: 2px solid var(--lf-focus);
-    outline-offset: 2px;
-}
+a:focus-visible, summary:focus-visible { outline: var(--lf-outline) solid var(--lf-focus); outline-offset: var(--lf-outline-gap); }
 .editor > input, textarea { display: block; width: 100%; margin: .4rem 0 .8rem; }
 .editor > label, .editor > input { max-width: 28rem; }
 .panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
@@ -98,7 +87,6 @@ small { color: var(--lf-secondary); }
 .atlas-bar > *, .atlas label { min-width: 0; max-width: 100%; }
 .atlas [role="alert"] { color: var(--lf-warning); }
 .atlas label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
-.atlas select { font: inherit; color: inherit; background: var(--lf-paper); border: 1px solid var(--lf-control); border-radius: .35rem; padding: .45rem; max-width: 100%; }
 .atlas select:focus-visible, .atlas summary:focus-visible, .atlas-viewport:focus-visible { outline: 2px solid var(--lf-focus); outline-offset: 2px; }
 .atlas input[type="number"] { width: 8rem; }
 .atlas input[type="color"] { width: 2.6rem; height: 2.3rem; padding: .15rem; }
@@ -178,7 +166,7 @@ small { color: var(--lf-secondary); }
   border: 1px solid var(--line, var(--lf-rule));
   border-radius: 0.4rem;
   min-height: 8rem;
-  max-height: 58vh;
+  max-height: none;
   overflow: auto;
   user-select: none;
   overscroll-behavior: contain;
@@ -323,152 +311,12 @@ small { color: var(--lf-secondary); }
 .vector-studio [role=status] { font-size:.88rem; overflow-wrap:anywhere; }
 
 
-/* Meridian Lilac — material and component roles, no workspace data. */
-:root, .lf-shell {
-    --lf-base: #F2EBF3;
-    --lf-title: var(--lf-light-title, #FFFAFA);
-    --lf-menu: #F2EBF3;
-    --lf-rail: #F2EBF3;
-    --lf-rail-ink: #38293B;
-    --lf-navigator: #F2EBF3;
-    --lf-inspector: #F2EBF3;
-    --lf-paper: #FFFBFC;
-    --lf-tab-idle: #F0E5F0;
-    --lf-toolbar: #F2EBF3;
-    --lf-dropdown: #F7EFF7;
-    --lf-context: #F5ECF2;
-    --lf-popover: #F7EFF7;
-    --lf-selection: #E9D9E8;
-    --lf-status: #F2EBF3;
-    --lf-ink: #38293B;
-    --lf-prose: #38293B;
-    --lf-secondary: #6C596F;
-    --lf-rule: #D5C8D8;
-    --lf-control: #8D778F;
-    --lf-accent: #973681;
-    --lf-on-accent: #FFFFFF;
-    --lf-focus: #793AAB;
-    --lf-link: #315B99;
-    --lf-danger: #922D46;
-    --lf-warning: #77470F;
-    --lf-success: #35604A;
-    --lf-rail-width: 56px;
+/* Runtime geometry defaults; colors, recipes and typography come from tokens.css. */
+.lf-shell {
     --lf-nav-width: 222px;
     --lf-inspector-width: 264px;
-    --lf-radius: 4px;
-    --lf-hover: 90ms;
-    --lf-menu-motion: 150ms;
-    --lf-new-motion: 220ms;
-    --lf-palette-motion: 160ms;
-    --lf-ease: cubic-bezier(.16,1,.3,1);
-    color-scheme: light;
-
-    --lf-brand-primary: #C44EB0;
-    --lf-brand-highlight: #EE82C3;
-    --lf-brand-secondary: #8B54C9;
-    --lf-brand-secondary-text: #7C6980;
-    --lf-light-shadow: #FFFFFF;
-    --lf-dark-shadow: #D5C8D8;
-    --lf-shadow: 0 4px 14px #38293B22;
-    --lf-raised: 1px 1px 3px var(--lf-dark-shadow), -1px -1px 3px var(--lf-light-shadow);
-    --lf-recessed: inset 1px 1px 3px var(--lf-dark-shadow), inset -1px -1px 2px var(--lf-light-shadow);
-    --lf-hover-surface: #F7EAF4;
-    --lf-pressed-surface: #E9D9E8;
-    --lf-disabled-surface: #ECE4ED;
-    --lf-paper-edge: #D5C8D8;
-    --lf-selection-mark: #C44EB0;
-    --lf-tool-mark: #8B54C9;
-    --lf-motion-press: 100ms;
+    --lf-rail-width: 56px;
     --lf-canvas-budget: 272px;
-    --lf-atlas-ground: #10181C;
-    --lf-label-ink: #FFF;
-    --lf-label-halo: #18242B;
-    --lf-sketch: #FFDF80;
-    --lf-node: #59C4ED;
-    --lf-board: #34414A;
-    --lf-board-focus: #69D1FF;
-}
-.lf-shell[data-theme="dark"] {
-    --lf-base: #211C24;
-    --lf-title: #2B2430;
-    --lf-menu: #2B2430;
-    --lf-rail: #211C24;
-    --lf-rail-ink: #F2EBF3;
-    --lf-navigator: #2B2430;
-    --lf-inspector: #2B2430;
-    --lf-paper: #241E28;
-    --lf-tab-idle: #302635;
-    --lf-toolbar: #2B2430;
-    --lf-dropdown: #382D3C;
-    --lf-context: #382D3C;
-    --lf-popover: #3A2F40;
-    --lf-selection: #44334A;
-    --lf-status: #2B2430;
-    --lf-ink: #F2EBF3;
-    --lf-prose: #F2EBF3;
-    --lf-secondary: #C6B4CA;
-    --lf-rule: #534458;
-    --lf-control: #A58CA9;
-    --lf-accent: #EE82C3;
-    --lf-on-accent: #38293B;
-    --lf-focus: #D7A0F3;
-    --lf-link: #9FC5FF;
-    --lf-danger: #FFBBC9;
-    --lf-warning: #FFD09B;
-    --lf-success: #B9DDC4;
-    color-scheme: dark;
-
-    --lf-light-shadow: #3A3040;
-    --lf-dark-shadow: #17131A;
-    --lf-shadow: 0 4px 14px #100D1344;
-    --lf-hover-surface: #3D3042;
-    --lf-pressed-surface: #44334A;
-    --lf-disabled-surface: #302635;
-    --lf-paper-edge: #534458;
-    --lf-selection-mark: #EE82C3;
-    --lf-tool-mark: #D7A0F3;
-}
-@media (prefers-color-scheme: dark) {
-    .lf-shell[data-theme="system"] {
-    --lf-base: #211C24;
-    --lf-title: #2B2430;
-    --lf-menu: #2B2430;
-    --lf-rail: #211C24;
-    --lf-rail-ink: #F2EBF3;
-    --lf-navigator: #2B2430;
-    --lf-inspector: #2B2430;
-    --lf-paper: #241E28;
-    --lf-tab-idle: #302635;
-    --lf-toolbar: #2B2430;
-    --lf-dropdown: #382D3C;
-    --lf-context: #382D3C;
-    --lf-popover: #3A2F40;
-    --lf-selection: #44334A;
-    --lf-status: #2B2430;
-    --lf-ink: #F2EBF3;
-    --lf-prose: #F2EBF3;
-    --lf-secondary: #C6B4CA;
-    --lf-rule: #534458;
-    --lf-control: #A58CA9;
-    --lf-accent: #EE82C3;
-    --lf-on-accent: #38293B;
-    --lf-focus: #D7A0F3;
-    --lf-link: #9FC5FF;
-    --lf-danger: #FFBBC9;
-    --lf-warning: #FFD09B;
-    --lf-success: #B9DDC4;
-        color-scheme: dark;
-
-    --lf-light-shadow: #3A3040;
-    --lf-dark-shadow: #17131A;
-    --lf-shadow: 0 4px 14px #100D1344;
-    --lf-hover-surface: #3D3042;
-    --lf-pressed-surface: #44334A;
-    --lf-disabled-surface: #302635;
-    --lf-paper-edge: #534458;
-    --lf-selection-mark: #EE82C3;
-    --lf-tool-mark: #D7A0F3;
-}
 }
 
 .lf-shell {
@@ -477,39 +325,18 @@ small { color: var(--lf-secondary); }
     height: 100vh;
     height: 100dvh;
     display: grid;
-    font-size: .8125rem;
-    line-height: 1.4;
+    font: var(--lf-font-tool);
     isolation: isolate;
     overflow: auto;
     grid-template-rows: auto auto minmax(180px, 1fr) auto;
 }
-.lf-shell button:where(:not(.timeline-event)), .lf-shell input, .lf-shell select, .lf-shell textarea {
-    font: inherit; color: inherit; min-width: 0;
-}
-.lf-shell button:where(:not(.timeline-event)), .lf-shell input:not([type=checkbox]):not([type=range]):not([type=color]), .lf-shell select {
-    min-height: 28px; border-radius: var(--lf-radius);
-    padding: .25rem .5rem;
-}
-.lf-shell select, .lf-shell textarea { background: var(--lf-paper); border: 1px solid var(--lf-control); }
-.lf-shell button:where(:not(.timeline-event)) { background: var(--lf-toolbar); border: 1px solid var(--lf-control); }
-.lf-shell button:where(:not(.timeline-event)):not(:disabled):hover { background: var(--lf-selection); }
-.lf-shell :is(button, input, select, textarea):disabled {
-    color: var(--lf-secondary); opacity: 1; border-style: dashed; cursor: default;
-}
-.lf-shell :is(button, input, select, textarea, summary, a, [tabindex]):focus-visible {
-    outline: 2px solid var(--lf-focus); outline-offset: 2px;
-}
-.lf-shell input[type=checkbox], .lf-shell input[type=range] { accent-color: var(--lf-accent); }
-.lf-shell input[type=checkbox] { min-width: 16px; min-height: 16px; }
-.lf-shell label, .lf-shell h2 { font-size: .8125rem; font-weight: 600; }
-.lf-shell h3 { font-size: .875rem; }
+/* Shared material classes own interactive semantics; only typography and
+   geometry are assigned by the workbench. */
+.lf-shell :is(summary, a, [tabindex]):focus-visible { outline: var(--lf-outline) solid var(--lf-focus); outline-offset: var(--lf-outline-gap); }
+.lf-shell label { font: var(--lf-font-chrome); }
+.lf-shell h2 { font: var(--lf-font-section); }
+.lf-shell h3 { font: var(--lf-font-section); }
 .lf-shell h2, .lf-shell h3 { overflow-wrap: anywhere; }
-.lf-shell :is(.lf-primary, .lf-save-row button:first-child):not(:disabled) {
-    background: var(--lf-accent); color: var(--lf-on-accent); border-color: var(--lf-accent);
-}
-.lf-shell [aria-pressed=true]:not(.timeline-event), .lf-shell nav button.active {
-    background: var(--lf-selection); border-color: var(--lf-accent); font-weight: 600;
-}
 .lf-chrome { display: block; padding: 0; border: 0; position: relative; z-index: 40; }
 .lf-title, .lf-menu {
     display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
@@ -529,7 +356,7 @@ small { color: var(--lf-secondary); }
     position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
     min-width: 190px; width: max-content; max-width: min(32rem, calc(100vw - 24px));
     max-height: min(65vh, 600px); overflow: auto; padding: 10px;
-    color: var(--lf-ink); border: 1px solid var(--lf-control); border-radius: 7px;
+    color: var(--lf-ink); border: 1px solid var(--lf-control); border-radius: var(--lf-radius-panel);
     box-shadow: var(--lf-shadow); background: var(--lf-dropdown);
     transform-origin: top left;
     animation: lf-enter var(--lf-menu-motion) var(--lf-ease) both;
@@ -564,7 +391,7 @@ small { color: var(--lf-secondary); }
 .lf-wiki { height: 100%; display: grid; grid-template-columns: var(--lf-nav-width) minmax(0,1fr); min-width: 0; min-height: 0; }
 .lf-wiki > aside {
     background: var(--lf-navigator); min-width: 0; min-height: 0; overflow: auto;
-    border-right: 1px solid var(--lf-rule); padding: 12px 8px;
+    border-right: 1px solid var(--lf-rule); padding: 8px 6px;
 }
 .lf-wiki > aside nav { gap: 2px; margin-top: 6px; }
 .lf-wiki > aside nav button { background: transparent; border-color: transparent; text-align: left; }
@@ -577,12 +404,12 @@ small { color: var(--lf-secondary); }
     grid-template-rows: auto minmax(0,1fr); padding: 0; min-width: 0; overflow: hidden;
 }
 .lf-article-header {
-    grid-column: 1; grid-row: 1; padding: 0 12px 8px; background: var(--lf-toolbar);
+    grid-column: 1; grid-row: 1; padding: 0 8px 4px; background: var(--lf-toolbar);
     border-bottom: 1px solid var(--lf-rule); display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px;
     min-width: 0; max-height: 42vh; overflow: auto;
 }
 .lf-document-tab {
-    flex: 0 0 calc(100% + 24px); margin-inline: -12px; padding: 8px 12px;
+    flex: 0 0 calc(100% + 16px); margin-inline: -8px; padding: 2px 8px;
     background: var(--lf-tab-idle); border-bottom: 2px solid var(--lf-accent); font-weight: 600;
     overflow-wrap: anywhere;
 }
@@ -592,7 +419,7 @@ small { color: var(--lf-secondary); }
 .lf-rename[open] { flex: 1 1 100%; }
 .lf-rename input { flex: 1 1 7rem; }
 .lf-view-switch { margin-left: auto; }
-.lf-save-row { flex-basis: 100%; }
+.lf-save-row { flex-basis: auto; }
 .lf-article-body { container: article / inline-size; grid-column: 1; grid-row: 2; min-height: 0; min-width: 0; overflow: auto; background: var(--lf-paper); }
 .lf-article-body .panes {
     display: grid; grid-template-columns: minmax(0,1fr); height: 100%;
@@ -602,12 +429,12 @@ small { color: var(--lf-secondary); }
 .lf-article-body .panes > div { min-width: 0; min-height: 0; overflow: auto; padding: 12px; }
 .lf-article-body .panes.lf-split > div + div { border-left: 1px solid var(--lf-rule); }
 .lf-article-body textarea {
-    font: .875rem/1.65 ui-monospace, monospace; min-height: 12rem; height: calc(100% - 2rem); margin: .25rem 0; resize: vertical;
+    font: var(--lf-font-manuscript); min-height: 12rem; height: calc(100% - 2rem); margin: .25rem 0; resize: vertical;
     border: 1px solid var(--lf-control); border-radius: 4px; background: var(--lf-paper);
 }
 .lf-article-body .preview {
     min-height: 55vh; background: var(--lf-paper); border: 0; border-radius: 0;
-    font: 1.0625rem/1.65 Georgia, serif; max-width: 75ch; margin: 0 auto;
+    font: var(--lf-font-article-body); max-width: 75ch; margin: 0 auto;
     color: var(--lf-prose);
 }
 .lf-article-body .preview h1 { font: 700 2rem/1.25 Georgia,serif; color: var(--lf-ink); margin: .4em 0; }
@@ -659,12 +486,12 @@ small { color: var(--lf-secondary); }
 .lf-shell .vector-main aside { background: var(--lf-inspector); flex-basis: min(var(--lf-inspector-width), 45%); }
 .lf-shell .vector-studio.vector-focus { background: var(--lf-toolbar); z-index: 55; }
 .lf-shell .vector-row button[aria-pressed=true] { border-color: var(--lf-accent); }
-.lf-timeline-stage { min-width: 0; background: var(--lf-paper); overflow: auto; }
+.lf-timeline-stage { min-width: 0; background: var(--lf-paper); overflow: auto; align-self: stretch; }
 .lf-shell .timeline-chart { background: var(--lf-paper); border-color: var(--lf-control); }
 .lf-shell .timeline-event { font: inherit; min-height: 0; border-radius: 2px; padding: 0; }
 .lf-shell .timeline-event.instant { border-radius: 50%; }
 .lf-shell .timeline-event:not(.uncertain):not(:disabled):hover { background: color-mix(in srgb,var(--event-color) 45%,var(--lf-paper)); }
-.lf-shell .chronology-records, .lf-shell .chronology-selection { margin-top: 6px; }
+.lf-shell .chronology-records, .lf-shell .chronology-selection { margin-top: 4px; }
 .lf-shell .status {
     display: flex; align-items: center; gap: 12px; justify-content: space-between;
     min-height: 27px; max-height: 20vh; overflow: auto; font-size: .75rem;
@@ -769,46 +596,14 @@ small { color: var(--lf-secondary); }
 .lf-rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 
-/* Lilac material pass. Geometry and document colors remain untouched. */
+/* Compact workbench geometry; shared material primitives own control relief. */
 .lf-shell .lf-title { min-height: 32px; gap: 6px; }
 .lf-shell .lf-menu { min-height: 34px; padding-block: 3px; }
 .lf-title-spacer { flex: 1 1 0; min-width: 0; }
 .lf-shell .lf-title .lf-palette-trigger { min-width: 0; }
-.lf-shell button:where(:not(.timeline-event)):not(:disabled) {
-    transition: background-color var(--lf-hover), border-color var(--lf-hover), color var(--lf-hover);
-}
-.lf-shell button:where(:not(.timeline-event)):not(:disabled):hover { background: var(--lf-hover-surface); }
-.lf-shell button:where(:not(.timeline-event)):not(:disabled):active {
-    background: var(--lf-pressed-surface); box-shadow: var(--lf-recessed);
-}
-.lf-shell :is(.lf-primary, .lf-save-row button:first-child):not(:disabled) {
-    background: var(--lf-accent); color: var(--lf-on-accent);
-    border-color: var(--lf-accent);
-}
-.lf-shell :is(.lf-primary, .lf-save-row button:first-child):not(:disabled):is(:hover,:active) {
-    background: var(--lf-accent); color: var(--lf-on-accent);
-}
-.lf-shell :is(.lf-menu, .lf-layout-actions, .lf-article-header, .atlas-bar, .atlas-tools, .vector-row, .chronology-bar, .lf-flyout) button:where(:not(.timeline-event)):not(:disabled) {
-    box-shadow: var(--lf-raised);
-}
-.lf-shell :is(.lf-menu, .lf-layout-actions, .lf-article-header, .atlas-bar, .atlas-tools, .vector-row, .chronology-bar, .lf-flyout) button[aria-pressed=true],
-.lf-shell :is(.lf-menu, .lf-layout-actions, .lf-article-header, .atlas-bar, .atlas-tools, .vector-row, .chronology-bar, .lf-flyout) button:not(:disabled):active {
-    box-shadow: var(--lf-recessed);
-}
-.lf-shell button[aria-pressed=true]:not(.timeline-event):not(:disabled),
-.lf-shell nav button.active:not(:disabled) {
-    background: var(--lf-selection); border-color: var(--lf-accent);
-}
-.lf-shell :is(input:not([type=checkbox]):not([type=range]):not([type=color]), select) {
-    box-shadow: var(--lf-recessed);
-}
-.lf-shell :is(button, input, select, textarea):disabled {
-    background: var(--lf-disabled-surface); color: var(--lf-secondary);
-    border-style: dashed; box-shadow: none;
-}
 .lf-shell .lf-rail button { box-shadow: none; }
 .lf-shell .lf-rail button[aria-pressed=true] { box-shadow: inset 2px 0 var(--lf-accent); }
-.lf-shell .lf-view-switch { gap: 2px; border: 1px solid var(--lf-rule); border-radius: 5px; padding: 2px; box-shadow: var(--lf-recessed); }
+.lf-shell .lf-view-switch { gap: 2px; border: 1px solid var(--lf-rule); border-radius: var(--lf-radius-group); padding: 2px; }
 .lf-shell .lf-view-switch button { border-radius: 3px; }
 .lf-shell .lf-article-body .preview { border-inline: 1px solid var(--lf-paper-edge); padding-inline: clamp(16px, 4%, 32px); }
 .lf-shell .lf-article-body textarea { border-color: var(--lf-control); background: var(--lf-paper); }
@@ -818,11 +613,12 @@ small { color: var(--lf-secondary); }
 .lf-shell .timeline-ruler { background: var(--lf-toolbar); border-bottom: 1px solid var(--lf-control); }
 .lf-shell .timeline-ruler span { position: relative; padding-block-start: 7px; }
 .lf-shell .timeline-ruler span::before { content: ""; position: absolute; inset-block-start: 0; inset-inline-start: 50%; width: 1px; height: 5px; background: var(--lf-control); }
-.lf-shell .lf-vector-tools { padding: 4px; border: 1px solid var(--lf-rule); border-radius: 4px; box-shadow: var(--lf-recessed); }
+.lf-shell .lf-vector-tools { padding: 4px; border: 1px solid var(--lf-rule); border-radius: var(--lf-radius-group); }
 .lf-shell .vector-main aside { box-shadow: none; }
 .lf-shell .status { overflow: auto; }
 .lf-shell .status > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.lf-shell .lf-status-path { flex: 0 1 35%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lf-secondary); font-size: .6875rem; }
+.lf-shell .lf-status-path { flex: 0 1 35%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lf-secondary); font: var(--lf-font-status); }
+.lf-shell .lf-status-path:focus-visible { white-space: normal; overflow-wrap: anywhere; flex-basis: auto; }
 .lf-shell .lf-status-mode { flex: none; }
 .lf-shell.lf-toolbar-collapsed { --lf-canvas-budget: 165px; }
 .lf-toolbar-collapsed .lf-menu,
@@ -853,20 +649,14 @@ small { color: var(--lf-secondary); }
 
 .lf-shell .lf-tool-icon { display: inline-flex; align-items: center; gap: 5px; }
 .lf-tool-icon svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled) { transition: background-color var(--lf-hover), color var(--lf-hover), border-color var(--lf-hover), transform var(--lf-motion-press); }
-.lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: translateY(1px); }
-.lf-shell:is([data-performance=true],[data-motion=reduced]) :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: none; }
-@media (prefers-reduced-motion: reduce) { .lf-shell :is(.lf-primary, .lf-menu-anchor > button, .lf-tool-icon):not(:disabled):active { transform: none; } }
-
 /* Keep the shell grid stable when an entire row leaves the layout. */
 .lf-chrome { grid-area: 1 / 1; gap: 0; }
 .lf-chrome:has(#lf-panels:not([hidden])) { z-index: 42; }
 .lf-restore-map { display: none; }
 .lf-shell:is(.lf-toolbar-collapsed,.lf-hide-context,.lf-focus) .lf-restore-map { display: inline; }
 .lf-shell .tutorials { grid-row: 2; }
-/* Once onboarding is dismissed, let the closed tutorial button use the
-   free end of the menu row. Only the button occupies this grid cell. */
 @media (min-width: 760px) {
+    .lf-shell:not(.lf-focus,.lf-toolbar-collapsed,.lf-auto):has(> .tutorials:not(:has([aria-expanded=true],.controls > span))) .lf-menu { padding-inline-end:112px; }
     .lf-shell:not(.lf-focus,.lf-toolbar-collapsed,.lf-auto) > .tutorials:not(:has([aria-expanded=true],.controls > span)) {
         grid-area: 1 / 1; align-self: end; justify-self: end;
         background: transparent; border: 0; padding: 0; margin: 0 12px 4px 0;
@@ -882,7 +672,7 @@ small { color: var(--lf-secondary); }
 .lf-shell .lf-title .lf-layout-actions button[aria-pressed=true] {
     color: var(--lf-ink); background: var(--lf-tab-idle); border-color: var(--lf-control);
 }
-.lf-shell .lf-title .lf-layout-actions button[aria-pressed=true] svg { color: var(--lf-accent); }
+.lf-shell .lf-title .lf-layout-actions button[aria-pressed=true] svg { color: var(--lf-selection-mark); }
 .lf-shell .lf-title .lf-palette-trigger kbd {
     border: 1px solid var(--lf-rule); border-bottom-width: 2px;
     padding-inline: 4px; font-size: .6875rem; border-radius: 3px;
@@ -896,11 +686,11 @@ small { color: var(--lf-secondary); }
 .lf-shell .lf-article-inspector > h2, .lf-atlas-inspector h2 { letter-spacing: .015em; }
 .lf-shell .lf-wiki > aside nav button.active { padding-left: 6px; }
 .lf-shell .lf-article-header .lf-view-switch button { box-shadow: none; }
-.lf-shell .lf-view-switch button:not([aria-pressed=true]):not(:hover) { background: transparent; border-color: transparent; }
-.lf-shell .lf-view-switch button[aria-pressed=true] { box-shadow: var(--lf-recessed); }
+
+
 .lf-shell .lf-article-header :is(.lf-save-row,.lf-view-switch) { gap: 3px; }
-.lf-shell .lf-timeline-stage > .controls:not(.lf-aux-toolbar) button { box-shadow: var(--lf-raised); }
-.lf-shell .lf-timeline-stage > .controls:not(.lf-aux-toolbar) button:active { box-shadow: var(--lf-recessed); }
+
+
 .lf-shell .lf-timeline-stage > .controls:not(.lf-aux-toolbar) input { width: 9rem; font-variant-numeric: tabular-nums; }
 .lf-shell .timeline-ruler {
     display: grid; grid-template-columns: 1fr repeat(3,2fr) 1fr; gap: 0;
@@ -912,7 +702,7 @@ small { color: var(--lf-secondary); }
 .lf-shell .timeline-ruler span:last-child::before { inset-inline-start: auto; inset-inline-end: 0; }
 .lf-shell .timeline-ruler span::before { height: 6px; }
 .lf-shell .lf-vector-tools button { font-size: .78125rem; }
-.lf-shell .lf-vector-tools button[aria-pressed=true]::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 4px 2px 0; background: currentColor; }
+
 .lf-shell .lf-vector-tools button:not([aria-pressed=true]) { padding-inline: 5px; }
 .lf-shell .vector-studio .lf-vector-tools button { min-height: 27px; }
 .lf-shell .vector-row { row-gap: 3px; }
@@ -939,14 +729,14 @@ small { color: var(--lf-secondary); }
 .lf-focus .lf-article-header:has(#article-slug:disabled) > :is(label, #article-slug) { display: none; }
 .lf-focus .lf-view-switch { margin-left: 0; margin-right: auto; }
 .lf-focus .lf-article-body .panes:not(.lf-split) > div { width: min(100%, 86ch); margin-inline: auto; }
-.lf-shell .lf-article-body textarea { padding: 12px 16px; line-height: 1.7; }
+.lf-shell .lf-article-body textarea { padding: 12px 16px; line-height: 1.6; }
 .lf-article-body ::selection { background: var(--lf-selection); color: var(--lf-ink); }
 .lf-shell .lf-article-body .preview { padding-block: 8px 28px; }
 .lf-shell .lf-document-tab { border-bottom: 1px solid var(--lf-rule); }
 .lf-shell .lf-document-item:has([aria-pressed=true]) { border-bottom: 2px solid var(--lf-selection-mark); }
 .lf-shell .lf-document-item button { border-bottom: 0; box-shadow: none; }
 .lf-shell .lf-article-header .lf-save-row { margin-top: 0; }
-.lf-shell .lf-article-header > input { max-width: 14rem; }
+.lf-shell .lf-article-header > input { max-width: 12rem; }
 .lf-shell .lf-menu { gap: 6px; }
 .lf-auto .lf-menu { position: absolute; top: 100%; inset-inline: 0; box-shadow: var(--lf-shadow); }
 .lf-auto:not(.lf-menu-open) .lf-chrome:not(:hover,:focus-within) .lf-menu { display: none; }
@@ -1000,13 +790,11 @@ small { color: var(--lf-secondary); }
         repeating-linear-gradient(to right,currentColor 0 1px,transparent 1px 10px) left bottom / 100% 4px no-repeat;
     border-right: 1px solid currentColor;
 }
-.lf-shell .atlas-tools > .lf-tool-icon, .lf-shell .timeline-ruler {
-    background: linear-gradient(var(--lf-light-shadow), var(--lf-toolbar) 38%, var(--lf-tab-idle));
-}
+.lf-shell .timeline-ruler { background: var(--lf-toolbar); box-shadow: inset 0 1px var(--lf-light-shadow), inset 0 -1px var(--lf-dark-shadow); }
 .lf-shell .timeline-ruler span { font-variant-numeric: tabular-nums; }
 .lf-shell .lf-vector-tools button { padding-inline: 6px; }
 .lf-shell .lf-vector-tools button[aria-pressed=true] { border-bottom: 3px solid var(--lf-tool-mark); }
-.lf-vector-tools button:is(:nth-child(3),:nth-child(6),:nth-child(15)) { margin-inline-start: 6px; }
+
 .lf-shell .lf-transform[open] { padding: 6px; border-left: 3px solid var(--lf-accent); background: var(--lf-paper); }
 .lf-shell .lf-transform[open] summary { font-weight: 600; }
 .lf-shell .vector-studio { gap: 4px; }
@@ -1043,10 +831,10 @@ small { color: var(--lf-secondary); }
 .lf-shell .atlas > .atlas-layout { flex: 1 0 auto; }
 .lf-shell .atlas-layout > .atlas-map { align-self: stretch; display: flex; flex-direction: column; }
 .lf-shell .atlas-map > :not(.atlas-viewport) { flex-shrink: 0; }
-.lf-shell .atlas-map > .atlas-viewport { min-height: 200px; flex: 1 0 200px; height: auto; }
+.lf-shell .atlas-map > .atlas-viewport { min-height: 220px; flex: 1 0 220px; height: auto; }
 .lf-shell.lf-focus .atlas .atlas-layout { display: flex; align-items: stretch; }
 .lf-shell.lf-focus .atlas-map { flex: 1; }
-.lf-shell.lf-focus .atlas-settings:not([open]) { display: none; }
+.lf-shell.lf-focus .atlas-settings:not([open]), .lf-shell.lf-focus .lf-atlas-layers:not([open]) { display: none; }
 .lf-shell.lf-focus .atlas { padding: 0; }
 .lf-shell.lf-focus .atlas-tools, .lf-shell.lf-focus .atlas-readout { align-self: center; box-shadow: var(--lf-raised); }
 .lf-shell.lf-focus .lf-vector-tools { align-self: center; }
@@ -1073,7 +861,7 @@ small { color: var(--lf-secondary); }
         :is(.lf-no-nav,.lf-no-inspector) > .lf-article-header, .lf-no-inspector > .lf-article > .lf-article-header,
         &.lf-toolbar-collapsed .lf-title, select[data-lf-chosen] { animation: lf-reveal var(--lf-hover) ease-out; }
         :is(.lf-view-switch,.lf-layout-actions,.lf-vector-tools,.atlas-tools) button:not(:disabled) {
-            transition: translate var(--lf-motion-press), background-color var(--lf-hover), border-color var(--lf-hover);
+            transition: none;
         }
         :is(.lf-view-switch,.lf-layout-actions,.lf-vector-tools,.atlas-tools) button:not(:disabled):active { translate: 0 1px; }
     }
@@ -1122,6 +910,49 @@ small { color: var(--lf-secondary); }
     }
 }
 
+
+/* Phase C: section and instrument surfaces, separate from authored paint. */
+.lf-shell .lf-flyout { font: var(--lf-font-tool); }
+.lf-shell .lf-flyout .lf-action { justify-content: flex-start; }
+.lf-shell .lf-rail .lf-action:is([aria-pressed=true],[aria-current=page])::before { position:absolute; inset-inline-start: 0; height: 70%; top: 15%; }
+.lf-shell .lf-document-item .lf-action::before { position:absolute; left: 2px; bottom: 1px; width: calc(100% - 4px); height: 2px; }
+.lf-shell .lf-document-item .lf-action { flex:none; }
+.lf-shell .lf-document-item .lf-action[aria-pressed=true] { color:var(--lf-ink); background:var(--lf-paper); }
+.lf-shell .lf-view-switch .lf-action { min-inline-size: 28px; padding-inline: 6px; }
+.lf-shell .lf-vector-tools .lf-action { flex: 0 0 auto; min-height: var(--lf-target); }
+.lf-shell .lf-section { border-block-start:1px solid var(--lf-rule); padding-block:4px; min-width:0; }
+.lf-shell .lf-section > summary { min-height:var(--lf-target); display:list-item; padding-block:5px; cursor:pointer; font:var(--lf-font-section); }
+.lf-shell .lf-section[open] > summary { color:var(--lf-accent); }
+.lf-shell .lf-section-body { display:grid; gap:4px; min-width:0; }
+.lf-shell .lf-atlas-layers { margin: 2px 0; padding-inline:8px; background:var(--lf-inspector); border:1px solid var(--lf-rule); border-radius:var(--lf-radius-group); }
+.lf-shell .atlas-settings { margin: 2px 0; padding:2px 8px; }
+.lf-shell .lf-atlas-layers .atlas-layers > li { padding-block:4px; border-block-start:1px solid var(--lf-rule); }
+.lf-shell .lf-timeline-stage .timeline-chart { margin:4px 0; }
+.lf-shell .lf-timeline-stage .timeline-groups { background:var(--lf-context); border-radius:var(--lf-radius); padding:0 6px; }
+.lf-shell .lf-timeline-stage .timeline-groups[open] { flex-basis:100%; }
+.lf-shell .lf-timeline-stage .timeline-groups > label { display:inline-flex; align-items:center; gap:4px; margin-inline-end:10px; }
+.lf-shell .lf-appearance,.lf-shell .lf-panel-options { gap:4px; }
+.lf-shell .lf-appearance > label,.lf-shell .lf-panel-options > label { padding-block:2px; }
+.lf-shell .lf-appearance .lf-control { max-width:100%; }
+.lf-shell .lf-material-group.lf-vector-tools,.lf-shell .lf-material-group.lf-view-switch { flex-wrap:wrap; }
+.lf-shell .lf-material-group.lf-view-switch { flex-wrap:nowrap; }
+.lf-shell .lf-new .lf-action { justify-content:start; }
+.lf-shell .lf-rail .lf-action { gap:3px; }
+.lf-shell .lf-rail .lf-action[data-surface=flat] { box-shadow:none; }
+.lf-shell .lf-ruler { font:var(--lf-font-map-label); }
+.lf-shell .lf-divider { z-index:2; }
+.lf-shell .lf-article-body .preview h1 { font:var(--lf-font-article-title); }
+.lf-shell .lf-status-path { cursor:default; }
+@container (max-width:690px) {
+    .lf-shell .vector-studio:not(.vector-focus) .vector-main:has(> aside:not([hidden])) { padding-right:0; }
+    .lf-shell .vector-studio:not(.vector-focus) .vector-main aside { position:static; width:auto; }
+    .lf-shell .vector-studio:not(.vector-focus) .vector-stage { min-height:260px; }
+}
+@media (forced-colors: active) {
+    .lf-shell .lf-section[open] > summary { color:CanvasText; }
+    .lf-shell .timeline-ruler { box-shadow:none; }
+}
+
 /* Native Mica reveal. The OS owns the material; these selective tints only
    expose its already-composited backdrop. Never reveal content before DWM
    acknowledgement. No blur, filters or animated transparency. */
@@ -1129,7 +960,6 @@ small { color: var(--lf-secondary); }
     background: transparent;
 }
 .lf-shell[data-material=mica][data-performance=false] {
-    --lf-mica-tint-opacity: 94%;
     background: transparent;
 }
 .lf-shell[data-material=mica][data-performance=false] .lf-title {

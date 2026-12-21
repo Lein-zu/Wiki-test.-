@@ -574,7 +574,7 @@ pub(crate) fn AtlasPanel(
             <section class="atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
                 <div class="atlas-bar lf-aux-toolbar">
                     <label>"Map"
-                        <select aria-label="Map" disabled=move || editor.locked()
+                        <select class:lf-control=true data-surface="well" aria-label="Map" disabled=move || editor.locked()
                             prop:value=move || state.open.with(|map| map.as_ref().map(|m| m.map.id.clone()).or_else(||state.vector.id()).unwrap_or_default())
                             on:change=move |ev| {
                                 delete.set(false);
@@ -589,7 +589,10 @@ pub(crate) fn AtlasPanel(
                             }).collect_view()}
                         </select>
                     </label>
-                    <button disabled=move || editor.busy.get() on:click=move |_| state.refresh()>"Reload map list"</button>
+                    <crate::material::Action name=crate::material::Name::new("lf-reload-map","Reload map list")
+                    surface=crate::material::Surface::Raised intent=crate::material::Intent::Normal
+                    state=crate::material::ButtonState { disabled:Some(Signal::derive(move || editor.busy.get())), ..Default::default() }
+                    activate=Callback::new(move |()| state.refresh())/>
                     <form class="controls" on:submit=move |ev| {
                         ev.prevent_default();
                         if editor.locked() { return; }
@@ -606,9 +609,9 @@ pub(crate) fn AtlasPanel(
                             Ok(String::new())
                         });
                     }>
-                        <label>"Map name" <input prop:value=move || title.get() maxlength="100"
+                        <label>"Map name" <input class:lf-control=true data-surface="well" prop:value=move || title.get() maxlength="100"
                             on:input=move |ev| title.set(event_target_value(&ev))/></label>
-                        <button disabled=move || editor.locked() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
                     </form>
                     <vector::Launch state title vector_launch/>
                 </div>
@@ -623,38 +626,38 @@ pub(crate) fn AtlasPanel(
                 }>
                     <div class="atlas-bar">
                         <label>"Era"
-                            <select aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
+                            <select class:lf-control=true data-surface="well" aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
                                 on:change=move |ev| state.switch_era(event_target_value(&ev))>
                                 {move || state.open.with(|map| map.as_ref().map(|map| map.map.eras.iter().map(|era| {
                                     view! { <option value=era.id.clone() disabled=!state.era_visible(&map.map.id, &era.id) prop:selected=era.id == state.era.get()>{era.name.clone()}</option> }
                                 }).collect_view()))}
                             </select>
                         </label>
-                        <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
                             || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_undo))
                             on:click=move |_| state.action(DraftAction::Undo)>"Undo"</button>
-                        <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
                             || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_redo))
                             on:click=move |_| state.action(DraftAction::Redo)>"Redo"</button>
-                        <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
                             || !state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty && !m.conflict))
                             on:click=move |_| state.action(DraftAction::Save)>"Save atlas"</button>
                         <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.conflict))>
                             <strong role="status">"The saved map changed on disk. Recovery is available."</strong>
-                            <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                                 on:click=move |_| state.action(DraftAction::SaveCopy)>"Save recovery copy"</button>
                         </Show>
                         <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty))>
                             <span>"Recovery saved locally"</span>
-                            <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                                 on:click=move |_| discard.update(|v| *v = !*v)>"Discard draft…"</button>
-                            <button hidden=move || !discard.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="danger" hidden=move || !discard.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                                 on:click=move |_| { discard.set(false); state.action(DraftAction::Discard); }>"Confirm discard"</button>
                         </Show>
                         <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| !m.dirty))>
-                            <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                                 on:click=move |_| delete.update(|v| *v = !*v)>"Remove map…"</button>
-                            <button hidden=move || !delete.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || !delete.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
                                 on:click=move |_| {
                                     let Some(map) = state.map() else { return; };
                                     delete.set(false);
@@ -668,10 +671,10 @@ pub(crate) fn AtlasPanel(
                         </Show>
                     </div>
                     <div class="controls lf-validity">
-                        <button disabled=move || editor.locked() on:click=move |_| state.add_validity("era")>"Set era validity"</button>
-                        <button disabled=move || editor.locked() || state.filter_layer.with(String::is_empty)
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| state.add_validity("era")>"Set era validity"</button>
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || state.filter_layer.with(String::is_empty)
                             on:click=move |_| state.add_validity("layer")>"Set filtered layer validity"</button>
-                        <button disabled=move || editor.locked() || state.selected.with(String::is_empty)
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || state.selected.with(String::is_empty)
                             on:click=move |_| state.add_validity("feature")>"Set selected feature validity"</button>
                     </div>
                     <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
@@ -727,11 +730,11 @@ fn HistoricalInspector(state: AtlasState) -> impl IntoView {
                 view! {
                     <h3>{title}</h3>
                     {article.map(|id| view! {
-                        <button disabled=move || state.editor.locked()
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked()
                             on:click=move |_| state.chronology.open_article(id.clone())>"Open wiki article"</button>
                     })}
                     {linked.into_iter().map(|(id, title)| view! {
-                        <button disabled=move || state.editor.locked()
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked()
                             on:click=move |_| state.chronology.enter(Some(id.clone()))>{title}</button>
                     }).collect_view()}
                     {records.into_iter().map(|record| {
@@ -746,10 +749,10 @@ fn HistoricalInspector(state: AtlasState) -> impl IntoView {
                                 {event_ids.into_iter().take(30).map(|id| {
                                     let title = state.chronology.open.with(|o| o.as_ref().and_then(|o| o.document.events.iter()
                                         .find(|e| e.id == id).map(|e| e.title.clone()))).unwrap_or_else(|| format!("Missing event · {id}"));
-                                    view! { <button disabled=move || state.editor.locked()
+                                    view! { <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked()
                                         on:click=move |_| state.chronology.enter(Some(id.clone()))>{title}</button> }
                                 }).collect_view()}
-                                <button disabled=move || state.editor.locked() || state.chronology.open.with(|o| o.as_ref().is_none_or(|c| c.conflict)) on:click=move |_| {
+                                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || state.editor.locked() || state.chronology.open.with(|o| o.as_ref().is_none_or(|c| c.conflict)) on:click=move |_| {
                                     state.chronology.enter(None);
                                     state.chronology.prefill.set(Some(record.clone()));
                                 }>"Edit validity record"</button>
@@ -801,19 +804,19 @@ pub(crate) fn ArticleMapLinks(atlas: AtlasState, stable: Signal<Option<String>>)
     view! {
         <Show when=move || stable.with(Option::is_some)>
             <h2>"Atlas features"</h2>
-            <button disabled=move || atlas.editor.locked() on:click=move |_| load(0)>"Find on maps"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || atlas.editor.locked() on:click=move |_| load(0)>"Find on maps"</button>
             <div class="controls">
                 {move || links.get().map(|items| {
                     if items.is_empty() { return view! { <span>"No saved atlas features on this page."</span> }.into_any(); }
                     items.into_iter().map(|link| {
                         let label = format!("{} · {} · {}", link.map_title, link.era_name, link.name);
-                        view! { <button disabled=move || atlas.editor.locked()
+                        view! { <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || atlas.editor.locked()
                             on:click=move |_| atlas.open_id(link.map.clone(), Some(link.clone()))>{label}</button> }
                     }).collect_view().into_any()
                 })}
-                <button hidden=move || page.get() == 0 disabled=move || atlas.editor.locked()
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || page.get() == 0 disabled=move || atlas.editor.locked()
                     on:click=move |_| load(page.get_untracked().saturating_sub(100))>"Previous"</button>
-                <button hidden=move || !links.with(|items| items.as_ref().is_some_and(|items| items.len() == 100))
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" hidden=move || !links.with(|items| items.as_ref().is_some_and(|items| items.len() == 100))
                     disabled=move || atlas.editor.locked() on:click=move |_| load(page.get_untracked() + 100)>"Next"</button>
             </div>
         </Show>

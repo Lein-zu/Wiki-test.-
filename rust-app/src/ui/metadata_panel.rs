@@ -104,7 +104,7 @@ fn TagSelect(editor: Editor, value: RwSignal<String>, label: &'static str) -> im
     });
     view! {
         <label>{label}
-            <select aria-label=label prop:value=move || value.get()
+            <select class:lf-control=true data-surface="well" aria-label=label prop:value=move || value.get()
                 disabled=move || editor.busy.get() || editor.metadata.with(|i| i.issue.is_some())
                 on:change=move |e| value.set(event_target_value(&e))>
                 <option value="">"Choose tag"</option>
@@ -154,7 +154,7 @@ pub(super) fn MetadataBrowser(editor: Editor, visible: Memo<Vec<String>>) -> imp
                         let indent=format!("padding-left: {}rem", (path.matches('/').count().min(5) as f32)*0.45);
                         view! {
                             <label class="metadata-tag-row" style=indent>
-                                <input type="checkbox" prop:checked=move || editor.filter.with(|f| f.tags.contains(&selected))
+                                <input class:lf-native-choice=true type="checkbox" prop:checked=move || editor.filter.with(|f| f.tags.contains(&selected))
                                     on:change=move |e| editor.filter.update(|f| {
                                         if event_target_checked(&e) { f.tags.insert(target.clone()); } else { f.tags.remove(&target); }
                                     })/>
@@ -164,18 +164,18 @@ pub(super) fn MetadataBrowser(editor: Editor, visible: Memo<Vec<String>>) -> imp
                     }/>
             </div>
             <label>"Canon status (exact, optional)"
-                <input prop:value=move || editor.filter.with(|f| f.canon.clone())
+                <input class:lf-control=true data-surface="well" prop:value=move || editor.filter.with(|f| f.canon.clone())
                     on:input=move |e| editor.filter.update(|f| f.canon=event_target_value(&e))/>
             </label>
             <label>"Property"
-                <select prop:value=move || editor.filter.with(|f| f.property.clone())
+                <select class:lf-control=true data-surface="well" prop:value=move || editor.filter.with(|f| f.property.clone())
                     on:change=move |e| editor.filter.update(|f| f.property=event_target_value(&e))>
                     <option value="">"Any property"</option>
                     <For each=move || properties.get() key=|p| p.clone() children=move |p| view! {<option value=p.clone()>{p.clone()}</option>}/>
                 </select>
             </label>
             <label>"Comparison"
-                <select prop:value=move || editor.filter.with(|f| f.operator.clone())
+                <select class:lf-control=true data-surface="well" prop:value=move || editor.filter.with(|f| f.operator.clone())
                     on:change=move |e| editor.filter.update(|f| f.operator=event_target_value(&e))>
                     <option value="">"Exists"</option>
                     <option value="missing">"Is missing"</option>
@@ -186,53 +186,53 @@ pub(super) fn MetadataBrowser(editor: Editor, visible: Memo<Vec<String>>) -> imp
                 </select>
             </label>
             <label>"Comparison value"
-                <input prop:value=move || editor.filter.with(|f| f.value.clone())
+                <input class:lf-control=true data-surface="well" prop:value=move || editor.filter.with(|f| f.value.clone())
                     on:input=move |e| editor.filter.update(|f| f.value=event_target_value(&e))/>
             </label>
             <label>"Sort by property"
-                <select prop:value=move || editor.filter.with(|f| f.sort.clone())
+                <select class:lf-control=true data-surface="well" prop:value=move || editor.filter.with(|f| f.sort.clone())
                     on:change=move |e| editor.filter.update(|f| f.sort=event_target_value(&e))>
                     <option value="">"Search order"</option>
                     <For each=move || properties.get() key=|p| p.clone() children=move |p| view! {<option value=p.clone()>{p.clone()}</option>}/>
                 </select>
             </label>
-            <label><input type="checkbox" prop:checked=move || editor.filter.with(|f| f.descending)
+            <label><input class:lf-native-choice=true type="checkbox" prop:checked=move || editor.filter.with(|f| f.descending)
                 on:change=move |e| editor.filter.update(|f| f.descending=event_target_checked(&e))/>"Descending"</label>
-            <button on:click=move |_| editor.filter.set(metadata::Filter::default())>"Clear filters"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" on:click=move |_| editor.filter.set(metadata::Filter::default())>"Clear filters"</button>
             <span class="metadata-note">{move || format!("{} matching articles", visible.with(Vec::len))}</span>
         </details>
         <details class="metadata-controls">
             <summary>"Manage tags"</summary>
             <p class="metadata-note">{move || editor.metadata.with(|i| i.issue.clone().unwrap_or_default())}</p>
             <label>"Tag name / new path"
-                <input placeholder="geography/countries" prop:value=move || create.get() disabled=locked_registry
+                <input class:lf-control=true data-surface="well" placeholder="geography/countries" prop:value=move || create.get() disabled=locked_registry
                     on:input=move |e| create.set(event_target_value(&e))/>
             </label>
             <label>"Tag color"
-                <input type="color" prop:value=move || color.get() disabled=locked_registry on:input=move |e| color.set(event_target_value(&e))/>
+                <input class:lf-native-choice=true type="color" prop:value=move || color.get() disabled=locked_registry on:input=move |e| color.set(event_target_value(&e))/>
             </label>
-            <button disabled=move || locked_registry() || create.with(String::is_empty)
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || locked_registry() || create.with(String::is_empty)
                 on:click=move |_| edit_registry(editor,RegistryEdit::Create{path:create.get_untracked(),color:color.get_untracked()})>"Create tag"</button>
             <TagSelect editor value=chosen label="Manage existing tag"/>
-            <button disabled=move || locked_registry() || chosen.with(String::is_empty) || create.with(String::is_empty)
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || locked_registry() || chosen.with(String::is_empty) || create.with(String::is_empty)
                 on:click=move |_| edit_registry(editor,RegistryEdit::Rename{id:chosen.get_untracked(),path:create.get_untracked()})>"Rename path and descendants"</button>
-            <button disabled=move || locked_registry() || chosen.with(String::is_empty)
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || locked_registry() || chosen.with(String::is_empty)
                 on:click=move |_| edit_registry(editor,RegistryEdit::Color{id:chosen.get_untracked(),color:color.get_untracked()})>"Set color"</button>
             <TagSelect editor value=destination label="Merge into"/>
-            <button disabled=move || locked_registry() || chosen.with(String::is_empty) || destination.with(String::is_empty) || chosen.get()==destination.get()
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || locked_registry() || chosen.with(String::is_empty) || destination.with(String::is_empty) || chosen.get()==destination.get()
                 on:click=move |_| edit_registry(editor,RegistryEdit::Merge{from:chosen.get_untracked(),into:destination.get_untracked()})>"Merge exact tag"</button>
-            <button disabled=move || locked_registry() || chosen.with(String::is_empty)
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || locked_registry() || chosen.with(String::is_empty)
                 on:click=move |_| edit_registry(editor,RegistryEdit::Remove{id:chosen.get_untracked()})>"Remove exact tag"</button>
             <small>"Removal deactivates the tag on all articles. Descendants remain; former IDs are retained to prevent reuse."</small>
         </details>
         <details class="metadata-controls">
             <summary>{move || format!("Bulk edit ({})",editor.selected.with(|s| s.len()))}</summary>
-            <button disabled=move || editor.locked() on:click=move |_| editor.selected.update(|s| s.extend(visible.get_untracked()))>"Select matching articles"</button>
-            <button disabled=move || editor.locked() on:click=move |_| editor.selected.set(Default::default())>"Clear selection"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.selected.update(|s| s.extend(visible.get_untracked()))>"Select matching articles"</button>
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.selected.set(Default::default())>"Clear selection"</button>
             <TagSelect editor value=bulk_tag label="Bulk tag"/>
-            <button disabled=move || editor.locked() || locked_registry() || bulk_tag.with(String::is_empty) || editor.selected.with(|s| s.is_empty())
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || locked_registry() || bulk_tag.with(String::is_empty) || editor.selected.with(|s| s.is_empty())
                 on:click=move |_| bulk(editor,bulk_tag.get_untracked(),true)>"Assign to selected"</button>
-            <button disabled=move || editor.locked() || locked_registry() || bulk_tag.with(String::is_empty) || editor.selected.with(|s| s.is_empty())
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || locked_registry() || bulk_tag.with(String::is_empty) || editor.selected.with(|s| s.is_empty())
                 on:click=move |_| bulk(editor,bulk_tag.get_untracked(),false)>"Remove from selected"</button>
         </details>
     }
@@ -248,6 +248,7 @@ fn input_value(kind: &str, value: &Value) -> String {
 
 #[component]
 pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView {
+    let wiki_properties_open = expect_context::<crate::panels::Panels>().sections.wiki_properties;
     let data = Memo::new(move |_| editor.draft.with(|d| metadata::read(&d.body)));
     let tag_query = RwSignal::new(String::new());
     let name = RwSignal::new(String::new());
@@ -290,12 +291,12 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
         })
     });
     view! {
-           <details class="metadata-panel">
+           <details class="metadata-panel lf-section" open=move || wiki_properties_open.get() on:toggle=move |ev| crate::panels::section_toggled(wiki_properties_open, &ev)>
                <summary>"Article metadata"</summary>
                <p class="metadata-note">"Edits below update the article draft. Use Save to write Markdown."</p>
                <p class="metadata-error">{move || data.with(|d| d.as_ref().err().cloned().unwrap_or_default())}</p>
                <label>"Canon status (optional)"
-                   <input placeholder="e.g. draft, disputed, confirmed" disabled=disabled
+                   <input class:lf-control=true data-surface="well" placeholder="e.g. draft, disputed, confirmed" disabled=disabled
                        prop:value=move || data.with(|d| d.as_ref().ok().and_then(|d| d.canon.clone()).unwrap_or_default())
                        on:change=move |e| {
                            let status=event_target_value(&e).trim().to_owned();
@@ -309,7 +310,7 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                            children=move |id| {
                                let label_id=id.clone(); let color_id=id.clone(); let remove=id.clone();
                                view! {
-                                   <button type="button" class="metadata-chip" disabled=disabled
+                                   <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" type="button" class="metadata-chip" disabled=disabled
                                        style:border-color=move || editor.metadata.with(|i| i.registry.color(&color_id).to_owned())
                                        on:click=move |_| {
                                            let registry=editor.metadata.with_untracked(|i| i.registry.clone());
@@ -321,12 +322,12 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                            }/>
                    </div>
                    <label>"Assign tag"
-                       <input placeholder="Search tag paths…" disabled=move || disabled() || editor.metadata.with(|i| i.issue.is_some())
+                       <input class:lf-control=true data-surface="well" placeholder="Search tag paths…" disabled=move || disabled() || editor.metadata.with(|i| i.issue.is_some())
                            prop:value=move || tag_query.get() on:input=move |e| tag_query.set(event_target_value(&e))/>
                    </label>
                    <div class="metadata-suggestions">
                        <For each=move || suggestions.get() key=|pair| pair.clone() children=move |(id,path)| {
-                           view! {<button type="button" disabled=move || disabled() || editor.metadata.with(|i| i.issue.is_some())
+                           view! {<button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || disabled() || editor.metadata.with(|i| i.issue.is_some())
                                on:click=move |_| {
                                    let registry=editor.metadata.with_untracked(|i| i.registry.clone());
                                    edit_draft(editor,|d| d.add_tag(&registry,&id));
@@ -362,28 +363,28 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                                        }
                                    }}</small></div>
                                    <div class="controls">
-                                       <button type="button" disabled=move || disabled() || !known
+                                       <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || disabled() || !known
                                            on:click=move |_| {name.set(field.clone());kind.set(edit_kind.clone());value.set(edit_value.clone());}>"Edit"</button>
-                                       <button type="button" disabled=disabled
+                                       <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled
                                            on:click=move |_| edit_draft(editor,|d| {d.properties.remove(&deletion);Ok(())})>"Remove"</button>
-                                       {reference.map(|target| view! {<button type="button" disabled=move || editor.locked() on:click=move |_| editor.follow(target.clone())>"Open article"</button>})}
-                                       {atlas_target.map(|target| view! {<button type="button" disabled=move || editor.locked() on:click=move |_| atlas.open_history_target(target.clone())>"Open feature"</button>})}
+                                       {reference.map(|target| view! {<button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || editor.locked() on:click=move |_| editor.follow(target.clone())>"Open article"</button>})}
+                                       {atlas_target.map(|target| view! {<button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || editor.locked() on:click=move |_| atlas.open_history_target(target.clone())>"Open feature"</button>})}
                                    </div>
                                </div>
                            }
                        }/>
                    <div class="controls">
                        <label>"Property name"
-                           <input disabled=disabled prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e))/>
+                           <input class:lf-control=true data-surface="well" disabled=disabled prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e))/>
                        </label>
                        <label>"Property type"
-                           <select disabled=disabled prop:value=move || kind.get() on:change=move |e| {kind.set(event_target_value(&e));value.set(String::new());}>
+                           <select class:lf-control=true data-surface="well" disabled=disabled prop:value=move || kind.get() on:change=move |e| {kind.set(event_target_value(&e));value.set(String::new());}>
                                {metadata::PROPERTY_TYPES.iter().map(|t| view! {<option value=*t>{*t}</option>}).collect_view()}
                            </select>
                        </label>
                    </div>
                    <label>"Property value"
-                       <textarea class="metadata-value" disabled=disabled prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
+                       <textarea class:lf-control=true data-surface="paper" class="metadata-value" disabled=disabled prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e))/>
                    </label>
                    <small>{move || match kind.get().as_str() {
                        "number"=>"JSON number, e.g. 430000000",
@@ -401,7 +402,7 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                            <For each=move || editor.catalog.with(|items| items.suggestions(&value.get()).cloned().collect::<Vec<_>>())
                                key=|a| (a.id.clone(),a.title.clone(),a.stable.clone()) children=move |a| {
                                    let target=a.reference();let label=format!("{} ({})",a.title,a.id);
-                                   view! {<button type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}
+                                   view! {<button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}
                                }/>
                        </div>
                    </Show>
@@ -411,7 +412,7 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                                children=move |calendar| {
                                    let id=calendar.id.clone();
                                    let date=metadata::anchor_date(&calendar);
-                                   view! {<button type="button" disabled=disabled on:click=move |_| {
+                                   view! {<button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| {
                                        if kind.get_untracked()=="calendar" {value.set(id.clone());}
                                        else if let Some(date)=&date {value.set(date.to_string());}
                                        else {editor.message.set("This calendar has no valid anchor date.".into());}
@@ -420,19 +421,19 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                        </div>
                    </Show>
                    <Show when=move || kind.get()=="atlas">
-                       <button type="button" disabled=move || editor.busy.get() on:click=move |_| editor.run(async move {
+                       <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || editor.busy.get() on:click=move |_| editor.run(async move {
                            maps.set(editor.empty("atlas_maps").await?);
                            Ok("Maps loaded.".into())
                        })>"Browse maps"</button>
                        <div class="metadata-suggestions">
                            <For each=move || maps.get() key=|m| m.id.clone() children=move |map| {
                                let id=map.id.clone();
-                               view! {<button type="button" disabled=move || editor.busy.get() on:click=move |_| map_id.set(id.clone())>{map.title}</button>}
+                               view! {<button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || editor.busy.get() on:click=move |_| map_id.set(id.clone())>{map.title}</button>}
                            }/>
                        </div>
                        <div class="controls">
-                           <input aria-label="Atlas map identity" placeholder="Map ID" prop:value=move || map_id.get() on:input=move |e| map_id.set(event_target_value(&e))/>
-                           <button type="button" disabled=move || editor.busy.get() || !loreforge_core::atlas::stable_id(&map_id.get())
+                           <input class:lf-control=true data-surface="well" aria-label="Atlas map identity" placeholder="Map ID" prop:value=move || map_id.get() on:input=move |e| map_id.set(event_target_value(&e))/>
+                           <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || editor.busy.get() || !loreforge_core::atlas::stable_id(&map_id.get())
                                on:click=move |_| {
                                    let id=map_id.get_untracked();
                                    editor.run(async move {
@@ -454,10 +455,10 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                                }>"Load map features"</button>
                        </div>
                        <div class="metadata-suggestions">
-                           <For each=move || atlas_choices.get() key=|pair| pair.clone() children=move |(label,target)| view! {<button type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}/>
+                           <For each=move || atlas_choices.get() key=|pair| pair.clone() children=move |(label,target)| view! {<button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=disabled on:click=move |_| value.set(target.clone())>{label}</button>}/>
                        </div>
                    </Show>
-                   <button type="button" disabled=move || disabled() || name.with(String::is_empty) on:click=move |_| {
+                   <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || disabled() || name.with(String::is_empty) on:click=move |_| {
                        match metadata::property_from_input(&kind.get_untracked(),&value.get_untracked()) {
                            Ok(property)=>edit_draft(editor,|d| metadata::set_property(d,name.get_untracked(),property)),
                            Err(error)=>editor.message.set(error),
@@ -467,26 +468,26 @@ pub(super) fn MetadataPanel(editor: Editor, atlas: AtlasState) -> impl IntoView 
                <div class="metadata-group">
                    <h3>"Property templates"</h3>
                    <label>"Template"
-                       <select aria-label="Template" prop:value=move || template.get() disabled=disabled on:change=move |e| template.set(event_target_value(&e))>
+                       <select class:lf-control=true data-surface="well" aria-label="Template" prop:value=move || template.get() disabled=disabled on:change=move |e| template.set(event_target_value(&e))>
                            <option value="">"Choose template"</option>
                            <For each=move || editor.metadata.with(|i| i.registry.templates.keys().cloned().collect::<Vec<_>>())
                                key=|name| name.clone() children=move |name| view! {<option value=name.clone()>{name.clone()}</option>}/>
                        </select>
                    </label>
                    <div class="controls">
-                       <button type="button" disabled=move || disabled() || template.with(String::is_empty)
+                       <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || disabled() || template.with(String::is_empty)
                            on:click=move |_| {
                                if let Some(t)=editor.metadata.with_untracked(|i| i.registry.templates.get(&template.get_untracked()).cloned()) {
                                    edit_draft(editor,|d| {d.apply_template(&t);Ok(())});
                                }
                            }>"Apply missing properties"</button>
-                       <button type="button" disabled=move || disabled() || template.with(String::is_empty) || editor.metadata.with(|i| i.issue.is_some())
+                       <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="danger" type="button" disabled=move || disabled() || template.with(String::is_empty) || editor.metadata.with(|i| i.issue.is_some())
                            on:click=move |_| edit_registry(editor,RegistryEdit::RemoveTemplate{name:template.get_untracked()})>"Delete template"</button>
                    </div>
                    <label>"New template name"
-                       <input disabled=disabled prop:value=move || template_name.get() on:input=move |e| template_name.set(event_target_value(&e))/>
+                       <input class:lf-control=true data-surface="well" disabled=disabled prop:value=move || template_name.get() on:input=move |e| template_name.set(event_target_value(&e))/>
                    </label>
-                   <button type="button" disabled=move || disabled() || template_name.with(String::is_empty) || editor.metadata.with(|i| i.issue.is_some())
+                   <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" disabled=move || disabled() || template_name.with(String::is_empty) || editor.metadata.with(|i| i.issue.is_some())
                        on:click=move |_| {
                            if let Ok(d)=data.get_untracked() {
                                edit_registry(editor,RegistryEdit::PutTemplate{name:template_name.get_untracked(),properties:d.properties});

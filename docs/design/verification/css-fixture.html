@@ -3,9 +3,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meridian production CSS fixture (not the application)</title>
+<link rel="stylesheet" href="../../../rust-app/src/material/tokens.css">
 <link rel="stylesheet" href="../../../rust-app/style.css">
+<link rel="stylesheet" href="../../../rust-app/src/material/controls.css">
 <body>
-<div class="lf-shell" data-theme="light" data-performance="false" data-motion="system" style="--lf-light-title:#FFFAFA;--lf-nav-width:222px;--lf-inspector-width:264px">
+<div class="lf-shell lf-material-host" data-theme="light" data-performance="false" data-motion="system" style="--lf-light-title:#FFFAFA;--lf-nav-width:222px;--lf-inspector-width:264px">
 <header class="lf-chrome">
 <div class="lf-title"><svg class="lf-logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M3 3H17L22 8H9V15H19L14 21H9V29H3Z M19 11L29 11V17L23 23H17L23 17H19Z"/></svg><h1>Loreforge</h1><span class="lf-title-spacer"></span><div class="lf-layout-actions"><button aria-pressed="true">Navigator</button><button aria-pressed="true">Inspector</button></div><button>Panels</button><button aria-controls="lf-main-toolbar" id="fixture-tools">Hide tools</button><button>Focus</button><button class="lf-palette-trigger">Search &amp; commands <kbd>Ctrl+K</kbd></button></div>
 <div id="lf-main-toolbar" class="lf-menu"><div class="lf-menu-anchor"><button>Workspace</button></div><div class="lf-menu-anchor"><button class="lf-primary">+ New</button><div class="lf-flyout lf-new" hidden><button>Article</button><button>Map · import PNG</button><button>Vector map</button><button>Event / calendar editor</button></div></div><div class="lf-menu-anchor"><button>Appearance</button></div></div>
@@ -26,6 +28,15 @@
 <div class="lf-palette-shade" hidden></div><section class="lf-palette lf-flyout" hidden><div class="controls"><input aria-label="Search commands and articles" value="reed"><button>Close</button></div><div class="lf-palette-results"><button class="lf-current">The Reed Compact <small>Wiki · reed-compact</small></button><button>Reed Compact region <small>Geography · current era</small></button></div><small>Arrow keys or Tab to select · Enter to open · Esc to dismiss</small></section>
 </div>
 <script>
+// Fixture-only adapter markup, as in the real Leptos tree.
+document.querySelectorAll("button:not(.timeline-event)").forEach(b => {
+  b.classList.add("lf-control","lf-action");
+  b.dataset.surface=b.closest(".lf-rail,.lf-document-item,.lf-view-switch,.metadata-article-row,.lf-vector-tools")?"flat":"raised";
+  b.dataset.intent=b.matches(".lf-primary")||b.textContent.trim()==="Save"?"primary":"normal";
+});
+document.querySelectorAll("textarea,input:not([type=checkbox]),select").forEach(e=>{
+ e.classList.add("lf-control");e.dataset.surface=e.tagName==="TEXTAREA"?"paper":"well";
+});
 const shell=document.querySelector('.lf-shell'), sections=[...document.querySelector('.lf-module').children];
 document.querySelector('#fixture-tools').addEventListener('click', () => {
   const collapsed = shell.classList.toggle('lf-toolbar-collapsed');

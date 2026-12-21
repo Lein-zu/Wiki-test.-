@@ -27,7 +27,9 @@ assert.ok(reveal.includes('(forced-colors: active)'));
 assert.ok(reveal.includes('(prefers-reduced-transparency: reduce)'));
 assert.ok(reveal.includes('.lf-article {\n    background: var(--lf-paper);'));
 assert.ok(!/backdrop-filter\s*:|filter\s*:/.test(reveal));
-const opacity = Number(reveal.match(/--lf-mica-tint-opacity: (\d+)%/)[1]) / 100;
+const registry = JSON.parse(read("docs/design/phase-a/tokens.json"));
+const opacity = registry.percent["mica-tint-opacity"] / 100;
+assert.ok(reveal.includes("var(--lf-mica-tint-opacity)"));
 const rgb = hex => hex.match(/../g).map(v => parseInt(v, 16) / 255);
 const luminance = color => color.map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
     .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
@@ -35,9 +37,9 @@ const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + .05) /
     (Math.min(luminance(a), luminance(b)) + .05);
 let minText = Infinity, minEdge = Infinity, count = 0;
 for (const [surfaces, ink, secondary, edge, focus] of [
-    [["F2EBF3", "FFFFFF", "FFF4CE", "FFFAFA", "FAEBD7", "FCF5E5", "FFF5EE", "F6F1F4", "F1F9EC"],
-        "38293B", "6C596F", "8D778F", "793AAB"],
-    [["211C24", "2B2430"], "F2EBF3", "C6B4CA", "A58CA9", "D7A0F3"]
+    [["F2EBF3", "EEE7F5", "E9E4FA", "FFFFFF", "FFF4CE", "FFFAFA", "FAEBD7", "FCF5E5", "FFF5EE", "F6F1F4", "F1F9EC"],
+        "40364E", "60536C", "79658A", "673487"],
+    [["211C24", "2B2430"], "F2EBF3", "C6B4CA", "B59AC2", "D7A0F3"]
 ]) {
     for (const surface of surfaces) for (const backdrop of [0, 1]) {
         const tinted = rgb(surface).map(c => c * opacity + backdrop * (1 - opacity));

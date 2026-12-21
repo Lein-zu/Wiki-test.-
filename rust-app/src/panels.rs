@@ -16,6 +16,7 @@ pub(crate) struct Panels {
     pub glass: RwSignal<bool>,
     pub status: RwSignal<bool>,
     pub drawing: RwSignal<bool>,
+    pub sections: Sections,
 }
 
 impl Panels {
@@ -36,6 +37,7 @@ impl Panels {
             glass: RwSignal::new(values.next() == Some("1")),
             status: RwSignal::new(values.next() != Some("0")),
             drawing: RwSignal::new(values.next() != Some("0")),
+            sections: Sections::new(),
         };
         Effect::new(move |_| {
             let record = [
@@ -58,25 +60,91 @@ impl Panels {
     }
 }
 
+// Only known section keys are read; unknown or malformed values are ignored.
+const SECTION_KEY: &str = "loreforge.sections.v1";
+#[derive(Clone, Copy)]
+pub(crate) struct Sections {
+    pub wiki_properties: RwSignal<bool>,
+    pub atlas_settings: RwSignal<bool>,
+    pub atlas_layers: RwSignal<bool>,
+    pub vector_layers: RwSignal<bool>,
+    pub vector_properties: RwSignal<bool>,
+    pub timeline_tracks: RwSignal<bool>,
+    pub timeline_records: RwSignal<bool>,
+    pub calendar: RwSignal<bool>,
+}
+impl Sections {
+    fn new() -> Self {
+        let prior = window()
+            .local_storage()
+            .ok()
+            .flatten()
+            .and_then(|storage| storage.get_item(SECTION_KEY).ok().flatten())
+            .unwrap_or_default();
+        let read = |key: &str, default| {
+            RwSignal::new(prior.split('|').filter_map(|entry| entry.split_once('='))
+                .find_map(|(name,value)| (name == key).then_some(value))
+                .and_then(|value| match value {"0"=>Some(false),"1"=>Some(true),_=>None})
+                .unwrap_or(default))
+        };
+        let sections = Self {
+            wiki_properties: read("wiki-properties", false),
+            atlas_settings: read("atlas-settings", false),
+            atlas_layers: read("atlas-layers", false),
+            vector_layers: read("vector-layers", false),
+            vector_properties: read("vector-properties", true),
+            timeline_tracks: read("timeline-tracks", false),
+            timeline_records: read("timeline-records", true),
+            calendar: read("calendar", false),
+        };
+        Effect::new(move |_| {
+            let record = [
+                ("wiki-properties",sections.wiki_properties),
+                ("atlas-settings",sections.atlas_settings),
+                ("atlas-layers",sections.atlas_layers),
+                ("vector-layers",sections.vector_layers),
+                ("vector-properties",sections.vector_properties),
+                ("timeline-tracks",sections.timeline_tracks),
+                ("timeline-records",sections.timeline_records),
+                ("calendar",sections.calendar),
+            ].map(|(key,flag)| format!("{key}={}", u8::from(flag.get()))).join("|");
+            if let Ok(Some(storage)) = window().local_storage() {
+                if storage.get_item(SECTION_KEY).ok().flatten().as_deref() != Some(record.as_str()) {
+                    let _ = storage.set_item(SECTION_KEY, &record);
+                }
+            }
+        });
+        sections
+    }
+}
+
+pub(crate) fn section_toggled(flag: RwSignal<bool>, ev: &web_sys::Event) {
+    let open = event_target::<web_sys::Element>(ev).has_attribute("open");
+    if flag.get_untracked() != open {
+        flag.set(open);
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct InspectorToggle(pub Callback<()>);
 
 #[component]
 pub(crate) fn PanelOptions(panels: Panels) -> impl IntoView {
-    let option = |text: &'static str, flag: RwSignal<bool>| {
+    let option = |id: &'static str, text: &'static str, flag: RwSignal<bool>| {
         view! {
-            <label><input type="checkbox" prop:checked=move || flag.get()
-                on:change=move |e| flag.set(event_target_checked(&e))/>{text}</label>
+            <crate::material::Choice name=crate::material::Name::new(id,text)
+                kind=crate::material::ChoiceKind::Checkbox checked=flag.into()
+                change=Callback::new(move |value| flag.set(value))/>
         }
     };
     view! {
         <div class="lf-panel-options" role="group" aria-label="Workspace panels">
-            {option("Module rail", panels.rail)}
-            {option("Tutorial bar", panels.help)}
-            {option("Tabs, map tools and filters", panels.context)}
-            {option("Historical date and validity", panels.dates)}
-            {option("Workspace path and status", panels.status)}
-            {option("Auto-hide main toolbar", panels.auto_hide)}
+            {option("lf-panel-rail","Module rail", panels.rail)}
+            {option("lf-panel-help","Tutorial bar", panels.help)}
+            {option("lf-panel-context","Tabs, map tools and filters", panels.context)}
+            {option("lf-panel-dates","Historical date and validity", panels.dates)}
+            {option("lf-panel-status","Workspace path and status", panels.status)}
+            {option("lf-panel-auto","Auto-hide main toolbar", panels.auto_hide)}
             <small>"Move to the title or tab into it to reveal the toolbar. Focus temporarily hides panels."</small>
         </div>
     }

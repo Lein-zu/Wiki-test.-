@@ -213,6 +213,8 @@ with sync_playwright() as playwright:
     expect(page.locator(".lf-workbench")).to_have_attribute("inert", "")
     page.keyboard.press("Escape")
     expect(page.get_by_role("button", name="Command palette")).to_be_focused()
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-onboarding.png")
     page.get_by_role("button", name="Skip onboarding", exact=True).click()
     expect(page.get_by_role("button", name="Skip onboarding", exact=True)).to_have_count(0)
     assert not page.evaluate("window.__ATLAS_CALLS.some(([cmd]) => cmd === 'sample_workspace')")
@@ -245,6 +247,8 @@ with sync_playwright() as playwright:
     page.wait_for_function("localStorage.getItem('loreforge.appearance.v1')?.split('|').at(-1) === '1'")
 
     page.get_by_role("button", name="Workspace", exact=True).click()
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-workspace.png")
     page.get_by_role("button", name="Return to my workspace", exact=True).click()
     page.get_by_role("button", name="Workspace", exact=True).click()
     page.keyboard.press("Control+k")
@@ -259,6 +263,8 @@ with sync_playwright() as playwright:
     expect(page.get_by_role("button", name="Workspace", exact=True)).to_be_focused()
     page.get_by_role("button", name="Appearance", exact=True).click()
     shell = page.locator(".lf-shell")
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-settings.png")
     mica = page.get_by_label("Native Windows Mica", exact=True)
     expect(mica).to_be_checked()
     expect(shell).to_have_attribute("data-material", "opaque")
@@ -299,6 +305,22 @@ with sync_playwright() as playwright:
     if os.environ.get("LOREFORGE_SCREENSHOTS"):
         page.wait_for_timeout(250)  # Capture settled chrome after module entry.
         page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-atlas.png")
+    settings = page.locator(".atlas-settings")
+    layers = page.locator(".lf-atlas-layers")
+    settings.locator("summary").click()
+    settings.get_by_label("Distance unit").fill("uncommitted unit")
+    layers.locator("summary").click()
+    settings.locator("summary").click()
+    expect(settings.get_by_label("Distance unit")).to_be_hidden()
+    expect(layers.get_by_role("button", name="Add layer")).to_be_visible()
+    settings.locator("summary").click()
+    expect(settings.get_by_label("Distance unit")).to_have_value("uncommitted unit")
+    if os.environ.get("LOREFORGE_SCREENSHOTS"):
+        layers.scroll_into_view_if_needed()
+        page.screenshot(path=Path(os.environ["LOREFORGE_SCREENSHOTS"]) / "wasm-atlas-layers.png")
+    settings.locator("summary").click()
+    layers.locator("summary").click()
+    page.wait_for_function("localStorage.getItem('loreforge.sections.v1').includes('atlas-layers=0')")
     assert page.locator("svg image").first.evaluate("(e) => e.namespaceURI") == "http://www.w3.org/2000/svg"
     page.get_by_role("button", name="Panels", exact=True).click()
     dates = page.get_by_label("Historical date and validity", exact=True)

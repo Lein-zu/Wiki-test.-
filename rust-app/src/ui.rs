@@ -960,7 +960,7 @@ pub fn App() -> impl IntoView {
         Ok(warning.unwrap_or_default())
     });
     view! {
-        <div class="lf-shell" node_ref=shell_node data-theme=move || appearance.theme.get()
+        <div class="lf-shell lf-material-host" node_ref=shell_node data-theme=move || appearance.theme.get()
             data-performance=move || appearance.performance.get().to_string()
             data-material=move || appearance.material()
             data-motion=move || if appearance.reduced.get() { "reduced" } else { "system" }
@@ -1018,57 +1018,57 @@ pub fn App() -> impl IntoView {
                 <h1>"Loreforge"</h1>
                 <span class="lf-title-spacer" aria-hidden="true"></span>
                 <div class="lf-layout-actions">
-                    <button aria-pressed=move || (!focus.get() && !editor.atlas_active.get() && !editor.chronology_active.get() && nav_open.get()).to_string()
+                    <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || (!focus.get() && !editor.atlas_active.get() && !editor.chronology_active.get() && nav_open.get()).to_string()
                         disabled=move || editor.atlas_active.get() || editor.chronology_active.get()
                         aria-keyshortcuts="Control+Shift+2 Meta+Shift+2"
                         class="lf-tool-icon" title="Navigator" on:click=move |_| toggle_nav()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM10 4v16M7 8v8"/></svg><span class="lf-caption">"Navigator"</span></button>
-                    <button aria-pressed=move || (!focus.get() && inspector_open.get()).to_string()
+                    <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || (!focus.get() && inspector_open.get()).to_string()
                         aria-keyshortcuts="Control+Shift+3 Meta+Shift+3"
                         class="lf-tool-icon" title="Inspector" on:click=move |_| toggle_inspector()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM14 4v16M17 8v8"/></svg><span class="lf-caption">"Inspector"</span></button>
                 </div>
                 <div class="lf-menu-anchor lf-panels-anchor">
-                    <button node_ref=panels_trigger aria-controls="lf-panels" aria-expanded=move || (flyout.get() == "panels").to_string()
+                    <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" node_ref=panels_trigger aria-controls="lf-panels" aria-expanded=move || (flyout.get() == "panels").to_string()
                         on:click=move |_| flyout.update(|v| *v = if *v == "panels" { "" } else { "panels" })>"Panels"</button>
                     <div id="lf-panels" class="lf-flyout" hidden=move || flyout.get() != "panels"><PanelOptions panels/></div>
                 </div>
-                <button node_ref=toolbar_trigger aria-controls="lf-main-toolbar" aria-expanded=move || (appearance.toolbar_open.get() && !focus.get()).to_string()
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" node_ref=toolbar_trigger aria-controls="lf-main-toolbar" aria-expanded=move || (appearance.toolbar_open.get() && !focus.get()).to_string()
                     aria-keyshortcuts="Control+Shift+1 Meta+Shift+1" on:click=move |_| toggle_toolbar()>
                     {move || if appearance.toolbar_open.get() && !focus.get() { "Hide tools" } else { "Show tools" }}
                 </button>
-                <button aria-pressed=move || focus.get().to_string() aria-keyshortcuts="Control+Shift+4 Meta+Shift+4"
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || focus.get().to_string() aria-keyshortcuts="Control+Shift+4 Meta+Shift+4"
                     class="lf-tool-icon" on:click=move |_| toggle_focus()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M8 12h8"/></svg>{move || if focus.get() { "Exit focus" } else { "Focus" }}</button>
-                <button class="lf-palette-trigger lf-tool-icon" aria-controls="lf-palette" node_ref=palette_trigger aria-label="Command palette" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" class="lf-palette-trigger lf-tool-icon" aria-controls="lf-palette" node_ref=palette_trigger aria-label="Command palette" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
                     aria-expanded=move || (flyout.get() == "palette").to_string()
                     on:click=move |_| { palette_keyboard.set(false); open_palette(); }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 17l4 4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>"Search & commands" <kbd>"Ctrl+K"</kbd></button>
             </div>
             <div id="lf-main-toolbar" class="lf-menu" hidden=move || !appearance.toolbar_open.get() || focus.get()>
                 <div class="lf-menu-anchor">
-                    <button class="lf-tool-icon" aria-controls="lf-workspace" node_ref=workspace_trigger aria-expanded=move || (flyout.get() == "workspace").to_string()
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" class="lf-tool-icon" aria-controls="lf-workspace" node_ref=workspace_trigger aria-expanded=move || (flyout.get() == "workspace").to_string()
                         on:click=move |_| flyout.update(|v| *v = if *v == "workspace" { "" } else { "workspace" })><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3zM3 6V4h8l2 3h7v2"/></svg>"Workspace"</button>
-                    <div id="lf-workspace" class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "workspace"><WorkspaceControls editor/></div>
+                    <div id="lf-workspace" class="lf-flyout lf-dropdown" data-surface="floating" hidden=move || flyout.get() != "workspace"><WorkspaceControls editor/></div>
                 </div>
                 <div class="lf-menu-anchor">
-                    <button aria-controls="lf-new" node_ref=new_trigger class="lf-primary" aria-expanded=move || (flyout.get() == "new").to_string()
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="primary" aria-controls="lf-new" node_ref=new_trigger class="lf-primary" aria-expanded=move || (flyout.get() == "new").to_string()
                         on:click=move |_| flyout.update(|v| *v = if *v == "new" { "" } else { "new" })>"+ New"</button>
-                    <div id="lf-new" class="lf-flyout lf-new" hidden=move || flyout.get() != "new">
-                        <button disabled=move || editor.locked() on:click=move |_| {
+                    <div id="lf-new" class="lf-flyout lf-new" data-surface="floating" hidden=move || flyout.get() != "new">
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| {
                             open_wiki(); editor.reset_draft(); close_palette();
                         }>"Article"</button>
-                        <button disabled=move || editor.locked() on:click=move |_| {
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| {
                             vector_launch.set(false); atlas.enter(); close_palette();
                         }>"Map · import PNG"</button>
-                        <button disabled=move || editor.locked() on:click=move |_| {
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| {
                             vector_launch.set(true); atlas.enter(); close_palette();
                         }>"Vector map"</button>
-                        <button disabled=move || editor.locked() on:click=move |_| {
+                        <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| {
                             chronology.enter(None); close_palette();
                         }>"Event / calendar editor"</button>
                     </div>
                 </div>
                 <div class="lf-menu-anchor">
-                    <button aria-controls="lf-appearance" node_ref=appearance_trigger aria-expanded=move || (flyout.get() == "appearance").to_string()
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" aria-controls="lf-appearance" node_ref=appearance_trigger aria-expanded=move || (flyout.get() == "appearance").to_string()
                         on:click=move |_| flyout.update(|v| *v = if *v == "appearance" { "" } else { "appearance" })>"Appearance"</button>
-                    <div id="lf-appearance" class="lf-flyout lf-dropdown" hidden=move || flyout.get() != "appearance"><AppearanceControls appearance/></div>
+                    <div id="lf-appearance" class="lf-flyout lf-dropdown" data-surface="floating" hidden=move || flyout.get() != "appearance"><AppearanceControls appearance/></div>
                 </div>
 
             </div>
@@ -1076,16 +1076,16 @@ pub fn App() -> impl IntoView {
         <TutorialControls editor atlas chronology/>
         <div class="lf-workbench">
             <nav class="app-tabs lf-rail" aria-label="Sections">
-                <button aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
                     disabled=move || editor.busy.get() || editor.vector_pending.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
                     on:click=move |_| open_wiki()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4Zm0 13h14M9 8h6M9 12h6"/></svg>"Wiki"</button>
-                <button aria-pressed=move || (editor.atlas_active.get() && !vector_section.get()).to_string()
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || (editor.atlas_active.get() && !vector_section.get()).to_string()
                     disabled=move || editor.locked()
                     on:click=move |_| { vector_launch.set(false); atlas.enter(); }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/></svg>"Atlas"</button>
-                <button aria-pressed=move || (editor.atlas_active.get() && vector_section.get()).to_string()
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || (editor.atlas_active.get() && vector_section.get()).to_string()
                     disabled=move || editor.locked()
                     on:click=move |_| { vector_launch.set(true); atlas.enter(); }><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6v12h12M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z"/></svg>"Vector"</button>
-                <button aria-pressed=move || editor.chronology_active.get().to_string()
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || editor.chronology_active.get().to_string()
                     disabled=move || editor.locked()
                     on:click=move |_| chronology.enter(None)><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18M7 4v4m5 2v4m5 2v4"/></svg>"Timeline"</button>
             </nav>
@@ -1102,28 +1102,30 @@ pub fn App() -> impl IntoView {
                     });
                 }>
                     <label for="article-search">"Search articles"</label>
-                    <input id="article-search" prop:value=move || editor.search.get()
+                    <input class:lf-control=true data-surface="well" id="article-search" prop:value=move || editor.search.get()
                         disabled=move || editor.busy.get()
                         on:input=move |event| editor.search.set(event_target_value(&event))/>
-                    <button disabled=move || editor.busy.get()>"Search"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get()>"Search"</button>
                 </form>
-                <button class="new lf-tool-icon" disabled=move || editor.locked()
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" class="new lf-tool-icon" disabled=move || editor.locked()
                     on:click=move |_| editor.reset_draft()><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5"/></svg>"New article"</button>
                 <MetadataBrowser editor visible=visible_articles/>
                 <nav aria-label="Articles">
                     <For each=move || visible_articles.get() key=|id| id.clone() children=move |id| {
                         let key = id.clone();
                         let selected = id.clone();
+                        let current = id.clone();
                         let checked = id.clone();
                         let toggle = id.clone();
                         let checkbox_label = format!("Select {id} for bulk edit");
                         view! {
                             <div class="metadata-article-row">
-                                <input type="checkbox" aria-label=checkbox_label
+                                <input class:lf-native-choice=true type="checkbox" aria-label=checkbox_label
                                     disabled=move || editor.locked()
                                     prop:checked=move || editor.selected.with(|s| s.contains(&checked))
                                     on:change=move |event| editor.selected.update(|s| {if event_target_checked(&event) {s.insert(toggle.clone());} else {s.remove(&toggle);}})/>
-                                <button class:active=move || editor.draft.with(|draft| draft.id == selected)
+                                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" class:active=move || editor.draft.with(|draft| draft.id == selected)
+                                    aria-current=move || editor.draft.with(|draft| if draft.id == current {"page"} else {"false"})
                                     disabled=move || editor.locked()
                                     on:click=move |_| editor.open(key.clone())>{id}</button>
                             </div>
@@ -1141,7 +1143,7 @@ pub fn App() -> impl IntoView {
         <p class="status" role="status" aria-live="polite">
             <span class="lf-message">{move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}</span>
             <span hidden=move || !guard_warning.get() role="alert">"Close warning unavailable. Save before closing."</span>
-            <span class="lf-status-path" title=move || editor.workspace.with(|w| w.path.clone())>
+            <span class="lf-status-path" tabindex="0" aria-label=move || editor.workspace.with(|w| format!("Workspace path: {}",w.path)) title=move || editor.workspace.with(|w| w.path.clone())>
                 {move || editor.workspace.with(|w| w.path.clone())}
             </span>
             <span class="lf-status-mode">{move || if editor.draft.with(Draft::dirty) { "Unsaved article" } else { "Local workspace" }}</span>
@@ -1178,7 +1180,7 @@ pub fn App() -> impl IntoView {
                 }
             }>
             <div class="controls">
-                <input node_ref=palette_input aria-label="Search commands and articles" placeholder="Find articles, maps, events or commands…"
+                <input class:lf-control=true data-surface="well" node_ref=palette_input aria-label="Search commands and articles" placeholder="Find articles, maps, events or commands…"
                     prop:value=move || query.get() on:input=move |event| query.set(event_target_value(&event))
                     on:keydown=move |event: web_sys::KeyboardEvent| {
                         if event.is_composing() { return; }
@@ -1201,7 +1203,7 @@ pub fn App() -> impl IntoView {
                             _ => {}
                         }
                     }/>
-                <button node_ref=palette_close on:click=move |_| close_palette()>"Close"</button>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" node_ref=palette_close on:click=move |_| close_palette()>"Close"</button>
             </div>
             <span class="lf-sr-only" role="status" aria-atomic="true">{move || {
                 let index = palette_selected.get();
@@ -1217,7 +1219,7 @@ pub fn App() -> impl IntoView {
                 {move || palette_results.get().into_iter().enumerate().map(|(i, entry)| {
                     let action = entry.action;
                     let always_available = action == PaletteAction::Appearance;
-                    view! { <button id=format!("lf-result-{i}") class:lf-current=move || palette_selected.get() == i
+                    view! { <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" id=format!("lf-result-{i}") class:lf-current=move || palette_selected.get() == i
                         disabled=move || !always_available && editor.locked()
                         on:click=move |_| execute_palette(action.clone())>{entry.label}<small>{entry.detail}</small></button> }
                 }).collect_view()}
@@ -1242,7 +1244,7 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
         <div class="workspace">
             <p class="path">{move || editor.workspace.with(|info| info.path.clone())}</p>
             <div class="controls">
-                <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.run(async move {
                     let selected = editor.empty::<Option<WorkspaceInfo>>("choose_workspace").await?;
                     if let Some(info) = selected {
                         editor.set_workspace(info);
@@ -1251,21 +1253,21 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                     }
                     Ok(String::new())
                 })>"Choose workspace"</button>
-                <button disabled=move || editor.locked() || editor.workspace.with(|info| info.is_default)
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || editor.workspace.with(|info| info.is_default)
                     on:click=move |_| editor.run(async move {
                         editor.set_workspace(editor.empty("default_workspace").await?);
                         commit_message.set(String::new());
                         editor.list().await?;
                         Ok("Opened the default workspace.".into())
                     }) class="lf-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></svg>"Default workspace"</button>
-                <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.run(async move {
                     editor.set_workspace(editor.empty("refresh").await?);
                     editor.list().await?;
                     Ok("Refreshed from disk.".into())
                 })>"Refresh disk"</button>
                 <Show when=move || editor.workspace.with(|info| info.is_sample)>
                     <span class="sample-label">"Sample · Sere Basin"</span>
-                    <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.run(async move {
                         editor.set_workspace(editor.empty("leave_sample").await?);
                         editor.list().await?;
                         Ok("Returned to your workspace.".into())
@@ -1286,11 +1288,11 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                         Ok(outcome.index_warning.unwrap_or(outcome.message))
                     });
                 }>
-                    <input aria-label="Commit message" placeholder="Commit message"
+                    <input class:lf-control=true data-surface="well" aria-label="Commit message" placeholder="Commit message"
                         prop:value=move || commit_message.get()
                         disabled=move || editor.locked()
                         on:input=move |event| commit_message.set(event_target_value(&event))/>
-                    <button disabled=move || editor.locked() || commit_message.with(|msg| msg.trim().is_empty())>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || commit_message.with(|msg| msg.trim().is_empty())>
                         {move || if editor.atlas_active.get() { "Commit atlas changes" } else if editor.chronology_active.get() { "Commit chronology changes" } else { "Commit article changes" }}
                     </button>
                 </form>
@@ -1301,14 +1303,14 @@ fn WorkspaceControls(editor: Editor) -> impl IntoView {
                 <div class="controls sync">
                     <span>{move || editor.workspace.with(|info| info.git.as_ref()
                         .map(|target| format!("{} · {}", target.repository, target.branch)))}</span>
-                    <button disabled=move || editor.locked() on:click=move |_| editor.sync("pull")>"Pull"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.sync("pull")>"Pull"</button>
                     <label>
-                        <input type="checkbox" prop:checked=move || editor.private_confirmed.get()
+                        <input class:lf-native-choice=true type="checkbox" prop:checked=move || editor.private_confirmed.get()
                             disabled=move || editor.busy.get()
                             on:change=move |event| editor.private_confirmed.set(event_target_checked(&event))/>
                         "I verified this repository is private"
                     </label>
-                    <button disabled=move || editor.locked() || !editor.private_confirmed.get()
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || !editor.private_confirmed.get()
                         on:click=move |_| editor.sync("push")>"Push"</button>
                 </div>
             </Show>
@@ -1436,7 +1438,7 @@ fn ArticleEditor(
                     let close_label = format!("Close {slug} tab");
                     view! {
                         <div class="lf-document-item">
-                            <button aria-pressed=move || editor.draft.with(|d| d.id == current && d.expected.is_some()).to_string()
+                            <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-pressed=move || editor.draft.with(|d| d.id == current && d.expected.is_some()).to_string()
                                 disabled=move || editor.locked() on:click=move |_| {
                                     let route = target.clone();
                                     if route.starts_with("id:") {
@@ -1450,7 +1452,7 @@ fn ArticleEditor(
                                         editor.open(id);
                                     }
                                 }>{slug}</button>
-                            <button aria-label=close_label disabled=move || editor.locked()
+                            <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" aria-label=close_label disabled=move || editor.locked()
                                 on:click=move |_| {
                                     if editor.draft.with_untracked(|d| d.id == closing && d.expected.is_some()) {
                                         editor.reset_draft();
@@ -1468,13 +1470,13 @@ fn ArticleEditor(
                 <span>{move || if editor.draft.with(Draft::dirty) { " • Unsaved" } else { "" }}</span>
             </div>
             <div class="controls">
-                <button disabled=move || editor.locked() || editor.back.with(Vec::is_empty)
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" disabled=move || editor.locked() || editor.back.with(Vec::is_empty)
                     on:click=move |_| editor.navigate(true)>"Back"</button>
-                <button disabled=move || editor.locked() || editor.forward.with(Vec::is_empty)
+                <button class:lf-control=true class:lf-action=true data-surface="flat" data-intent="normal" disabled=move || editor.locked() || editor.forward.with(Vec::is_empty)
                     on:click=move |_| editor.navigate(false)>"Forward"</button>
             </div>
             <label for="article-slug">"Article slug"</label>
-            <input id="article-slug" placeholder="article-slug"
+            <input class:lf-control=true data-surface="well" id="article-slug" placeholder="article-slug"
                 prop:value=move || editor.draft.with(|draft| draft.id.clone())
                 disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
                 on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
@@ -1485,21 +1487,27 @@ fn ArticleEditor(
                     editor.rename(rename_to.get_untracked());
                     rename_to.set(String::new());
                 }>
-                    <input aria-label="New article slug" placeholder="New slug" prop:value=move || rename_to.get()
+                    <input class:lf-control=true data-surface="well" aria-label="New article slug" placeholder="New slug" prop:value=move || rename_to.get()
                         disabled=move || editor.locked() on:input=move |event| rename_to.set(event_target_value(&event))/>
-                    <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
+                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
                 </form>
                 </details>
             </Show>
-            <div class="controls lf-view-switch" role="group" aria-label="Article view">
-                <button aria-pressed=move || (mode.get() == "edit").to_string() on:click=move |_| mode.set("edit")>"Edit"</button>
-                <button aria-pressed=move || (mode.get() == "read").to_string() on:click=move |_| mode.set("read")>"Read"</button>
-                <button aria-pressed=move || (mode.get() == "split").to_string() on:click=move |_| mode.set("split")>"Split"</button>
+            <div class="controls lf-view-switch lf-material-group" data-surface="well" data-density="compact" role="group" aria-label="Article view">
+                {["edit", "read", "split"].into_iter().zip(["Edit", "Read", "Split"]).map(|(key, label)| view! {
+                    <crate::material::Action name=crate::material::Name::new(format!("lf-view-{key}"),label)
+                        surface=crate::material::Surface::Flat intent=crate::material::Intent::Normal
+                        state=crate::material::ButtonState { pressed:Some(Signal::derive(move || mode.get()==key)), ..Default::default() }
+                        activate=Callback::new(move |()| mode.set(key))/>
+                }).collect_view()}
             </div>
             <div class="controls lf-save-row">
-                <button disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty())
-                    on:click=move |_| editor.save()>"Save"</button>
-                <button disabled=move || editor.busy.get() || !editor.draft.with(|d| d.dirty() && d.expected.is_some())
+                <crate::material::Action name=crate::material::Name::new("lf-save-article","Save")
+                    surface=crate::material::Surface::Raised intent=crate::material::Intent::Primary
+                    state=crate::material::ButtonState { busy:Some(editor.busy.into()),
+                        disabled:Some(Signal::derive(move || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty()))), ..Default::default() }
+                    activate=Callback::new(move |()| editor.save())/>
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.busy.get() || !editor.draft.with(|d| d.dirty() && d.expected.is_some())
                     on:click=move |_| {
                         editor.draft.update(|draft| {
                             draft.id.clear();
@@ -1510,7 +1518,7 @@ fn ArticleEditor(
                         editor.backlinks.set(Vec::new());
                         editor.message.set("Enter a new slug and save. The original article stays on disk.".into());
                     }>"Keep as new draft"</button>
-                <button disabled=move || editor.busy.get() || !editor.draft.with(Draft::dirty) on:click=move |_| {
+                <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="danger" disabled=move || editor.busy.get() || !editor.draft.with(Draft::dirty) on:click=move |_| {
                     editor.draft.update(|draft| {
                         if let Some(expected) = &draft.expected {
                             draft.body.clone_from(expected);
@@ -1525,7 +1533,7 @@ fn ArticleEditor(
             <div class="panes" class:lf-split=move || mode.get() == "split">
                 <div hidden=move || mode.get() == "read">
                     <label for="article-body">"Markdown"</label>
-                    <textarea id="article-body" node_ref=textarea placeholder="# Article title"
+                    <textarea class:lf-control=true data-surface="paper" id="article-body" node_ref=textarea placeholder="# Article title"
                         prop:value=move || editor.draft.with(|draft| draft.body.clone())
                         disabled=move || editor.busy.get()
                         on:input=move |event| {
@@ -1542,7 +1550,7 @@ fn ArticleEditor(
                             <For each=move || suggestions.get() key=|a| (a.id.clone(),a.title.clone(),a.stable.clone()) children=move |article| {
                                 let label = format!("{} ({})", article.title, article.id);
                                 view! {
-                                    <button type="button" on:click=move |_| {
+                                    <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" type="button" on:click=move |_| {
                                         let Some(node) = textarea.get_untracked() else { return };
                                         let mut body = node.value();
                                         let cursor = node.selection_start().ok().flatten().unwrap_or_default() as usize;
@@ -1587,7 +1595,7 @@ fn ArticleEditor(
                 <div class="controls">
                     <For each=move || editor.backlinks.get() key=|id| id.clone() children=move |id| {
                         let key = id.clone();
-                        view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(key.clone())>{id}</button> }
+                        view! { <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.open(key.clone())>{id}</button> }
                     }/>
                 </div>
             </Show>
@@ -1598,7 +1606,7 @@ fn ArticleEditor(
                     <For each=move || mentions.get() key=|id| id.clone()
                         children=move |id| {
                             let target = id.clone();
-                            view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(target.clone())>{id}</button> }
+                            view! { <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.open(target.clone())>{id}</button> }
                         }/>
                 </div>
             </Show>
@@ -1618,7 +1626,7 @@ fn ArticleEditor(
 fn History(editor: Editor) -> impl IntoView {
     view! {
         <Show when=move || editor.workspace.with(|info| info.is_git) && editor.draft.with(|draft| draft.expected.is_some())>
-            <button disabled=move || editor.locked() on:click=move |_| editor.run(async move {
+            <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| editor.run(async move {
                 let id = editor.draft.with_untracked(|draft| draft.id.clone());
                 editor.history.set(Some(editor.call("history", Id { id: &id }).await?));
                 Ok(String::new())
@@ -1633,7 +1641,7 @@ fn History(editor: Editor) -> impl IntoView {
                             <li>
                                 <span>{format!("{} · {} · {}", &commit[..7], entry.date, entry.subject)}</span>
                                 {if entry.contains_article {
-                                    view! { <button disabled=move || editor.locked() on:click=move |_| {
+                                    view! { <button class:lf-control=true class:lf-action=true data-surface="raised" data-intent="normal" disabled=move || editor.locked() on:click=move |_| {
                                         let commit = commit.clone();
                                         editor.run(async move {
                                             let id = editor.draft.with_untracked(|draft| draft.id.clone());

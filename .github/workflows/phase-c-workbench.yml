@@ -1,0 +1,100 @@
+name: Loreforge Phase C workbench
+on:
+  push:
+    branches: ['design/windows-native-mica']
+    paths: ['rust-app/**', 'docs/design/verification/**', '.github/workflows/phase-c-workbench.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase-c-workbench-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  workbench:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: rust-app
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      LOREFORGE_SCREENSHOTS: ${{ github.workspace }}/docs/design/verification/wasm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust-app/target
+          key: phase-c-${{ runner.os }}-1.100.1-${{ hashFiles('rust-app/Cargo.lock') }}
+      - name: Source parity and generated tokens
+        run: |
+          node ../docs/design/phase-a/check.mjs
+          node gallery/generate-tokens.mjs --check
+          node ../docs/design/verification/check_production.mjs
+          node ../docs/design/verification/check_lilac.mjs
+          node ../docs/design/verification/check_mica.mjs
+      - name: Format
+        id: fmt
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+      - name: Strict frontend lint
+        run: cargo clippy --locked --target wasm32-unknown-unknown --all-targets -- -D warnings
+      - name: Install pinned build tools
+        run: |
+          curl --fail --location --silent --show-error https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz -o "$RUNNER_TEMP/wasm-bindgen.tar.gz"
+          echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  $RUNNER_TEMP/wasm-bindgen.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/wasm-bindgen.tar.gz" -C "$RUNNER_TEMP"
+          install "$RUNNER_TEMP/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl/wasm-bindgen" "$HOME/.cargo/bin/wasm-bindgen"
+          cd "$RUNNER_TEMP"
+          url=https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz
+          curl --fail --location --silent --show-error "$url" -o trunk.tar.gz
+          curl --fail --location --silent --show-error "$url.sha256" -o trunk.sha256
+          printf '%s  trunk.tar.gz\n' "$(awk '{print $1}' trunk.sha256)" | sha256sum --check
+          tar -xzf trunk.tar.gz
+          install trunk "$HOME/.cargo/bin/trunk"
+          trunk --version
+      - name: Build release and gallery
+        run: |
+          trunk build --release --locked
+          bash gallery/build.sh
+          ! grep -a -q 'Loreforge · Component gallery' dist/*.wasm
+      - name: Install test browser and bridge
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+          mkdir -p "$LOREFORGE_SCREENSHOTS"
+          cargo build --locked -p loreforge-core --example vector_bridge
+      - name: Verify Phase B gallery
+        run: python3 tests/material_gallery.py
+      - name: Wiki, workspace, onboarding, settings and Atlas
+        id: atlas
+        continue-on-error: true
+        run: python3 tests/atlas_browser_smoke.py
+      - name: Timeline and calendars
+        id: chronology
+        continue-on-error: true
+        run: python3 tests/chronology_browser_smoke.py
+      - name: Vector drawing and recovery
+        id: vector
+        continue-on-error: true
+        run: python3 tests/vector_browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-c-rendered-workbench
+          path: |
+            docs/design/verification/wasm/*.png
+            rust-app/target/material-gallery-evidence/
+            rust-app/dist/
+          if-no-files-found: warn
+      - name: Gate on formatting and all module suites
+        if: always()
+        run: |
+          test "${{ steps.fmt.outcome }}" = success
+          test "${{ steps.atlas.outcome }}" = success
+          test "${{ steps.chronology.outcome }}" = success
+          test "${{ steps.vector.outcome }}" = success

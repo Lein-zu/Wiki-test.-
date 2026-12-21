@@ -3,20 +3,21 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 const css = read('../../../rust-app/style.css')
+const tokens = read('../../../rust-app/src/material/tokens.css')
 const rust = read('../../../rust-app/src/workbench.rs')
 const design = read('../DESIGN_SYSTEM.md')
 const rows = [...design.matchAll(/^\| ([a-z-]+) \| (#[\dA-F]{6}) \| (#[\dA-F]{6}) \|/gm)]
 assert.equal(rows.length, 27)
 function roles(selector) {
-  const start = css.indexOf(selector + ' {')
+  const start = tokens.indexOf(selector + ' {')
   assert.ok(start !== -1, selector)
-  const block = css.slice(start, css.indexOf('}', start))
+  const block = tokens.slice(start, tokens.indexOf('}', start))
   return Object.fromEntries([...block.matchAll(/--lf-([a-z-]+): (?:var\(--lf-light-title, )?(#[\dA-F]{6})/g)]
     .map(([,name,value]) => [name, value]))
 }
-const light = roles(':root, .lf-shell')
-const dark = roles('.lf-shell[data-theme="dark"]')
-assert.deepEqual(roles('.lf-shell[data-theme="system"]'), dark)
+const light = roles(':root, .lf-material-host')
+const dark = roles('.lf-material-host[data-theme="dark"]')
+assert.deepEqual(roles('.lf-material-host[data-theme="system"]'), dark)
 for (const [,role,a,b] of rows) {
   assert.equal(light[role], a, role)
   assert.equal(dark[role], b, role)

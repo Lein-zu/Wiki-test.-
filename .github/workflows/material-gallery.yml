@@ -42,8 +42,8 @@ jobs:
           cargo install trunk --version 0.21.14 --locked
           trunk build --release --locked
           test ! -e dist/gallery.css
-          test ! -e dist/tokens.css
-          test ! -e dist/controls.css
+          grep -q "tokens-" dist/index.html
+          grep -q "controls-" dist/index.html
           ! grep -a -q 'Loreforge · Component gallery' dist/*.wasm
       - uses: actions/upload-artifact@v4
         if: always()

@@ -14,7 +14,7 @@ def check_optics(browser):
     page.on("pageerror", lambda error: errors.append(str(error)))
     assets = {"/" + name: LAB / name for name in
               ("index.html", "prototype.js", "prototype.css", "vendor/liquid-glass.js")}
-    assets.update({"/lf-lens.png": APP / "lf-lens.png", "/style.css": APP / "style.css"})
+    assets.update({"/lf-lens.png": APP / "lf-lens.png", "/style.css": APP / "style.css", "/tokens.css": APP / "src/material/tokens.css", "/controls.css": APP / "src/material/controls.css"})
     defs = (APP / "index.html").read_text().split("<body>")[1].split("</body>")[0]
 
     def serve(route):
@@ -22,8 +22,10 @@ def check_optics(browser):
         if path == "/probe":
             # Keep every pixel and tint fixed while toggling displacement.
             route.fulfill(content_type="text/html", body=f"""<!doctype html>
+            <link rel="stylesheet" href="/tokens.css">
             <link rel="stylesheet" href="/style.css">
-            <body>{defs}<div class="lf-shell lf-optics" data-performance="false"
+            <link rel="stylesheet" href="/controls.css">
+            <body>{defs}<div class="lf-shell lf-material-host lf-optics" data-performance="false"
               style="background:repeating-linear-gradient(45deg, black 0 4px, white 4px 8px)">
             <div id="lf-new" class="lf-new lf-flyout"
               style="top:100px;left:100px;width:288px;height:192px;animation:none">
