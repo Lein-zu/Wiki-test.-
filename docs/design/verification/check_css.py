@@ -83,6 +83,8 @@ with sync_playwright() as p:
     assert alpha("html") == 255 and alpha(".lf-shell") == 255
     assert alpha(".lf-wiki > aside") == 255
     page.emulate_media(forced_colors="none")
+    from measure_ui import measure
+    measure(page, "css-fixture", fixture=True)
     browser.close()
 (HERE/"css-measurements.json").write_text(json.dumps(measurements,indent=2)+"\n")
 print(f"PASS: {len(measurements)} viewport/module geometry checks; performance flyout effect check; Mica tint alpha and fallback checks (synthetic)")

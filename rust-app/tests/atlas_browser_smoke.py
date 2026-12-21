@@ -108,6 +108,13 @@ window.__TAURI__ = { core: { invoke: async (cmd, args) => {
 
 with sync_playwright() as playwright:
     chromium = playwright.chromium.launch(headless=True, executable_path=os.environ.get("LOREFORGE_BROWSER_EXECUTABLE"), args=["--no-sandbox", "--disable-dev-shm-usage"])
+    import runpy
+    measure = runpy.run_path(str(site.parents[1] / "docs/design/verification/measure_ui.py"))["measure"]
+    sample = chromium.new_page(viewport={"width": 1366, "height": 768})
+    sample.add_init_script(bridge)
+    sample.goto(f"http://127.0.0.1:{server.server_port}")
+    measure(sample, "release-wasm")
+    sample.close()
     browser = chromium.new_context(viewport={"width": 1280, "height": 920})
     page = browser.new_page()
     exceptions = []
@@ -438,4 +445,3 @@ with sync_playwright() as playwright:
         assert 0 < dense.locator("svg [data-feature]").count() < 300
         assert dense.locator("svg image").count() < 100
         assert not exceptions, exceptions
-
