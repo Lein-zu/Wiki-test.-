@@ -1146,3 +1146,43 @@ This section supersedes conflicting color/material and layout defaults in the ea
 The actual MIT library at gentpan/liquidglass commit d5db099ef00828496aa2733e4f35542c05a0b1f8 was inspected. Use the small isolated [experiment](docs/design/glass-prototype/README.md) to test transient decorative layers: one native refraction controller at a time with normal HTML controls above it. The upstream custom elements modify DOM, inject CSS, attach global listeners and animate springs. Do not wrap Leptos-owned control trees in these custom elements without proven ownership, focus and teardown semantics. Do not use the WebGL renderer on live Atlas/Vector content. No remote scripts or production CSP changes. Production surfaces are opaque by default; existing optional tinted chrome is not a liquid-glass refraction implementation.
 
 Native Mica is approved for the isolated `design/windows-native-mica` branch. The Windows-only configuration requests a transparent main window with ordinary OS decorations and resizing; non-Windows configuration stays opaque. On startup the frontend is opaque. A dedicated Rust command uses Tauri 2 `Effect::Mica`, requires the documented DWM main-window backdrop readback (Windows 11 build 22621+), and checks the Windows transparency and high-contrast settings. Unavailable, disabled, unsupported or failed requests retain opaque content and chrome. A persisted Mica preference defaults on, with an Appearance status explaining availability. Recheck on window focus and preference changes, not per frame. Acknowledged Mica reveals only title identity row, menu, module rail and Wiki navigator using 94% role tints; editors, map/vector work areas, chronology, inspector, dialogs and status stay solid. Forced colors and reduced transparency restore opaque surfaces immediately; performance mode clears the native effect and disables reveal. No CSS blur or simulated refraction is called Mica. This branch must remain isolated until direct Windows 11/WebView2 acceptance and paired performance measurements pass; see `docs/design/NATIVE_MICA_VERIFICATION.md`.
+
+## 21 December 2026 · Compact workstation
+
+This revision supersedes the experiment-only material decision above on `design/windows-native-mica`. See [feasibility](docs/design/WORKSTATION_FEASIBILITY.md), the [source audit](DESIGN_SOURCE_AUDIT.md) and the [verification report](docs/design/WORKSTATION_VERIFICATION.md).
+
+### Materials and controls
+
+Use the light defaults below. Keep system and dark roles, user title tints and document-defined colors. Neutral paper and lilac account for the large surfaces. Use the saturated accent for the mark and small indicators. The 85–90% neutral target concerns application chrome and excludes user artwork.
+
+| Role | Value | Contract |
+|---|---|---|
+| Surface, light and dark shadow | #F2EBF3, #FFFFFF, #D5C8D8 | Restrained 1–3 px relief on interactive groups and a recessed control well |
+| Primary, highlight, secondary | #C44EB0, #EE82C3, #8B54C9 | Brand or supplementary indicator only |
+| Primary and secondary text | #38293B, #7C6980 | Use derived #6C596F for small secondary text including placeholders |
+| Action, text on action, focus, control edge | #973681, #FFFFFF, #793AAB, #8D778F | Focus is a separate outline. Pressed controls expose state and a shape or weight change |
+| Hover, pressed or selected, disabled | #F7EAF4, #E9D9E8, #ECE4ED | Disabled uses native semantics and dashed borders |
+| Paper, menu surface, rule | #FFFBFC, #F7EFF7, #D5C8D8 | Keep body copy and fields solid |
+| Error, warning, success | #922D46, #77470F, #35604A | Include readable status text |
+| Optional warm reference | #F5ECF2, #D8C7D2 | No separate warm theme switch |
+
+Use shared CSS properties on the Leptos shell. Keep raised buttons compact, fields inset, view modes segmented and checkboxes and range inputs native. Preserve the focus outline without shadows. Use the shared SVG stroke style for the workspace folder, archive, article sheet, panel toggles, focus and search.
+
+- Wiki uses a quiet page edge, Georgia reading measure and monospaced manuscript input. Distinguish active tabs, links and missing articles. Preserve split view, editing selection and save actions.
+- Atlas uses a compass-shaped fit instrument and a 100 CSS pixel gauge tied to zoom and unit conversion. The gauge measures screen distance with no assumed compass bearing. Stretch the viewport after allocating room for tools and the readout. Keep tools off the artwork.
+- Timeline places five tick marks at the chart edges and quarter points with tabular dates. Preserve dashed uncertainty, event labels, date ranges and user event colors.
+- Vector groups pointer, node and drawing modes. Mark the active mode with a small square and strong edge, and expanded transformation controls separately. Keep preview, recovery, commit, cancel and undo reachable. The visual layer must not change geometry.
+
+### Layout contract
+
+- The title row owns panel access and focus exit. **Panels** adjusts the rail, tutorials, contextual tabs, map controls, filters, historical controls, path/status and optional toolbar auto-hide. Hovering or focusing the header reveals an auto-hidden toolbar. Manual Hide tools takes precedence. Preserve onboarding until dismissed, open tutorials, active historical dates, warnings and nonempty status messages. Keep the truncated path with a full-path title in the footer when enabled.
+- Ctrl or Command plus Shift and digits 1–6 controls main tools, Wiki navigator, inspector, temporary focus, rail and contextual controls respectively. Ctrl or Command plus K opens the modal command palette. Escape restores trigger focus. Native popovers use light dismissal. Layout controls remain accessible without gestures.
+- Keep the original width and visibility record in `loreforge.appearance.v1`. The separate local `loreforge.panels.v1` stores rail, help, context, dates, auto-hide, glass, status and drawing flags in that order. Defaults are visible with auto-hide and glass off. Unavailable storage leaves in-session controls usable. No layout preferences enter a lore checkout.
+- A divider captures the pointer, moves only its guide and commits width on release. Left and right arrows resize by two pixels, Shift by twenty, Home and End select the limits. Navigator spans 180–340 px and inspector 240–360 px. Appearance sliders provide a non-drag alternative. Suppress handles for hidden and stacked regions. Focus suppresses surrounding panels without closing a draft. Keep a minimum scrollable height on short displays.
+- Atlas focus offers floating map tools where supported. Vector keeps its own fullscreen exit, collapsible drawing well and optional quick modes. Older engines retain ordinary docked controls. Remove hidden UI from layout and hit testing, preserve editor ownership and keep drawing coordinates independent of motion.
+
+### Optical and motion contract
+
+Native Mica still requires successful Tauri and DWM checks with Windows transparency enabled, the Windows-only transparent host and the fallback described above. No change to native permissions. The independent Liquid glass switch is experimental and off by default. Use the pinned MIT engine offline to generate a small fixed displacement map. Ship the map and license. Apply a single local SVG displacement pass behind New, Panels, command palette and native quick tools with 96% role tint. Keep a solid surface when the asset, CSS support or preferences do not allow the effect. No content filter, full canvas blur, online dependency, runtime lens generation or new frame loop. The six-surface lab still tests the full controller. Windows and WebView2 appearance require separate acceptance.
+
+Use one-pixel button feedback, a short anchored unfold for New, selection feedback, a 150 ms panel or module chrome entrance and a 100 ms discrete close only with inert support. Grid space changes immediately. Animate the remaining control group without resizing an editor every frame. Keyboard commands do not wait for motion. Reduced motion suppresses nonessential motion and optics. Performance mode also clears Mica, shadows, optical effects, gradients on instruments and translucent modal dimming. Preserve visible keyboard focus and high contrast.
