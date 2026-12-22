@@ -1,0 +1,38 @@
+name: Prototype browser review
+on:
+  push:
+    branches: ['design/prototype-qa']
+    paths: ['.github/workflows/prototype-review.yml', 'design/prototype/**']
+permissions:
+  contents: write
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: node design/prototype/tests/contracts.cjs
+      - name: Run browser tests and preserve evidence
+        shell: bash
+        run: |
+          set +e
+          python design/prototype/tests/check.py > design/prototype/screenshots/browser-check.txt 2>&1
+          result=$?
+          set -e
+          cat design/prototype/screenshots/browser-check.txt
+          git config user.name 'Loreforge prototype QA'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add design/prototype/screenshots
+          git diff --cached --quiet || git commit -m 'Record prototype browser captures [skip ci]'
+          git push origin HEAD:design/prototype-qa
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loreforge-prototype-reference-captures
+          path: design/prototype/screenshots/
