@@ -1,6 +1,6 @@
 # Phase 00 — Baseline and scope
 
-Audit snapshot: repository Lein-zu/Wiki-test.-, main ref verified at 5a13330665326bba99057a63a44dd1f935af6aee (20 Dec 2026). Recursive Git tree: 172 entries, 344bb51ce9edfbb27717aa9d99882aca6c204417, not truncated. The scratch workspace had only the supplied DOCX; direct clone failed TLS verification, so inspection used repository read APIs. No working production build or native capture was available.
+Audit snapshot: repository Lein-zu/Wiki-test.-, main ref verified at 5a13330665326bba99057a63a44dd1f935af6aee (20 Dec 2026). Recursive Git tree: 172 entries, 344bb51ce9edfbb27717aa9d99882aca6c204417, not truncated. The scratch workspace had only the supplied DOCX; direct clone failed TLS verification, so inspection used repository read APIs. No working production build or native capture was available. A separate browser QA branch was used to capture the standalone prototype, not the production app.
 
 ## Inventoried UI and flows
 | Current source | Scope | Design decision |

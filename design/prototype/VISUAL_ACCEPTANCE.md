@@ -18,9 +18,10 @@ Approval pertains to the rendered prototype, not a screenshot approximation or c
 ## Actual verification
 - The entire attached guide was extracted and read.
 - Node syntax checks and test contracts executed locally (see tests/contracts.cjs). No network dependencies in application resources.
-- Browser-based verification is **not yet complete**: local Chromium launcher existed but its underlying binary was absent; the remote browser rejected local file access. The provided Playwright suite is runnable where Chromium is installed.
-- No fabricated screenshot files. Reference captures and visual acceptance remain pending unless independently recorded by a browser run.
-- Focus-visible, contrast, rendering at Windows DPI, reduced motion and runtime gesture behavior need actual visual verification. No performance, accessibility conformance or native compositor certification is claimed.
+- Local Chromium was unavailable, so an isolated GitHub Actions QA branch ran Chromium and Playwright. First run exposed an ambiguous test selector; corrected it. Reviewed the initial eight captures, refined vector board aspect ratio/recessed surround, compact-panel behavior, color chips and event span. Second run succeeded: https://github.com/Lein-zu/Wiki-test.-/actions/runs/51055923170.
+- Browser log: 40 screenshots, zero JavaScript page errors, zero HTTP/HTTPS application requests, PASS. Verified module and state navigation, drawing, undo/redo, node movement, bounded geometry, delete/undo, sample Wiki edit/save, command palette and panel collapse. Captures are committed as native PNGs under screenshots/.
+- Inspected full-size normal module captures and representative lab, popover, compact, error and collapsed-panel captures. Scrolling is intentional where content exceeds the workspace.
+- Windows DPI, native composition, formal WCAG conformance, full production toolset and benchmark targets are not certified. There is no native implementation, and some controls are design-only examples. User visual approval remains pending.
 
 ## Approval checklist
 Open index.html offline; inspect the laboratory and each module at 1440×900, 1120×760, 900×640; check Content/Empty/Loading/Error. Inspect button push-back, hover, selection, keyboard focus, disabled state, panel animations, command palette, hold-down, quick-tools expansion, vector drawing/undo/redo/node edit, canvas clipping. Compare against the v2 guide; approve or request visual changes.
