@@ -55,7 +55,7 @@ fn Overlay(mode: String) -> impl IntoView {
             <div class="search-box"><Icon name="search"/><input id="command-input" placeholder="Search commands or modules" aria-label="Search commands"/></div>
             <div class="command-list">
             {MODULES.into_iter().chain([("lab","Design lab","layers")]).map(|(id,label,icon)| view!{
-                <button data-module=id><Icon name=icon/>"Open "{label}<div class="spacer"></div><Icon name="arrow"/></button>
+                <button data-module=id><Icon name=icon/>{format!("Open {label}")}<div class="spacer"></div><Icon name="arrow"/></button>
             }).collect_view()}
             <Action label="Toggle concentration" icon="focus" action="focus"/>
             <Action label="New manuscript" icon="plus" action="new-article"/>
