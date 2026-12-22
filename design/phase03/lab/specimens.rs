@@ -56,6 +56,10 @@ fn Materials() -> impl IntoView {
 fn Controls() -> impl IntoView {
     let snap=RwSignal::new(true);
     let grid=RwSignal::new(false);
+    let raw = RwSignal::new(String::new());
+    let status = RwSignal::new(String::from("Confirmed"));
+    let range = RwSignal::new(String::from("63"));
+    let saved = RwSignal::new(String::from("63"));
     let editing=RwSignal::new(false);
     view! {
         <section class="lab-block" id="lab-1"><h2>"Controls"</h2><div class="lab-controls">
@@ -66,7 +70,8 @@ fn Controls() -> impl IntoView {
                 <Action label="Disabled" icon="lock" action="lab-demo" disabled=true/>
             </div></div>
             <div><span class="eyebrow">"Inputs & selectors"</span>
-                <div class="row wrap" style="margin:8px 0"><input placeholder="Search manuscripts" aria-label="Sample input"/><select aria-label="Sample select"><option>"Confirmed"</option><option>"Draft"</option></select></div>
+                <div class="row wrap" style="margin:8px 0"><Field label="Sample input" placeholder="Search manuscripts" input=Callback::new(move |s|raw.set(s))/>
+                    <Selector label="Sample select" options=(&["Confirmed","Draft"] as &[&str]) change=Callback::new(move |s|status.set(s))/></div>
                 <div class="row wrap">
                     <Switch label="Snap nodes" checked=snap.into() change=Callback::new(move |v| snap.set(v))/>
                     <Switch label="Grid" checked=grid.into() change=Callback::new(move |v| grid.set(v))/>
@@ -74,9 +79,9 @@ fn Controls() -> impl IntoView {
                 </div>
             </div>
             <div><span class="eyebrow">"Tabs & sliders"</span><div class="segmented">
-                <button data-action="lab-seg" class:active=move || !editing.get() aria-pressed=move || (!editing.get()).to_string() on:click=move |_| editing.set(false)><Icon name="book"/>"Read"</button>
-                <button data-action="lab-seg" class:active=move || editing.get() aria-pressed=move || editing.get().to_string() on:click=move |_| editing.set(true)><Icon name="edit"/>"Edit"</button>
-            </div><input type="range" aria-label="Sample range" value="63"/></div>
+                <Segment label="Read" icon="book" selected=Signal::derive(move || !editing.get()) choose=Callback::new(move |_|editing.set(false))/>
+                <Segment label="Edit" icon="edit" selected=editing.into() choose=Callback::new(move |_|editing.set(true))/>
+            </div><Slider label="Sample range" initial=63 preview=Callback::new(move |v|range.set(v)) commit=Callback::new(move |v|saved.set(v))/></div>
             <div><span class="eyebrow">"Tree & status"</span><div class="tree">
                 <Action label="Geography" icon="folder" action="lab-demo" class="flat"/>
                 <Action label="Sere Basin" icon="file" action="lab-demo" class="flat active nested" current=true/>
@@ -116,7 +121,7 @@ fn Instruments() -> impl IntoView {
             <Action label="Quick event" icon="clock" action="lab-demo" class="gooey-child" icon_only=true/>
         </div><div class="row wrap"><Badge label="Opaque fallback"/><span class="hint">"No Mica or refractive renderer is implemented here."</span></div></section>
         <section class="lab-block" id="lab-4"><h2>"Cartographic instruments"</h2><div class="instrument-samples">
-            <Compass/><div class="ruler horizontal metal"><span>"0"</span><span>"10"</span><span>"20"</span><span>"30"</span></div>
+            <Compass/><Ruler marks=(&["0","10","20","30"] as &[&str])/>
             <div class="vector-instrument recessed">
                 <Action label="Select" icon="cursor" action="lab-demo" class="active" icon_only=true/>
                 <Action label="Nodes" icon="nodes" action="lab-demo" icon_only=true/>

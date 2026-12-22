@@ -106,3 +106,34 @@ pub fn Dialog(title: &'static str, close_label: &'static str, children: Children
         <header><h2>{title}</h2><Action icon="x" label=close_label action="close" icon_only=true class="flat"/></header>{children()}
     </section></div> }
 }
+
+/// Native editing remains in the input. The owner receives the raw value.
+#[component]
+pub fn Field(label: &'static str, placeholder: &'static str, input: Callback<String>) -> impl IntoView {
+    view! { <input placeholder=placeholder aria-label=label on:input=move |e| input.run(event_target_value(&e))/> }
+}
+
+#[component]
+pub fn Selector(label: &'static str, options: &'static [&'static str], change: Callback<String>) -> impl IntoView {
+    view! { <select aria-label=label on:change=move |e| change.run(event_target_value(&e))>
+        {options.iter().copied().map(|name| view!{<option>{name}</option>}).collect_view()}
+    </select> }
+}
+
+#[component]
+pub fn Slider(label: &'static str, initial: u8, preview: Callback<String>, commit: Callback<String>) -> impl IntoView {
+    view! { <input type="range" aria-label=label value=initial
+        on:input=move |e|preview.run(event_target_value(&e))
+        on:change=move |e|commit.run(event_target_value(&e))/> }
+}
+
+#[component]
+pub fn Segment(label: &'static str, icon: &'static str, selected: Signal<bool>, choose: Callback<()>) -> impl IntoView {
+    view! { <button type="button" data-action="lab-seg" class:active=move || selected.get()
+        aria-pressed=move || selected.get().to_string() on:click=move |_|choose.run(())><Icon name=icon/>{label}</button> }
+}
+
+#[component]
+pub fn Ruler(marks: &'static [&'static str]) -> impl IntoView {
+    view! { <div class="ruler horizontal metal">{marks.iter().copied().map(|m|view!{<span>{m}</span>}).collect_view()}</div> }
+}

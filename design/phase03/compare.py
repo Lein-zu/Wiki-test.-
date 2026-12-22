@@ -29,7 +29,7 @@ def save():
     (out/'report.json').write_text(json.dumps(report,indent=2))
 errors = []
 with sync_playwright() as pw:
-    browser = pw.chromium.launch()
+    browser = pw.chromium.launch(args=['--disable-partial-raster'])
     report['chromium'] = browser.version
     pages = [browser.new_page(viewport={'width':1440,'height':900},device_scale_factor=1) for _ in urls]
     def both(fn):
@@ -44,9 +44,26 @@ with sync_playwright() as pw:
         return p.evaluate('async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);return performance.now()}')
     def capture(name):
         images = []
+        layouts = []
         for index,p in enumerate(pages):
             p.mouse.move(1,1)
             p.wait_for_timeout(380)
+            # Repaint both settled pages completely. Neither page keeps a test style.
+            p.evaluate("""async () => {
+                const frame = () => new Promise(requestAnimationFrame);
+                const root = document.documentElement;
+                const original = root.style.opacity;
+                root.style.opacity = '0';
+                await frame(); await frame();
+                root.style.opacity = original;
+                await frame(); await frame();
+            }""")
+            layouts.append(p.evaluate("""() => Array.from(document.querySelectorAll('#app, #app *, #overlay *, #toast'), node => {
+                const style=getComputedStyle(node), r=node.getBoundingClientRect();
+                return [node.tagName,r.x,r.y,r.width,r.height,style.font,style.backgroundColor,
+                    style.color,style.boxShadow,style.padding,style.margin,style.borderRadius,
+                    style.opacity,style.transform,style.display,style.visibility];
+            })"""))
             path=out/f'{name}-{index}.png'
             p.screenshot(path=path,caret='hide')
             images.append(Image.open(path).convert('RGB'))
@@ -54,7 +71,12 @@ with sync_playwright() as pw:
         count=sum(v for i,v in enumerate(diff.convert('L',matrix=(1,1,1,0)).histogram()) if i)
         if count:
             diff.save(out/f'{name}-diff.png')
-        report['pairs'][name]=dict(changed=count,bounds=diff.getbbox())
+        report['pairs'][name]=dict(changed=count,bounds=diff.getbbox(),elements=len(layouts[0]),layout_equal=layouts[0]==layouts[1])
+        if layouts[0]!=layouts[1]:
+            for a,b in zip(*layouts):
+                if a!=b:
+                    print('First layout difference',a,b,flush=True)
+                    break
         print(name,report['pairs'][name],flush=True)
         save()
     for i,p in enumerate(pages):
@@ -95,6 +117,17 @@ with sync_playwright() as pw:
     capture('edit-reduced')
     p=pages[1]
     assert p.locator('.segmented .active').inner_text()=='Edit'
+    p.fill('[aria-label="Sample input"]','  Élan  ')
+    p.select_option('[aria-label="Sample select"]','Draft')
+    p.locator('[aria-label="Sample range"]').press('ArrowRight')
+    assert p.locator('[aria-label="Sample range"]').input_value()=='64'
+    p.locator('.switch').first.click()
+    assert not p.locator('.switch input').first.is_checked()
+    p.locator('.window-controls [data-action=focus]').click()
+    assert p.locator('.left-closed.right-closed').count()==1
+    p.locator('.window-controls [data-action=focus]').click()
+    assert p.locator('[aria-label="Sample input"]').input_value()=='  Élan  '
+    assert p.locator('[aria-label="Sample select"]').input_value()=='Draft'
     p.locator('#left .resize').press('ArrowRight')
     assert p.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--left-width').trim()")== '236px'
     p.locator('#hold-btn').press('Enter')
@@ -161,4 +194,4 @@ with sync_playwright() as pw:
     browser.close()
 for server in servers:
     server.shutdown()
-assert not errors and not any(row['changed'] for row in report['pairs'].values())
+assert not errors and not any(row['changed'] or not row['layout_equal'] for row in report['pairs'].values())
