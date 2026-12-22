@@ -11,3 +11,24 @@
 
 /* A sheet has a stable aspect ratio; unused board space belongs to the recessed surround, not to the document. */
 .vector-board svg{height:auto;aspect-ratio:800/460;width:min(100%,calc((100vh - 260px) * 1.739));max-height:100%;background:#faf8f2}.vector-board{background:#c8becb}.compact .vector-board svg{width:min(100%,calc((640px - 260px) * 1.739))}.event-marker.e2{min-width:var(--duration)}.event-marker{overflow-wrap:anywhere}.timeline-title h1{line-height:1.15}
+
+/* Sage instruments complement the retained bronze rulers, scale, and compass needle. */
+.map-tools.floating{background:#EDF3ED;border-color:#F5F8F4;box-shadow:0 5px 17px rgba(49,70,58,.20)}
+.map-tools button:not(.active){background:#E6EEE5;color:var(--sage-deep);box-shadow:-2px -2px 4px #FAFCF8,2px 2px 5px #BFCFC2;border-color:#F5F8F4}
+.map-tools button:hover:not(.active){background:#F4F8F2}
+.map-tools .tool-sep,.vector-instrument .tool-sep{background:var(--sage-line)}
+.map-marker{background:#F2F5EC;color:var(--sage-deep);border-color:var(--sage)}
+.map-marker.selected-marker{color:var(--accent-deep);border:2px solid var(--accent);background:#FAF4FB}
+.map-sheet>.compass{outline:2px solid var(--sage);outline-offset:-2px}
+.vector-instrument.recessed{background:var(--sage-mist);border-color:var(--sage-line);box-shadow:inset 3px 3px 6px var(--sage-shadow),inset -3px -3px 6px var(--sage-highlight)}
+.vector-instrument button:not(.active){background:#E8EEE7;color:var(--sage-deep);border-color:#F5F8F4;box-shadow:-2px -2px 4px #F8FBF6,2px 2px 5px var(--sage-shadow)}
+.vector-instrument button:not(.active):hover{background:#F5F8F4}
+.lane-dot.l0{background:var(--sage)}.event-marker.e0{background:var(--sage-mist);border-color:var(--sage);color:var(--sage-deep)}
+.folder-object.sage{--folder:var(--sage-mist);--folder-dark:var(--sage)}
+.folder-object.sage .folder-front{color:var(--sage-deep)}
+.step-circle.complete{background:var(--sage-mist);border-color:var(--sage);color:var(--sage-deep)}
+.palette-mini{flex-wrap:wrap;justify-content:flex-end}
+.lab-sheet .swatches{grid-template-columns:repeat(auto-fit,minmax(65px,1fr))}
+.right .sample-material.material-raised{background:var(--sage-mist);box-shadow:var(--raised-sm);border-color:var(--sage-highlight)}
+.right .sample-material.material-recessed{background:var(--sage-recess);border-color:var(--sage-line);box-shadow:var(--inset)}
+.right .light-diagram>div{background:var(--sage-mist)}
