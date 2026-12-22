@@ -1,0 +1,51 @@
+name: Phase 03 Leptos parity
+on:
+  push:
+    branches: [design/prototype-sage]
+    paths: ['design/phase03/lab/**','design/phase03/*.js','design/phase03/*.cjs','design/phase03/*.py','design/phase03/*.sh','design/prototype/**','.github/workflows/phase03.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-22.04
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --target wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust-app/target/wasm32-unknown-unknown
+            rust-app/target/release
+          key: phase03-${{ runner.os }}-${{ hashFiles('rust-app/Cargo.lock') }}
+          save-always: true
+      - name: Build isolated laboratory
+        run: |
+          curl -fsSL https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz -o tool.tar.gz
+          echo '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  tool.tar.gz' | sha256sum -c -
+          tar xzf tool.tar.gz
+          install wasm-bindgen-*/wasm-bindgen "$HOME/.cargo/bin/wasm-bindgen"
+          bash design/phase03/build.sh
+      - name: Compare the original and the lab
+        run: |
+          pip install playwright==1.52.0 pillow==11.2.1
+          python -m playwright install --with-deps chromium
+          node design/prototype/tests/contracts.cjs
+          python design/phase03/compare.py
+      - if: always()
+        run: |
+          mkdir -p evidence/formatted
+          cp design/phase03/lab/*.rs evidence/formatted
+          rustfmt --edition 2021 evidence/formatted/main.rs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase03
+          path: |
+            evidence/
+            rust-app/target/phase03/
