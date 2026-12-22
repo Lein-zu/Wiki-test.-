@@ -11,10 +11,13 @@ with sync_playwright() as p:
  page.goto((root/'index.html').as_uri())
  page.wait_for_timeout(400)
  for m in ['wiki','atlas','vector','timeline','calendar','workspace','settings','onboarding','lab']:
-  if m=='lab': page.locator('[data-action=lab]').click()
+  if m=='lab': page.locator('.menubar [data-action=lab]').click()
   else: page.locator('#modulebar [data-module="'+m+'"]').click()
   page.wait_for_timeout(300)
   page.screenshot(path=str(root/'screenshots'/f'{m}.png'))
+  if m=='lab':
+   page.locator('#lab-2').scroll_into_view_if_needed();page.wait_for_timeout(180);page.screenshot(path=str(root/'screenshots'/'lab-states.png'))
+   page.locator('#lab-3').scroll_into_view_if_needed();page.locator('[data-action=lab-menu]').last.click();page.wait_for_timeout(300);page.screenshot(path=str(root/'screenshots'/'lab-popover.png'));page.keyboard.press('Escape')
   for state in ['empty','loading','error']:
    page.locator('#preview-state').select_option(state);page.wait_for_timeout(210)
    page.screenshot(path=str(root/'screenshots'/f'{m}-{state}.png'))
@@ -48,10 +51,10 @@ with sync_playwright() as p:
  page.locator('#article-body').fill('Sample test edit');page.locator('[data-action=wiki-save]').click();assert 'Sample test edit' in page.locator('#article-body').inner_text()
  page.evaluate('localStorage.clear()');page.reload();page.wait_for_timeout(250)
  page.keyboard.press('Control+k');assert page.locator('#command-input').is_visible();page.keyboard.press('Escape')
- page.locator('[data-action=left]').click();page.wait_for_timeout(300);assert page.locator('.left-closed').count()
- page.locator('[data-action=right]').click();page.wait_for_timeout(300)
+ page.locator('#left .side-head [data-action=left]').click();page.wait_for_timeout(300);assert page.locator('.left-closed').count()
+ page.locator('#right .side-head [data-action=right]').click();page.wait_for_timeout(300)
  page.screenshot(path=str(root/'screenshots'/'wiki-panels-contracted.png'))
- page.locator('[data-action=left]').click();page.locator('[data-action=right]').click()
+ page.locator('#left .side-head [data-action=left]').click();page.locator('#right .side-head [data-action=right]').click()
  page.locator('#preview-state').select_option('error');page.wait_for_timeout(250);page.screenshot(path=str(root/'screenshots'/'wiki-error.png'))
  page.locator('#preview-state').select_option('normal')
  page.set_viewport_size({'width':900,'height':640});page.wait_for_timeout(300);page.screenshot(path=str(root/'screenshots'/'wiki-small.png'))
