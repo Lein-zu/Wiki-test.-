@@ -21,3 +21,6 @@ Wiki: Read/Edit, linked sample articles, create articles and Save. Timeline: sel
 - PHASE_00_AUDIT.md and VISUAL_ACCEPTANCE.md: evidence, scope and approval gate
 
 Run `node tests/contracts.cjs` for static/module contract tests; with Python Playwright and Chromium installed, run `python tests/check.py` (optionally set CHROMIUM_PATH). Screenshots are generated at 1440×900 and 900×640. No production integration before explicit approval.
+
+### Sage palette candidate
+This alternative adds fog green to the secondary inspectors and tools, sage to ornamental instrument details, and deep green to accent labels and icons. Violet, ivory and bronze retain their established roles. It is an offline design prototype only, pending visual approval. See VISUAL_ACCEPTANCE.md and the refreshed screenshots/ references.

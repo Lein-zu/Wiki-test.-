@@ -28,3 +28,13 @@ Open index.html offline; inspect the laboratory and each module at 1440×900, 11
 
 ## Locked boundaries after approval
 Use these exact tokens, dimensions, shadows, component markup/CSS and asset geometry as the reference for implementation. Preserve the Rust core, existing data, IPC behavior, persistence and performance. If technical constraints require any material visual deviation, document and seek approval. No simulated CSS blur called Mica or production Liquid Glass.
+
+## Sage palette candidate — 2026-12-22
+The owner's palette feedback is incorporated as a separate visual candidate, not approval of the prototype or authorization for production migration.
+- `#DEE7DF`: secondary inspectors and recessed/floating tool surfaces.
+- `#829B89`: decorative instrument details and borders; not a small-text foreground.
+- `#486454`: readable accent labels and icons on fog-green surfaces (5.15:1 contrast).
+- Lavenders remain the navigation and shell family, violet remains the primary action and selection accent, ivory remains the editing surface, and bronze remains the engraved instrument material. Green is deliberately restricted to auxiliary functions.
+- The contrast of mid-sage against fog green is 2.37:1; use it only as an ornamental detail, not the sole indicator of meaning.
+- Browser QA rerun: https://github.com/Lein-zu/Wiki-test.-/actions/runs/51059944051 — 40 captures, zero page errors, zero HTTP/HTTPS application requests; PASS. Native Windows fidelity is still unverified.
+- The original prototype remains available on `design/prototype-v2`. This candidate requires separate explicit visual approval.

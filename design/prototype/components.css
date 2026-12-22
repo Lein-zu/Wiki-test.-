@@ -20,3 +20,27 @@ input:not([type=checkbox]):not([type=range]):not([type=color]),textarea,select{m
 button[aria-current=page]{font-weight:600}.dialog label>input,.dialog label>select{display:block;width:100%;margin-top:5px}.dialog input:not([type=checkbox]):not([type=range]){min-height:32px}
 
 .field input[type=color]{width:38px;flex:none}.compact .workbench.reveal-left{grid-template-columns:200px minmax(0,1fr) var(--collapsed)}.compact .workbench.reveal-right{grid-template-columns:var(--collapsed) minmax(0,1fr) 240px}.compact .workbench.reveal-left .left .side-content,.compact .workbench.reveal-right .right .side-content{display:block}.compact .workbench.reveal-left .left .side-head strong,.compact .workbench.reveal-right .right .side-head strong{display:block}
+
+/* Secondary surfaces use the sage family. Navigation and primary actions stay violet. */
+.right.side{background:var(--sage-mist);border-color:var(--sage-line);
+ --surface:var(--sage-mist);--panel:var(--sage-recess);--light:var(--sage-highlight);--shadow:var(--sage-shadow);--line:var(--sage-line);--muted:var(--sage-deep);
+ --raised:-4px -4px 8px var(--sage-highlight),4px 4px 8px var(--sage-shadow);
+ --raised-sm:-2px -2px 4px var(--sage-highlight),2px 2px 5px var(--sage-shadow);
+ --inset:inset 3px 3px 6px var(--sage-shadow),inset -3px -3px 6px var(--sage-highlight);
+}
+.right .side-head{background:#E8EFE8;border-bottom-color:var(--sage-line);color:var(--sage-deep)}
+.right .section{border-bottom-color:var(--sage-line)}
+.right .eyebrow,.right .feature-seal,.right .reference,.right .property-line span{color:var(--sage-deep)}
+.right .property-line{border-bottom-color:var(--sage-line)}
+.right input:not([type=checkbox]):not([type=range]):not([type=color]),.right select,.right textarea{background:#F1F5F0;border-color:var(--sage-line);box-shadow:inset 1px 1px 3px #BFCFC255}
+.right button:not(.primary):not(.active):not([aria-pressed=true]):not(:disabled){color:var(--sage-deep)}
+.right button:not(.primary):not(.active):not([aria-pressed=true]):hover:not(:disabled){background:#EFF5EF;border-color:var(--sage-highlight)}
+.right button.flat:hover:not(:disabled){background:#D0DED2;border-color:#C3D3C5}
+.right .badge.green,.badge.green{background:var(--sage-mist);border-color:var(--sage);color:var(--sage-deep)}
+.right .badge:not(.green){background:#EAE0EF;color:var(--accent-deep);border-color:#D7C9DF}
+.right .feature-seal{background:var(--sage-mist);border-color:var(--sage-highlight);box-shadow:var(--raised-sm)}
+.right .path-field{background:#F1F5F0;border-color:var(--sage-line)}
+.right .place-card{background:#E8EFE7;border-color:var(--sage-line)}
+.right-closed .right .side-head{background:#E1EAE1}
+.save-status i{background:var(--sage);box-shadow:0 0 0 2px var(--sage-mist)}
+.statusbar .save-status{color:var(--sage-deep)}
