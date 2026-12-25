@@ -74,10 +74,6 @@ def ready(page,key):
 def sample(browser,key):
     page = open_page(browser,key)
     first = ready(page,key)
-    times = []
-    for _ in range(7):
-        page.reload()
-        times.append(ready(page,key))
     page.wait_for_timeout(450)
     durations = page.evaluate("""async()=>{
       const frame=()=>new Promise(requestAnimationFrame), samples=[];
@@ -120,7 +116,16 @@ def sample(browser,key):
         except (OSError,IndexError):
             continue
     assert rss
-    info=dict(first_ms=first,reload_ms=times,median_ms=statistics.median(times),
+    # Take the process-tree sample before repeated reloads can retain old WASM heaps.
+    cdp=page.context.new_cdp_session(page)
+    cdp.send('Performance.enable')
+    metrics={m['name']:m['value'] for m in cdp.send('Performance.getMetrics')['metrics']}
+    cdp.detach()
+    times = []
+    for _ in range(7):
+        page.reload()
+        times.append(ready(page,key))
+    info=dict(js_heap_bytes=metrics['JSHeapUsedSize'],first_ms=first,reload_ms=times,median_ms=statistics.median(times),
               menu_ms=durations,menu_p95=sorted(durations)[28],switch_ms=modules,
               switch_p95=sorted(modules)[28],rss_kib=sum(rss),pss_kib=sum(pss),
               processes=len(rss),cpu_seconds_5s=round(sum(p['cpuTime'] for p in procs)-start,3))
@@ -187,7 +192,7 @@ def lifecycle(browser):
     host({'backdrop':'mica','glass':True})
     mode('mica')
     assert page.evaluate("""getComputedStyle(document.body).backgroundColor==='rgba(0, 0, 0, 0)' &&
-         getComputedStyle(document.querySelector('.titlebar')).backgroundColor.includes('0.76')""")
+         getComputedStyle(document.querySelector('.titlebar')).backgroundColor.includes('0.92')""")
     page.evaluate("window.failHost=true;window.dispatchEvent(new Event('focus'))")
     mode('unavailable')
     assert page.evaluate("getComputedStyle(document.querySelector('.titlebar')).backgroundColor==='rgb(250, 248, 251)'")

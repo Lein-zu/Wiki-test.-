@@ -42,12 +42,23 @@ def measure(pw, key, index):
         else:
             raise TimeoutError('No local Tauri target')
         browser = pw.chromium.connect_over_cdp(endpoint)
-        page = next(p for c in browser.contexts for p in c.pages if 'tauri.localhost' in p.url)
-        page.on("pageerror", lambda e: print('pageerror',e))
-        page.set_default_timeout(12000)
-        page.locator('html[data-bench-ready]').wait_for(state='attached')
-        if key == 'after':
-            page.locator('html[data-backdrop]').wait_for(state='attached')
+        # The target can exist before WebView2 delivers its first navigation
+        # to Playwright. Wait for this single test window and its document.
+        context = browser.contexts[0]
+        page = context.pages[0] if context.pages else context.wait_for_event('page', timeout=15000)
+        page.on("pageerror", lambda e: print('pageerror',e,flush=True))
+        page.set_default_timeout(15000)
+        try:
+            page.locator('html[data-bench-ready]').wait_for(state='attached')
+            assert 'tauri.localhost' in page.url
+            if key == 'after':
+                page.locator('html[data-backdrop]').wait_for(state='attached')
+        except Exception:
+            print('Readiness failure',page.url,page.evaluate('''[document.readyState,
+                document.visibilityState,typeof window.__TAURI__,!!document.querySelector('#app'),
+                document.documentElement.dataset.backdrop]'''),flush=True)
+            page.screenshot(path=out/(key+'-startup.png'))
+            raise
         page.wait_for_timeout(1000)
         info = page.evaluate("""() => ({
           ua:navigator.userAgent, ready:phaseReady, timestamp:performance.timeOrigin + phaseReady,
@@ -86,7 +97,7 @@ def measure(pw, key, index):
         if not index:
             page.screenshot(path=out/(key+'-menu.png'))
         page.get_by_role('button',name='Close menu',exact=True).click()
-        assert not page.locator('filter[id^="loreforge-lens-"]').count()
+        page.locator('filter[id^="loreforge-lens-"]').first.wait_for(state='detached')
         print(key,index,{k: v for k,v in info.items() if k not in ('processes','intervals')},flush=True)
         stats['samples'][key].append(info)
         (out/'desktop.json').write_text(json.dumps(stats,indent=2))

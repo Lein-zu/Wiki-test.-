@@ -199,7 +199,8 @@
         background: linear-gradient(transparent var(--title-height), var(--surface) var(--title-height));
     }
     html[data-backdrop="mica"] #app:not(.compact,.opaque-materials,.reduce-motion) .titlebar {
-        background: color-mix(in srgb, var(--title) 76%, transparent);
+        /* Keep muted 11 px text legible even over the darkest host substitution. */
+        background: color-mix(in srgb, var(--title) 92%, transparent);
     }
     /* Retain the exact opaque Sage colors, radii, borders and shadows when the lens is absent. */
     .map-tools.floating[data-lens] { background-color: rgb(237 243 237 / 82%); }

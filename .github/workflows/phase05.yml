@@ -84,8 +84,6 @@ jobs:
 
   desktop:
     needs: paired
-    # Browser-only harness revisions do not need a new native build.
-    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Test browser only')
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -108,9 +106,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: rustup toolchain install 1.100.1 --profile minimal
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: native-cache
         with:
-          save-always: true
           path: |
             ~/.cargo/registry
             target/release
@@ -121,10 +119,20 @@ jobs:
           set -euo pipefail
           cp -R paired/before baseline/rust-app/dist
           cp -R paired/after rust-app/dist
+          if [[ -f target/release/loreforge.exe ]]; then
+            (cd baseline/rust-app && cargo clean --release -p loreforge)
+          fi
           (cd baseline/rust-app && cargo build --locked --release -p loreforge --features custom-protocol)
           cp target/release/loreforge.exe before.exe
           (cd rust-app && cargo clean --release -p loreforge && cargo build --locked --release -p loreforge --features custom-protocol)
           cp target/release/loreforge.exe after.exe
+      - uses: actions/cache/save@v4
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target/release
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
       - name: Measure desktop and WebView2 children
         run: |
           python -m pip install playwright==1.52.0 psutil==7.0.0

@@ -45,9 +45,9 @@ export function attachLens(target, width, height) {
   image.onerror = destroy;
   function activate() {
     if (released || !target.isConnected) return destroy();
-    target.style.backdropFilter = 'url(#' + id + ')';
-    if (!getComputedStyle(target).backdropFilter?.includes(id)) return destroy();
     target.dataset.lens = id;
+    target.style.backdropFilter = 'url(#' + id + ')';
+    if (!getComputedStyle(target).backdropFilter?.includes(id)) destroy();
   }
   try {
     const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0;
