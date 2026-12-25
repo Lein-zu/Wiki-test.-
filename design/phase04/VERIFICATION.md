@@ -69,3 +69,26 @@ All 33 requested comparison captures in the normal/concentrated/command-palette 
 Regression tests passed: Chronology (10,003 events, p50 16.65 ms, p95 16.90 ms); Atlas smoke; real native vector bridge. Dense vector workload loaded in 703.7 ms, fit/zoom/drag p95 16.7–16.8 ms, zero strokes during drag and 105 preview updates. These results are hosted Chromium measurements, not a claim about installed WebView2 performance. No visual acceptance is inferred from these regression outcomes.
 
 Narrow 900×640 and middle 1120×760 review confirmed all ten shell/stage rectangles matched in all eight normal states. That review also identified history reference strings (for example slug:…) appearing as duplicate manuscript tabs; the tab list now resolves history through the existing catalog resolver and deduplicates canonical article IDs, and the Atlas/Wiki browser integration test verifies actual tab navigation.
+
+## Final implementation revision, 68bf9ed
+
+[Successful release build, comparisons and regression workflow](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51716570773) · [33 paired captures and pixel differences](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51716570773/artifacts/17822195508) · [Final raw geometry/pixel metrics](geometry-68bf9ed.json). Artifact SHA-256: 62e9b8ef8ff647b4d7555bd58f7e0169df90ddfdd7f4dfa3b2d54a755ba29b82, verified after download.
+
+All 33 comparisons completed, with zero uncaught page errors. All ten measured geometry rectangles matched for all 24 normal states (eight modules at three viewports). Compared actual rendered output and reviewed the corrected manuscript and native vector document captures at 1440×900, 1120×760 and 900×640. The native fixture created the reference's four territory paths and equivalent quadratic river path through validated New, Plan, Apply and Save operations in the disposable native vector workspace. The corrected tabs use the article resolver, display one tab per canonical ID, and pass the new tab-navigation regression.
+
+| Module | Changed pixel fraction, 1440×900 | Acceptance finding |
+|---|---:|---|
+| Wiki | 13.6% | Correct tabs, original paper/tokens, real article controls. Explorer and inspector remain visually different. |
+| Atlas | 48.0% | Same approved map image, real coordinate-preserving fit. Map markers, scale treatment, layer/control hierarchy and inspector remain different. |
+| Vector | 39.6% | Same native path shapes, stroke/fill, and approved ruler styling. Grid, label anchors, selection handles, toolbar and inspector still need visual work. |
+| Timeline | 22.9% | Same fictional events, real chronology engine. Timeline controls and event-card layout are not equivalent. |
+| Calendars | 20.1% | Same month/day and event data. Controls, calendar definition and inspector are not equivalent. |
+| Workspace | 10.4% | Real current/sample/default workspaces using the approved folder material; available records differ. |
+| Settings | 6.7% | Approved layout and palette, genuine preferences. Preview/details differ. |
+| Onboarding | 2.2% | Original art and four-step welcome reproduced closely, not pixel-identical. |
+
+Latest browser regression metrics: 10,003 chronology events, 20 pans, median 16.65 ms / p95 17.0 ms; dense vector workload (30,000 objects / 300,000 vertices), load 906.9 ms, fit/zoom/drag p95 16.7–16.8 ms, zero strokes during drag, 105 previews. All tests passed. Host renderer PSS 339,197 kB; native desktop memory and latency remain unmeasured. The load varied across hosted runs; these measurements establish observed behavior rather than a guaranteed speedup.
+
+[Native desktop workflow](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51716570715): the Linux formatting, core tests, strict Clippy, and native desktop IPC tests completed successfully at time of handoff, together with the RustSec and chronology workload jobs. Windows verification and packaging were still in progress. Installed Windows/WebView2 visual inspection was not performed.
+
+**Status: Phase 04 implementation committed; visual acceptance remains open.** The differences above must be resolved and verified before moving to Phase 05. The 33-state browser matrix does not cover every production loading/error/empty condition or the native desktop compositor. No advanced material integration or change to main was performed.
