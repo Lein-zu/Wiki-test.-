@@ -38,11 +38,15 @@ jobs:
           (cd rust-app && cargo build --locked -p loreforge-core --example vector_bridge)
           python design/phase04/compare.py
       - name: Existing browser integration checks
+        if: always()
         working-directory: rust-app
         run: |
-          python tests/chronology_browser_smoke.py
-          python tests/atlas_browser_smoke.py
-          python tests/vector_browser_smoke.py
+          test -f dist/loreforge-ui_bg.wasm
+          status=0
+          python tests/chronology_browser_smoke.py || status=1
+          python tests/atlas_browser_smoke.py || status=1
+          python tests/vector_browser_smoke.py || status=1
+          exit "$status"
       - if: always()
         run: |
           mkdir -p evidence/formatted

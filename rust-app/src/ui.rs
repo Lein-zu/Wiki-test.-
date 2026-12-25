@@ -92,7 +92,7 @@ impl Editor {
             auxiliary: RwSignal::new(""),
             calendar_mode: RwSignal::new(false),
             vector_requested: RwSignal::new(false),
-            reading_edit: RwSignal::new(true),
+            reading_edit: RwSignal::new(false),
         }
     }
 
@@ -516,6 +516,22 @@ struct CommitMessage {
     message: String,
 }
 
+fn initialize_workspace(editor: Editor) {
+    editor.run(async move {
+        let (workspace, warning) =
+            api::empty::<(WorkspaceInfo, Option<String>)>("workspace").await?;
+        editor.set_workspace(workspace);
+        editor.reading_edit.set(false);
+        if let Err(e) = editor.list().await {
+            return Err(format!(
+                "{} Cannot build the article list. Check the workspace and refresh disk. {e}",
+                warning.unwrap_or_default()
+            ));
+        }
+        Ok(warning.unwrap_or_default())
+    });
+}
+
 #[component]
 pub fn App() -> impl IntoView {
     let editor = Editor::new();
@@ -546,18 +562,7 @@ pub fn App() -> impl IntoView {
             }
         });
     });
-    editor.run(async move {
-        let (workspace, warning) =
-            api::empty::<(WorkspaceInfo, Option<String>)>("workspace").await?;
-        editor.set_workspace(workspace);
-        if let Err(e) = editor.list().await {
-            return Err(format!(
-                "{} Cannot build the article list. Check the workspace and refresh disk. {e}",
-                warning.unwrap_or_default()
-            ));
-        }
-        Ok(warning.unwrap_or_default())
-    });
+    initialize_workspace(editor);
     let layout = Layout::new(Signal::derive(move || editor.workspace.with(|w| w.path.clone())));
     provide_context(layout);
     let route = move || {
@@ -618,6 +623,7 @@ pub fn App() -> impl IntoView {
                     ev.prevent_default();query.set(String::new());menu.set("Commands");
                 } else if ev.key()=="Escape" && !menu.get_untracked().is_empty() {ev.stop_propagation();menu.set("");}
             }>
+            <div class="desktop-content" attr:inert=move||(!menu.get().is_empty()).then_some("")>
             <header class="titlebar">
                 <div class="brand"><img src="assets/mark.svg" alt=""/><strong>"Loreforge"</strong><span class="title-divider"></span>
                     <span>{move || editor.workspace.with(|w| if w.is_sample {"Sere Basin".into()} else {w.path.rsplit(['/', '\\']).find(|p|!p.is_empty()).unwrap_or("Local").to_owned()})}</span>
@@ -659,6 +665,7 @@ pub fn App() -> impl IntoView {
                 <div class="spacer"></div><span>{route}</span><span class="status-separator"></span>
                 <button class="flat icon" aria-label="Concentration mode" on:click=move |_|layout.concentration()><Icon name="focus"/></button>
             </footer>
+            </div>
             <Show when=move || !menu.with(|m|m.is_empty())>
                 <div class="scrim production-command" on:click=move |_|menu.set("")>
                     <section class="dialog" role="dialog" aria-modal="true" aria-label=move || menu.get()
@@ -668,8 +675,7 @@ pub fn App() -> impl IntoView {
                             <div class="search-box"><Icon name="search"/><input node_ref=command_input aria-label="Search commands" placeholder="Search commands or modules" prop:value=move || query.get()
                                 on:input=move |e|query.set(event_target_value(&e))
                                 on:keydown=move |e:web_sys::KeyboardEvent| if e.key()=="Enter"{
-                                    let q=query.get_untracked().to_lowercase();
-                                    if let Some((name,_))=MODULES.into_iter().find(|(name,_)| name.to_lowercase().contains(&q) && enabled(name)){nav(name);menu.set("");}
+                                    if let Some(button)=web_sys::window().and_then(|w|w.document()).and_then(|d|d.query_selector(".command-list button:not([hidden]):not(:disabled)").ok().flatten()).and_then(|n|n.dyn_into::<web_sys::HtmlElement>().ok()) { button.click(); }
                                 }/></div>
                         </Show>
                         <div class="command-list">
@@ -682,6 +688,12 @@ pub fn App() -> impl IntoView {
                                     _=>false
                                 } disabled=move || !enabled(name) on:click=move |_| {nav(name);menu.set("");}><Icon name=icon/>{format!("Open {name}")}<div class="spacer"></div><Icon name="arrow"/></button>
                             }).collect_view()}
+                            <button hidden=move || !matches!(menu.get(),"File"|"Commands") || (menu.get()=="Commands"&&! "save article".contains(&query.get().to_lowercase()))
+                                disabled=move||route()!="Wiki"||editor.busy.get()||editor.draft.with(|d|!d.dirty()||d.id.is_empty()) on:click=move |_|{editor.save();menu.set("");}><Icon name="save"/>"Save article"</button>
+                            <button hidden=move || !matches!(menu.get(),"File"|"Commands") || (menu.get()=="Commands"&&!"new manuscript".contains(&query.get().to_lowercase()))
+                                disabled=move||editor.locked() on:click=move |_|{nav("Wiki");editor.reset_draft();menu.set("");}><Icon name="plus"/>"New manuscript"</button>
+                            <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.back.with(Vec::is_empty) on:click=move |_|{editor.navigate(true);menu.set("");}><Icon name="undo"/>"Back"</button>
+                            <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.forward.with(Vec::is_empty) on:click=move |_|{editor.navigate(false);menu.set("");}><Icon name="redo"/>"Forward"</button>
                             <button hidden=move || !matches!(menu.get(),"View"|"Commands") on:click=move |_|{layout.concentration();menu.set("");}><Icon name="focus"/>"Toggle concentration"</button>
                         </div>
                     </section>
@@ -993,7 +1005,20 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState,
             <div class="segmented"><button class:active=move || !editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(false)><Icon name="book"/>"Read"</button><button class:active=move || editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(true)><Icon name="edit"/>"Edit"</button></div>
             <button class="primary" disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty()) on:click=move |_|editor.save()><Icon name="save"/>"Save"</button>
         </div>
-        <div class="stage wiki-stage"><section class="editor paper manuscript" aria-label="Article editor"><div class="manuscript-inner">
+        <div class="stage wiki-stage">
+        <Show when=move || !editor.reading_edit.get() && editor.draft.with(|d|d.id.is_empty() && d.body.is_empty())>
+            <div class="state-view"><div class="state-card">
+                <div class="state-icon"><Icon name="book"/></div>
+                <h2>{move||if editor.busy.get(){"Loading workspace…"}else if editor.workspace.with(|w|w.generation==0){"Unable to open workspace"}else{"No manuscript selected"}}</h2>
+                <p>{move||if editor.workspace.with(|w|w.generation==0)&&!editor.busy.get(){editor.message.get()}else{"Choose an article or start a new manuscript.".into()}}</p>
+                <Show when=move||!editor.busy.get()>
+                    <button class="primary" on:click=move |_|if editor.workspace.with_untracked(|w|w.generation==0){initialize_workspace(editor)}else{editor.reset_draft()}>
+                        {move||if editor.workspace.with(|w|w.generation==0){"Retry"}else{"New article"}}
+                    </button>
+                </Show>
+            </div></div>
+        </Show>
+        <section class="editor paper manuscript" aria-label="Article editor" hidden=move||!editor.reading_edit.get()&&editor.draft.with(|d|d.id.is_empty()&&d.body.is_empty())><div class="manuscript-inner">
             <div class="bookmark-ribbon" aria-hidden="true"></div>
             <div class="panes">
                 <div hidden=move || !editor.reading_edit.get()>

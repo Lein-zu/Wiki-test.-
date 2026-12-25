@@ -303,6 +303,7 @@ impl AtlasState {
     }
 
     fn use_map(self, map: OpenMap, focus: Option<&FeatureLink>) {
+        self.editor.vector_requested.set(false);
         self.vector.clear();
         let previous = self.map();
         let same = previous

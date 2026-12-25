@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::JsCast;
 use web_sys::Element;
 
+#[rustfmt::skip]
 #[path = "../../design/phase03/lab/kit.rs"]
 #[allow(dead_code)]
 pub(crate) mod kit;
@@ -51,6 +52,7 @@ pub(crate) struct Layout {
     geometry: RwSignal<Geometry>,
     focus: RwSignal<bool>,
     pub canvas_focus: RwSignal<bool>,
+    narrow: RwSignal<bool>,
     reveal: RwSignal<Option<bool>>,
     key: RwSignal<String>,
     pub preferences: RwSignal<Preferences>,
@@ -61,6 +63,7 @@ impl Layout {
             geometry: RwSignal::new(Geometry::default()),
             focus: RwSignal::new(false),
             canvas_focus: RwSignal::new(false),
+            narrow: RwSignal::new(Self::narrow_window()),
             reveal: RwSignal::new(None),
             key: RwSignal::new(String::new()),
             preferences: RwSignal::new(read(PREFS)),
@@ -75,12 +78,22 @@ impl Layout {
             this.reveal.set(None);
         });
         Effect::new(move |_| write(PREFS, &this.preferences.get()));
+        let resize = leptos::prelude::window_event_listener(leptos::ev::resize, move |_| this.narrow.set(Self::narrow_window()));
+        on_cleanup(move || resize.remove());
         this
     }
     pub fn concentration(self) { self.focus.update(|v| *v = !*v); self.reveal.set(None); }
     pub fn focused(self) -> bool { self.focus.get() }
+    fn narrow_window() -> bool {
+        web_sys::window().and_then(|w|w.inner_width().ok()?.as_f64()).is_some_and(|w|w<=1000.)
+    }
     fn compact(self) -> bool {
-        self.preferences.get_untracked().compact || web_sys::window().and_then(|w| w.inner_width().ok()?.as_f64()).is_some_and(|w| w <= 1000.)
+        self.preferences.get_untracked().compact || self.narrow.get_untracked()
+    }
+    fn visible(self,right:bool,canvas:bool) -> bool {
+        if self.preferences.with(|p|p.compact) || self.narrow.get() {
+            self.reveal.get()==Some(right)
+        } else { !self.closed(right) && (right||!canvas||!self.canvas_focus.get()) }
     }
     fn closed(self, right: bool) -> bool {
         self.focus.get() || self.geometry.with(|g| if right { g.right } else { g.left })
@@ -115,7 +128,7 @@ impl Layout {
     }
 }
 #[component]
-fn Side(right: bool, title: &'static str, children: Children) -> impl IntoView {
+fn Side(right: bool, canvas: bool, title: &'static str, children: Children) -> impl IntoView {
     let layout = expect_context::<Layout>();
     let drag = RwSignal::new(None::<(i32,i32,i32)>);
     let name = if right { "Toggle inspector" } else { "Toggle explorer" };
@@ -125,7 +138,7 @@ fn Side(right: bool, title: &'static str, children: Children) -> impl IntoView {
         <aside class=if right {"side right"} else {"side left"}>
             <div class="side-head"><strong>{title}</strong>
                 <button class="flat icon" aria-label=name title=name
-                    aria-expanded=move || (!layout.closed(right)).to_string()
+                    aria-expanded=move || layout.visible(right,canvas).to_string()
                     on:click=move |_| layout.toggle(right)><Icon name=icon/></button>
             </div>
             <div class="side-content">{children()}</div>
@@ -167,9 +180,9 @@ pub(crate) fn Frame(left_title: &'static str, right_title: &'static str, left: C
                 if let Some(w)=g.right_width { s.push_str(&format!("--right-width:{}px;",w.clamp(240,300))); }
                 s
              })>
-            <Side right=false title=left_title>{left()}</Side>
+            <Side right=false canvas=(left_title=="Maps") title=left_title>{left()}</Side>
             <main class="main">{children()}</main>
-            <Side right=true title=right_title>{right()}</Side>
+            <Side right=true canvas=false title=right_title>{right()}</Side>
         </div>
     }
 }

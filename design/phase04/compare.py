@@ -26,6 +26,27 @@ ref, ref_url=serve(root/"design/prototype")
 app, app_url=serve(root/"rust-app/dist")
 report={}
 errors=[]
+def bounds(page):
+    return page.evaluate("""() => Object.fromEntries(['.titlebar','.menubar','.modulebar','.workbench','.side.left','.side.right','.main','.statusbar','.module-toolbar','.stage'].map(selector=>{
+        const el=[...document.querySelectorAll(selector)].find(e=>e.getBoundingClientRect().width && e.getBoundingClientRect().height);
+        if(!el)return [selector,null];
+        const r=el.getBoundingClientRect();return [selector,[r.x,r.y,r.width,r.height]];
+    }))""")
+def pair(tag,proto,prod,width,height):
+    for side,pg in [("reference",proto),("production",prod)]:
+        pg.evaluate("document.fonts.ready")
+        pg.mouse.move(1,1)
+        pg.wait_for_timeout(300)
+        pg.screenshot(path=out/f"{tag}-{side}.png",caret="hide")
+    a=Image.open(out/f"{tag}-reference.png").convert("RGB")
+    b=Image.open(out/f"{tag}-production.png").convert("RGB")
+    delta=ImageChops.difference(a,b)
+    delta.save(out/f"{tag}-diff.png")
+    geometry=[bounds(proto),bounds(prod)]
+    report[tag]={"bounds":delta.getbbox(),"width":width,"height":height,
+        "geometry":geometry,"matching_geometry":[k for k in geometry[0] if geometry[0][k]==geometry[1][k]],
+        "fixture":"synthetic service records, not identical to prototype"}
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch(args=["--disable-partial-raster"])
     for name in ["wiki","atlas","vector","timeline","calendar","workspace","settings","onboarding"]:
@@ -65,15 +86,18 @@ with sync_playwright() as pw:
                     if narrow: panel.click()
                 prod.wait_for_timeout(500)
                 proto.wait_for_timeout(500)
-                for side,pg in [("reference",proto),("production",prod)]:
-                    pg.evaluate("document.fonts.ready")
-                    pg.mouse.move(1,1)
-                    pg.screenshot(path=out/f"{tag}-{side}.png",caret="hide")
-                a=Image.open(out/f"{tag}-reference.png").convert("RGB")
-                b=Image.open(out/f"{tag}-production.png").convert("RGB")
-                delta=ImageChops.difference(a,b)
-                delta.save(out/f"{tag}-diff.png")
-                report[tag]={"bounds":delta.getbbox(),"width":width,"height":height,"fixture":"synthetic service records, not identical to prototype"}
+                pair(tag,proto,prod,width,height)
+                if width==1440:
+                    # Concentration mode uses the real controls in both renderers.
+                    proto.locator(".window-controls [data-action=focus]").click()
+                    prod.get_by_role("button",name="Toggle concentration mode",exact=True).click()
+                    pair(tag+"-concentration",proto,prod,width,height)
+                    proto.locator(".window-controls [data-action=focus]").click()
+                    prod.get_by_role("button",name="Toggle concentration mode",exact=True).click()
+                    if name=="wiki":
+                        proto.keyboard.press("Control+k");prod.keyboard.press("Control+k")
+                        pair(tag+"-commands",proto,prod,width,height)
+                        proto.keyboard.press("Escape");prod.keyboard.press("Escape")
             except Exception as e:
                 report[tag]={"error":str(e)}
                 prod.screenshot(path=out/f"{tag}-production-error.png")
@@ -81,6 +105,7 @@ with sync_playwright() as pw:
                 proto.close();prod.close()
                 if transport:
                     transport.stdin.close();transport.wait(timeout=10)
+                (out/"phase04-report.json").write_text(json.dumps({"captures":report,"page_errors":errors},indent=2))
     browser.close()
 ref.shutdown();app.shutdown()
 (out/"phase04-report.json").write_text(json.dumps({"captures":report,"page_errors":errors},indent=2))

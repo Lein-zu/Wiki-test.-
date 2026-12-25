@@ -2,6 +2,7 @@
    motion are loaded verbatim before this sheet. Renderer coordinates remain
    independent of presentation. */
 [hidden] { display: none !important; }
+.desktop-content { display:contents; }
 .module-host { display: flex; flex: 1; min-height: 0; min-width: 0; flex-direction: column; overflow: hidden; }
 .module-host > .workbench { flex: 1; }
 .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
@@ -132,7 +133,8 @@
 .chronology-table table { border-collapse:collapse; width:100%; text-align:start; }
 .chronology-table td,.chronology-table th { padding:7px; border-bottom:1px solid var(--line); }
 .validation-drawer { flex:none; max-height:28vh; overflow:auto; padding:6px 12px; border-top:1px solid var(--line); }
-.calendar-grid .day { min-width:0; }
+.calendar-grid .day { min-width:0; overflow:hidden; }
+.calendar-grid .cal-event { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .almanac .controls { padding:8px 0; }
 .almanac-foot { margin-top:12px; overflow-wrap:anywhere; }
 /* Local archive and walkthrough. */

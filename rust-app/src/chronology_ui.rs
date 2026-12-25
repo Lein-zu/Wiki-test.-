@@ -374,7 +374,9 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                         .and_then(|d| serde_json::to_string_pretty(&d.document).ok()).unwrap_or_default())/>
                 </Show>
             </Show>
-            <Show when=move || state.open.with(Option::is_some)>
+            <Show when=move || state.open.with(Option::is_some) fallback=move||view!{
+                <div class="stage"><div class="state-view"><div class="state-card"><div class="state-icon"><crate::presentation::Icon name="timeline"/></div><h2>{move||if state.editor.busy.get(){"Loading chronology…"}else{"Chronology unavailable"}}</h2><p>{move||state.editor.message.get()}</p><button class="primary" disabled=move||state.editor.locked() on:click=move |_|state.reload(None)>"Retry"</button></div></div></div>
+            }>
                 <div class="stage timeline-stage" hidden=move || state.editor.calendar_mode.get()>
                     <div class="timeline-sheet paper"><div class="timeline-title"><div><div class="eyebrow">"Chronology"</div><h1>"Timeline"</h1></div>
                     <div class="year-dial metal"><span>"AXIS"</span><b>{move||state.axis.get()}</b></div></div>
