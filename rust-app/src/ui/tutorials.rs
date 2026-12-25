@@ -87,6 +87,7 @@ fn open_sample(editor: Editor, reset: bool) {
             .call("sample_workspace", SampleRequest { reset })
             .await?;
         editor.set_workspace(workspace);
+        editor.auxiliary.set("");
         editor.atlas_active.set(false);
         editor.chronology_active.set(false);
         editor.list().await?;
@@ -116,7 +117,7 @@ pub(super) fn TutorialControls(
             .and_then(|storage| storage.get_item(WELCOME_SEEN).ok().flatten())
             .is_none(),
     );
-    let open = RwSignal::new(false);
+    let open = RwSignal::new(true);
     const LAST_TOPIC: &str = "loreforge.tutorial-topic.v1";
     let resume = welcome_storage()
         .and_then(|s| s.get_item(LAST_TOPIC).ok().flatten())
@@ -146,7 +147,14 @@ pub(super) fn TutorialControls(
     };
 
     view! {
-        <section class="tutorials" aria-label="Loreforge tutorials">
+        <crate::presentation::Frame left_title="Walkthrough" right_title="Practice guide"
+            left=Box::new(move||view!{<div class="tree">{TOPICS.iter().enumerate().map(|(i,(title,_))|view!{<button class:active=move||topic.get()==i on:click=move |_|{dismiss_welcome();open.set(true);topic.set(i);}>{*title}</button>}).collect_view()}</div>}.into_any())
+            right=Box::new(||view!{<div class="section stack"><span class="eyebrow">"Sample world"</span><p class="hint">"Exercises use fictional Sere Basin data in a separate workspace. Your own files are preserved."</p></div>}.into_any())>
+            <div class="module-toolbar"><span class="crumb">"Onboarding / "<b>"Practice world"</b></span></div>
+            <div class="stage onboarding-stage"><section class="tutorials welcome-paper paper" aria-label="Loreforge tutorials">
+            <div class="onboard-art"><img src="assets/mark.svg" alt=""/><div class="mini-book"><span>"SERE"</span><span>"WORLD ATLAS"</span></div><div class="mini-compass"><crate::presentation::kit::Compass/></div></div>
+            <div class="eyebrow">{move||format!("Step {} of {}",topic.get()+1,TOPICS.len())}</div>
+            <h1>{move||TOPICS[topic.get()].0}</h1>
             <div class="controls">
                 <button aria-controls="tutorial-content" aria-expanded=move || open.get().to_string()
                     on:click=move |_| {
@@ -159,7 +167,7 @@ pub(super) fn TutorialControls(
                     }>"Tutorials"</button>
                 <Show when=move || welcome.get()>
                     <span>"New to Loreforge? Open Tutorials for a walkthrough and a practice world."</span>
-                    <button on:click=move |_| dismiss_welcome()>"Skip onboarding"</button>
+                    <button on:click=move |_| {dismiss_welcome();editor.auxiliary.set("");}>"Skip onboarding"</button>
                 </Show>
             </div>
             <div id="tutorial-content" hidden=move || !open.get()>
@@ -193,6 +201,7 @@ pub(super) fn TutorialControls(
                             4 => atlas.enter(),
                             5 => chronology.enter(None),
                             _ => {
+                                editor.auxiliary.set("");
                                 editor.atlas_active.set(false);
                                 editor.chronology_active.set(false);
                             }
@@ -217,6 +226,7 @@ pub(super) fn TutorialControls(
                     </div>
                 </Show>
             </div>
-        </section>
+        </section></div>
+        </crate::presentation::Frame>
     }
 }

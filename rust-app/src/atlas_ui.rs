@@ -268,17 +268,21 @@ impl AtlasState {
                 _ => String::new(),
             });
             self.page.set(0);
-            self.editor.chronology_active.set(false);
+            self.editor.auxiliary.set("");
+        self.editor.chronology_active.set(false);
             self.editor.atlas_active.set(true);
             self.list().await?;
             Ok(String::new())
         });
     }
 
+    pub(crate) fn vector_opened(self) -> bool { self.vector.id().is_some() }
+
     pub(crate) fn enter(self) {
         if self.editor.locked() {
             return;
         }
+        self.editor.auxiliary.set("");
         self.editor.chronology_active.set(false);
         self.editor.atlas_active.set(true);
         self.refresh();
@@ -378,7 +382,9 @@ impl AtlasState {
             }
             let map = self.editor.call("atlas_open", Id { id: &id }).await?;
             self.use_map(map, focus.as_ref());
-            self.editor.chronology_active.set(false);
+            self.editor.vector_requested.set(false);
+            self.editor.auxiliary.set("");
+        self.editor.chronology_active.set(false);
             self.editor.atlas_active.set(true);
             self.list().await?;
             Ok(String::new())
@@ -514,9 +520,10 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
         discard.set(false);
     });
     view! {
-            <section class="atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
-                <div class="atlas-bar">
-                    <label>"Map"
+        <section class="module-host atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
+            <crate::presentation::Frame left_title="Maps" right_title="Inspector"
+                left=Box::new(move ||view!{                <div class="section stack">
+                    <label class="field">"Map"
                         <select aria-label="Map" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
                             prop:value=move || state.open.with(|map| map.as_ref().map(|m| m.map.id.clone()).or_else(||state.vector.id()).unwrap_or_default())
                             on:change=move |ev| {
@@ -533,7 +540,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                         </select>
                     </label>
                     <button disabled=move || editor.busy.get() on:click=move |_| state.refresh()>"Reload map list"</button>
-                    <form class="controls" on:submit=move |ev| {
+                    <form class="stack" on:submit=move |ev| {
                         ev.prevent_default();
                         #[derive(Serialize)]
                         struct Import { title: String }
@@ -554,13 +561,24 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                     </form>
                     <vector::Launch state title/>
                 </div>
+<Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() && !state.historical()><MapSettings state/></Show>}.into_any())
+                right=Box::new(move ||view!{
+                    <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get()>
+                        <Show when=move || !state.historical()><FeatureInspector state/></Show>
+                        <Show when=move || state.historical()><HistoricalInspector state/></Show>
+                    </Show>
+                    <Show when=move || state.vector.id().is_some()><vector::Inspector state/></Show>
+                }.into_any())>
+                <div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get()||state.vector.id().is_some(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div>
                 <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
                     <DateSelector state=state.chronology/>
                 </Show>
-                <Show when=move || state.open.with(Option::is_some) fallback=move || view! {
-    <Show when=move||state.vector.id().is_some() fallback=||view!{<p>"Choose a saved map, start a blank drawing or try Canal districts."</p>}><vector::Studio state/></Show>
+                <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() fallback=move || view! {
+                    <Show when=move||state.vector.id().is_some() fallback=move||view!{
+                        <div class="stage"><div class="state-view"><div class="state-card"><div class="state-icon"><crate::presentation::Icon name="map"/></div><h2>{move ||if editor.busy.get(){"Loading maps…"}else{"No map selected"}}</h2><p>"Choose a saved map, import a PNG or start a vector drawing in the explorer."</p></div></div></div>
+                    }><vector::Studio state/></Show>
                 }>
-                    <div class="atlas-bar">
+                    <div class="module-toolbar">
                         <label>"Era"
                             <select aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
                                 on:change=move |ev| state.switch_era(event_target_value(&ev))>
@@ -614,15 +632,9 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                             on:click=move |_| state.add_validity("feature")>"Set selected feature validity"</button>
                     </div>
                     <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
-                    <div class="atlas-layout">
-                        <section class="atlas-map" aria-label="Map controls and viewport">
-                            <Viewport state/>
-                            <Show when=move || !state.historical()><MapSettings state/></Show>
-                        </section>
-                        <Show when=move || !state.historical()><FeatureInspector state/></Show>
-                        <Show when=move || state.historical()><HistoricalInspector state/></Show>
-                    </div>
+                    <div class="stage atlas-stage"><section class="atlas-map map-sheet" aria-label="Map controls and viewport"><Viewport state/></section></div>
                 </Show>
+            </Frame>
             </section>
         }
 }

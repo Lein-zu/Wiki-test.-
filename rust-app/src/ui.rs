@@ -4,6 +4,7 @@ mod metadata_panel;
 mod tutorials;
 use metadata_panel::{MetadataBrowser, MetadataPanel};
 use tutorials::TutorialControls;
+use crate::presentation::{Frame, Icon, Layout};
 
 use leptos::prelude::*;
 use loreforge_core::{
@@ -59,6 +60,10 @@ pub(crate) struct Editor {
     pub(crate) sketch_at_risk: RwSignal<bool>,
     pub(crate) atlas_epoch: RwSignal<u32>,
     private_confirmed: RwSignal<bool>,
+    pub(crate) auxiliary: RwSignal<&'static str>,
+    pub(crate) calendar_mode: RwSignal<bool>,
+    pub(crate) vector_requested: RwSignal<bool>,
+    reading_edit: RwSignal<bool>,
 }
 
 impl Editor {
@@ -84,6 +89,10 @@ impl Editor {
             sketch_at_risk: RwSignal::new(false),
             atlas_epoch: RwSignal::new(0),
             private_confirmed: RwSignal::new(false),
+            auxiliary: RwSignal::new(""),
+            calendar_mode: RwSignal::new(false),
+            vector_requested: RwSignal::new(false),
+            reading_edit: RwSignal::new(true),
         }
     }
 
@@ -156,6 +165,7 @@ impl Editor {
     }
 
     pub(crate) fn reset_draft(self) {
+        self.reading_edit.set(true);
         self.draft.set(Draft::default());
         self.backlinks.set(Vec::new());
         self.history.set(None);
@@ -352,6 +362,8 @@ impl Editor {
                 "Article identity or names changed on disk. Refresh disk before navigating.".into(),
             );
         }
+        self.auxiliary.set("");
+        self.reading_edit.set(false);
         self.draft.set(Draft {
             id,
             expected: Some(article.body.clone()),
@@ -546,28 +558,143 @@ pub fn App() -> impl IntoView {
         }
         Ok(warning.unwrap_or_default())
     });
+    let layout = Layout::new(Signal::derive(move || editor.workspace.with(|w| w.path.clone())));
+    provide_context(layout);
+    let route = move || {
+        let additional = editor.auxiliary.get();
+        if !additional.is_empty() { additional }
+        else if editor.atlas_active.get() {
+            if editor.vector_requested.get() || atlas.vector_opened() {"Vector"} else {"Atlas"}
+        } else if editor.chronology_active.get() {
+            if editor.calendar_mode.get() {"Calendars"} else {"Timeline"}
+        } else {"Wiki"}
+    };
+    let nav = move |name: &'static str| {
+        match name {
+            "Workspace" | "Settings" | "Onboarding" => {
+                if !editor.locked() { editor.auxiliary.set(name); }
+            }
+            "Wiki" => {
+                if editor.busy.get_untracked() || editor.sketch_at_risk.get_untracked() || editor.chronology_at_risk.get_untracked() {return;}
+                editor.auxiliary.set("");
+                editor.atlas_active.set(false);
+                editor.chronology_active.set(false);
+            }
+            "Atlas" | "Vector" => {
+                if editor.locked() {return;}
+                editor.vector_requested.set(name=="Vector");
+                atlas.enter();
+            }
+            "Timeline" | "Calendars" => {
+                if editor.locked() {return;}
+                chronology.enter(None);
+                editor.calendar_mode.set(name=="Calendars");
+            }
+            _ => {}
+        }
+    };
+    const MODULES: [(&str,&str);8] = [
+        ("Wiki","book"),("Atlas","map"),("Vector","vector"),("Timeline","timeline"),
+        ("Calendars","calendar"),("Workspace","folder"),("Settings","settings"),("Onboarding","compass")
+    ];
+    let menu = RwSignal::new("");
+    let query = RwSignal::new(String::new());
+    let command_input=NodeRef::<leptos::html::Input>::new();
+    Effect::new(move |_| {
+        if menu.get()=="Commands" {
+            if let Some(node)=command_input.get(){let _=node.focus();}
+        }
+    });
+    let enabled=move |name:&str| {
+        if name=="Wiki" { !editor.busy.get()&&!editor.sketch_at_risk.get()&&!editor.chronology_at_risk.get() }
+        else { !editor.locked() }
+    };
     view! {
-        <header>
-            <h1>"Loreforge"</h1>
-            <WorkspaceControls editor/>
-            <nav class="controls app-tabs" aria-label="Sections">
-                <button aria-pressed=move || (!editor.atlas_active.get() && !editor.chronology_active.get()).to_string()
-                    disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || editor.chronology_at_risk.get()
-                    on:click=move |_| { editor.atlas_active.set(false); editor.chronology_active.set(false); }>"Wiki"</button>
-                <button aria-pressed=move || editor.atlas_active.get().to_string()
-                    disabled=move || editor.locked()
-                    on:click=move |_| atlas.enter()>"Atlas"</button>
-                <button aria-pressed=move || editor.chronology_active.get().to_string()
-                    disabled=move || editor.locked()
-                    on:click=move |_| chronology.enter(None)>"Timeline"</button>
+        <div id="app" class:compact=move || layout.preferences.with(|p|p.compact)
+            class:reduce-motion=move || layout.preferences.with(|p|p.motion)
+            style=move || if layout.preferences.with(|p|p.paper=="Times New Roman") {"--editor:'Times New Roman',serif"} else {""}
+            on:keydown=move |ev:web_sys::KeyboardEvent| {
+                if (ev.ctrl_key()||ev.meta_key()) && ev.key().eq_ignore_ascii_case("k") {
+                    ev.prevent_default();query.set(String::new());menu.set("Commands");
+                } else if ev.key()=="Escape" && !menu.get_untracked().is_empty() {ev.stop_propagation();menu.set("");}
+            }>
+            <header class="titlebar">
+                <div class="brand"><img src="assets/mark.svg" alt=""/><strong>"Loreforge"</strong><span class="title-divider"></span>
+                    <span>{move || editor.workspace.with(|w| if w.is_sample {"Sere Basin".into()} else {w.path.rsplit(['/', '\\']).find(|p|!p.is_empty()).unwrap_or("Local").to_owned()})}</span>
+                </div>
+                <div class="title-center">{route}</div>
+                <div class="window-controls">
+                    <button class="flat icon" aria-label="Toggle concentration mode" aria-pressed=move || layout.focused().to_string() on:click=move |_|layout.concentration()><Icon name="focus"/></button>
+                    <button class="flat icon" aria-label="Toggle compact window" aria-pressed=move || layout.preferences.with(|p|p.compact).to_string() on:click=move |_|layout.preferences.update(|p|p.compact=!p.compact)><Icon name="window"/></button>
+                </div>
+            </header>
+            <div class="menubar">
+                <div class="menus">{["File","Edit","View","Help"].into_iter().map(|m|view!{
+                    <button class="flat" aria-expanded=move || (menu.get()==m).to_string() on:click=move |_|menu.update(|v|*v=if *v==m{""}else{m})>{m}</button>
+                }).collect_view()}</div>
+                <button class="command-key" on:click=move |_| {query.set(String::new());menu.set("Commands");}><Icon name="search"/>"Search, commands…"<kbd>"Ctrl K"</kbd></button>
+            </div>
+            <nav class="modulebar" aria-label="Modules">
+                {MODULES.into_iter().map(|(name,icon)|view!{
+                    <button class:active=move || route()==name aria-current=move || (route()==name).to_string()
+                        disabled=move || !enabled(name) on:click=move |_|nav(name)><Icon name=icon/>{name}</button>
+                }).collect_view()}
             </nav>
-        </header>
-        <TutorialControls editor atlas chronology/>
-        <p class="status" role="status" aria-live="polite">
-            {move || if editor.busy.get() { "Working…".into() } else { editor.message.get() }}
-        </p>
-        <main hidden=move || editor.atlas_active.get() || editor.chronology_active.get()>
-            <aside>
+            <div class="module-host" hidden=move || route()!="Wiki">
+                <ArticleEditor editor atlas chronology visible_articles/>
+            </div>
+            <div class="module-host" hidden=move || !matches!(route(),"Atlas"|"Vector")><AtlasPanel state=atlas/></div>
+            <div class="module-host" hidden=move || !matches!(route(),"Timeline"|"Calendars")><ChronologyPanel state=chronology atlas/></div>
+            <div class="module-host" hidden=move || route()!="Workspace"><WorkspaceScreen editor/></div>
+            <div class="module-host" hidden=move || route()!="Settings"><SettingsScreen layout/></div>
+            <div class="module-host" hidden=move || route()!="Onboarding"><TutorialControls editor atlas chronology/></div>
+            <div id="operation-status" class="operation-status" role="status" aria-live="polite" hidden=move || !editor.busy.get() && editor.message.with(String::is_empty)>
+                {move || if editor.busy.get() {"Working…".into()} else {editor.message.get()}}
+                <button class="flat icon" aria-label="Dismiss message" disabled=move||editor.busy.get() on:click=move |_|editor.message.set(String::new())><Icon name="x"/></button>
+            </div>
+            <footer class="statusbar">
+                <button class="flat path-status" disabled=move || editor.locked() on:click=move |_|nav("Workspace")><Icon name="folder"/><span>{move || editor.workspace.with(|w|w.path.clone())}</span></button>
+                <span class="status-separator"></span><span class="save-status"><i class:pending=move || editor.locked()></i>
+                    {move || if editor.busy.get() {"Working…"} else if editor.locked() {"Unsaved or pending"} else {"Local"}}</span>
+                <div class="spacer"></div><span>{route}</span><span class="status-separator"></span>
+                <button class="flat icon" aria-label="Concentration mode" on:click=move |_|layout.concentration()><Icon name="focus"/></button>
+            </footer>
+            <Show when=move || !menu.with(|m|m.is_empty())>
+                <div class="scrim production-command" on:click=move |_|menu.set("")>
+                    <section class="dialog" role="dialog" aria-modal="true" aria-label=move || menu.get()
+                        on:click=move |e|e.stop_propagation()>
+                        <header><h2>{move || menu.get()}</h2><button class="flat icon" aria-label="Close menu" on:click=move |_|menu.set("")><Icon name="x"/></button></header>
+                        <Show when=move || menu.get()=="Commands">
+                            <div class="search-box"><Icon name="search"/><input node_ref=command_input aria-label="Search commands" placeholder="Search commands or modules" prop:value=move || query.get()
+                                on:input=move |e|query.set(event_target_value(&e))
+                                on:keydown=move |e:web_sys::KeyboardEvent| if e.key()=="Enter"{
+                                    let q=query.get_untracked().to_lowercase();
+                                    if let Some((name,_))=MODULES.into_iter().find(|(name,_)| name.to_lowercase().contains(&q) && enabled(name)){nav(name);menu.set("");}
+                                }/></div>
+                        </Show>
+                        <div class="command-list">
+                            {MODULES.into_iter().map(|(name,icon)|view!{
+                                <button hidden=move || match menu.get() {
+                                    "Commands"=>!name.to_lowercase().contains(&query.get().to_lowercase()),
+                                    "File"=>!matches!(name,"Workspace"|"Wiki"),
+                                    "Edit"=>!matches!(name,"Wiki"|"Vector"|"Timeline"),
+                                    "Help"=>name!="Onboarding",
+                                    _=>false
+                                } disabled=move || !enabled(name) on:click=move |_| {nav(name);menu.set("");}><Icon name=icon/>{format!("Open {name}")}<div class="spacer"></div><Icon name="arrow"/></button>
+                            }).collect_view()}
+                            <button hidden=move || !matches!(menu.get(),"View"|"Commands") on:click=move |_|{layout.concentration();menu.set("");}><Icon name="focus"/>"Toggle concentration"</button>
+                        </div>
+                    </section>
+                </div>
+            </Show>
+        </div>
+    }
+}
+
+#[component]
+fn WikiExplorer(editor: Editor, visible_articles: Memo<Vec<String>>) -> impl IntoView {
+    view! {
+        <div class="section stack">
                 <form on:submit=move |event| {
                     event.prevent_default();
                     editor.run(async move {
@@ -581,10 +708,10 @@ pub fn App() -> impl IntoView {
                         on:input=move |event| editor.search.set(event_target_value(&event))/>
                     <button disabled=move || editor.busy.get()>"Search"</button>
                 </form>
-                <button class="new" disabled=move || editor.locked()
+                <button class="primary new" disabled=move || editor.locked()
                     on:click=move |_| editor.reset_draft()>"New article"</button>
                 <MetadataBrowser editor visible=visible_articles/>
-                <nav aria-label="Articles">
+                <nav class="tree" aria-label="Articles">
                     <For each=move || visible_articles.get() key=|id| id.clone() children=move |id| {
                         let key = id.clone();
                         let selected = id.clone();
@@ -599,16 +726,56 @@ pub fn App() -> impl IntoView {
                                     on:change=move |event| editor.selected.update(|s| {if event_target_checked(&event) {s.insert(toggle.clone());} else {s.remove(&toggle);}})/>
                                 <button class:active=move || editor.draft.with(|draft| draft.id == selected)
                                     disabled=move || editor.locked()
-                                    on:click=move |_| editor.open(key.clone())>{id}</button>
+                                    on:click=move |_| editor.open(key.clone())><Icon name="file"/>{id}</button>
                             </div>
                         }
                     }/>
                 </nav>
-            </aside>
-            <ArticleEditor editor atlas chronology/>
-        </main>
-        <AtlasPanel state=atlas/>
-        <ChronologyPanel state=chronology atlas/>
+        </div>
+    }
+}
+
+#[component]
+fn WorkspaceScreen(editor: Editor) -> impl IntoView {
+    view! {
+        <Frame left_title="Local archive" right_title="Workspace details"
+            left=Box::new(move ||view!{<div class="section"><crate::presentation::kit::Property label="Storage" value="Local"/><p class="hint">"Markdown and structured lore files"</p></div>}.into_any())
+            right=Box::new(move ||view!{
+                <div class="section stack"><span class="eyebrow">"Workspace"</span>
+                <p class="path-field">{move ||editor.workspace.with(|w|w.path.clone())}</p>
+                <p>{move ||editor.workspace.with(|w|w.git_note.clone())}</p></div>
+            }.into_any())>
+            <div class="module-toolbar"><span class="crumb">"Workspace / "<b>"Local archive"</b></span></div>
+            <div class="stage archive-stage"><div class="archive-content">
+                <div class="archive-head"><div class="eyebrow">"Local archive"</div><h1>"Workspaces"</h1><p>"Your local worlds and manuscripts."</p></div>
+                <div class="archive-rule"></div>
+                <div class="folder-grid"><div class="workspace-folder active-folder"><div class="folder-object"><div class="folder-paper"></div><div class="folder-front"><Icon name="folder"/></div></div><div class="folder-info"><strong>{move || if editor.workspace.with(|w|w.is_sample) {"Sere Basin"}else{"Current workspace"}}</strong><p class="folder-path">{move ||editor.workspace.with(|w|w.path.clone())}</p></div></div></div>
+                <WorkspaceControls editor/>
+            </div></div>
+        </Frame>
+    }
+}
+
+#[component]
+fn SettingsScreen(layout:Layout) -> impl IntoView {
+    let page=RwSignal::new("Appearance");
+    view!{
+        <Frame left_title="Preferences" right_title="Design preview"
+            left=Box::new(move ||view!{<div class="tree">{[("Appearance","layers"),("Workspace","folder"),("Accessibility","eye"),("About","info")].into_iter().map(|(label,icon)|view!{<button class:active=move||page.get()==label on:click=move |_|page.set(label)><Icon name=icon/>{label}</button>}).collect_view()}</div>}.into_any())
+            right=Box::new(||view!{<div class="section stack"><span class="eyebrow">"Material sample"</span><div class="sample-material material-raised">"Raised controls"</div><div class="sample-material material-recessed">"Recessed fields"</div><div class="sample-material paper"><span class="editor-font">"Paper & editorial type"</span></div></div>}.into_any())>
+            <div class="module-toolbar"><span class="crumb">"Settings / "<b>{move ||page.get()}</b></span><div class="spacer"></div><button on:click=move |_|layout.reset()><Icon name="rotate"/>"Reset preferences"</button></div>
+            <div class="stage settings-stage"><div class="settings-sheet"><div class="archive-head"><div class="eyebrow">"Preferences"</div><h1>{move||page.get()}</h1><p>"Personalize your desktop environment."</p></div>
+                <div class="preference-list">
+                    <div hidden=move||page.get()!="Appearance">
+                        <div class="preference-row"><div><h3>"Reading typeface"</h3><p>"Local editorial font."</p></div><select aria-label="Reading typeface" prop:value=move||layout.preferences.with(|p|p.paper.clone()) on:change=move|e|layout.preferences.update(|p|p.paper=event_target_value(&e))><option>"Georgia"</option><option>"Times New Roman"</option></select></div>
+                        <div class="preference-row"><div><h3>"Interface density"</h3><p>"Compact desktop controls."</p></div><crate::presentation::kit::Switch label="Compact window" checked=Signal::derive(move||layout.preferences.with(|p|p.compact)) change=Callback::new(move|v|layout.preferences.update(|p|p.compact=v))/></div>
+                    </div>
+                    <div hidden=move||page.get()!="Workspace"><div class="preference-row"><div><h3>"Remember panel layout"</h3><p>"Store presentation preferences for this workspace."</p></div><crate::presentation::kit::Switch label="Enabled" checked=Signal::derive(move||layout.preferences.with(|p|p.remember)) change=Callback::new(move|v|layout.preferences.update(|p|p.remember=v))/></div></div>
+                    <div hidden=move||page.get()!="Accessibility"><div class="preference-row"><div><h3>"Reduce motion"</h3><p>"Disable entrance animations and transitions."</p></div><crate::presentation::kit::Switch label="Enabled" checked=Signal::derive(move||layout.preferences.with(|p|p.motion)) change=Callback::new(move|v|layout.preferences.update(|p|p.motion=v))/></div></div>
+                    <div hidden=move||page.get()!="About"><div class="preference-row"><h3>"Loreforge"</h3><span class="badge green">"Offline"</span></div></div>
+                </div>
+            </div></div>
+        </Frame>
     }
 }
 
@@ -711,7 +878,7 @@ fn utf16_byte(value: &str, cursor: usize) -> usize {
 }
 
 #[component]
-fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState) -> impl IntoView {
+fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState, visible_articles: Memo<Vec<String>>) -> impl IntoView {
     let lookup = editor.catalog;
     let preview = Memo::new(move |_| {
         lookup.with(|lookup| {
@@ -767,8 +934,45 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
         })
     });
     view! {
-        <section class="editor" aria-label="Article editor">
-            <div class="controls">
+        <Frame left_title="Explorer" right_title="Inspector"
+            left=Box::new(move ||view!{<WikiExplorer editor visible_articles/>}.into_any())
+            right=Box::new(move ||view!{<div class="section stack"><MetadataPanel editor atlas/>            <Show when=move || !editor.backlinks.with(Vec::is_empty)>
+                <h2>"Backlinks"</h2>
+                <div class="controls">
+                    <For each=move || editor.backlinks.get() key=|id| id.clone() children=move |id| {
+                        let key = id.clone();
+                        view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(key.clone())>{id}</button> }
+                    }/>
+                </div>
+            </Show>
+            <Show when=move || !mentions.with(|items| items.is_empty())>
+                <h2>"Unlinked mentions"</h2>
+                <p class="hint">"Existing articles mentioned in the current draft outside explicit links."</p>
+                <div class="controls">
+                    <For each=move || mentions.get() key=|id| id.clone()
+                        children=move |id| {
+                            let target = id.clone();
+                            view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(target.clone())>{id}</button> }
+                        }/>
+                </div>
+            </Show>
+            <ArticleMapLinks atlas stable=Signal::derive(move || editor.draft.with(|draft| {
+                draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
+            }))/>
+            <ArticleEvents state=chronology stable=Signal::derive(move || editor.draft.with(|draft| {
+                draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
+            }))/>
+            <History editor/>
+</div>}.into_any())>
+        <div class="module-toolbar">
+            <span class="crumb">"Wiki / "<b>{move ||editor.draft.with(|d|if d.id.is_empty(){"New article".into()}else{d.id.clone()})}</b></span>
+            <div class="spacer"></div>
+            <div class="segmented"><button class:active=move || !editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(false)><Icon name="book"/>"Read"</button><button class:active=move || editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(true)><Icon name="edit"/>"Edit"</button></div>
+            <button class="primary" disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty()) on:click=move |_|editor.save()><Icon name="save"/>"Save"</button>
+        </div>
+        <div class="stage wiki-stage"><section class="editor paper manuscript" aria-label="Article editor"><div class="manuscript-inner">
+            <div class="bookmark-ribbon" aria-hidden="true"></div>
+            <div class="controls manuscript-navigation">
                 <button disabled=move || editor.locked() || editor.back.with(Vec::is_empty)
                     on:click=move |_| editor.navigate(true)>"Back"</button>
                 <button disabled=move || editor.locked() || editor.forward.with(Vec::is_empty)
@@ -790,9 +994,8 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                     <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
                 </form>
             </Show>
-            <MetadataPanel editor atlas/>
             <div class="panes">
-                <div>
+                <div hidden=move || !editor.reading_edit.get()>
                     <label for="article-body">"Markdown"</label>
                     <textarea id="article-body" node_ref=textarea placeholder="# Article title"
                         prop:value=move || editor.draft.with(|draft| draft.body.clone())
@@ -833,8 +1036,7 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                     </Show>
                 </div>
                 <div>
-                    <h2>"Preview"</h2>
-                    <div class="preview" inner_html=move || preview.get() on:click=move |event: web_sys::MouseEvent| {
+                    <div class="preview article-content" inner_html=move || preview.get() on:click=move |event: web_sys::MouseEvent| {
                         let href = event.target()
                             .and_then(|target| target.dyn_into::<Element>().ok())
                             .and_then(|element| element.closest("a").ok().flatten())
@@ -847,8 +1049,6 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                 </div>
             </div>
             <div class="controls">
-                <button disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty())
-                    on:click=move |_| editor.save()>"Save"</button>
                 <button disabled=move || editor.busy.get() || !editor.draft.with(|d| d.dirty() && d.expected.is_some())
                     on:click=move |_| {
                         editor.draft.update(|draft| {
@@ -870,34 +1070,8 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState)
                     });
                 }>"Discard edits"</button>
             </div>
-            <Show when=move || !editor.backlinks.with(Vec::is_empty)>
-                <h2>"Backlinks"</h2>
-                <div class="controls">
-                    <For each=move || editor.backlinks.get() key=|id| id.clone() children=move |id| {
-                        let key = id.clone();
-                        view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(key.clone())>{id}</button> }
-                    }/>
-                </div>
-            </Show>
-            <Show when=move || !mentions.with(|items| items.is_empty())>
-                <h2>"Unlinked mentions"</h2>
-                <p class="hint">"Existing articles mentioned in the current draft outside explicit links."</p>
-                <div class="controls">
-                    <For each=move || mentions.get() key=|id| id.clone()
-                        children=move |id| {
-                            let target = id.clone();
-                            view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(target.clone())>{id}</button> }
-                        }/>
-                </div>
-            </Show>
-            <ArticleMapLinks atlas stable=Signal::derive(move || editor.draft.with(|draft| {
-                draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
-            }))/>
-            <ArticleEvents state=chronology stable=Signal::derive(move || editor.draft.with(|draft| {
-                draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
-            }))/>
-            <History editor/>
-        </section>
+        </div></section></div>
+        </Frame>
     }
 }
 

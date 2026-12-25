@@ -14,6 +14,7 @@ use wasm_bindgen_futures::spawn_local;
 use crate::{atlas_ui::AtlasState, ui::Editor};
 
 mod editor;
+mod almanac;
 mod timeline;
 
 use editor::{Calculator, RecordEditor};
@@ -87,6 +88,8 @@ impl ChronologyState {
         if self.editor.locked() {
             return;
         }
+        self.editor.auxiliary.set("");
+        self.editor.calendar_mode.set(false);
         self.editor.atlas_active.set(false);
         self.editor.chronology_active.set(true);
         if self.open.with_untracked(Option::is_some) {
@@ -338,8 +341,17 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
             })
     });
     view! {
-        <section class="chronology" aria-label="Chronology" hidden=move || !state.editor.chronology_active.get()>
-            <div class="controls chronology-bar">
+        <section class="module-host chronology" aria-label="Chronology" hidden=move || !state.editor.chronology_active.get()>
+            <crate::presentation::Frame left_title="Chronology" right_title="Inspector"
+                left=Box::new(move||view!{
+                    <div class="section stack"><span class="eyebrow">"Temporal tools"</span><DateSelector state/><Calculator state/></div>
+                }.into_any())
+                right=Box::new(move||view!{
+                    <div class="section stack"><Show when=move||state.open.with(Option::is_some)>
+                        <SelectedEvent state atlas event=selected_event/><RecordEditor state selected=selected_event/>
+                    </Show></div>
+                }.into_any())>
+            <div class="module-toolbar"><span class="crumb">{move||if state.editor.calendar_mode.get(){"Calendars"}else{"Timeline"}}</span><div class="spacer"></div>
                 <button disabled=move || state.editor.locked() on:click=move |_| state.reload(None)>"Reload chronology"</button>
                 <button disabled=move || state.editor.locked() || !state.open.with(|o| o.as_ref().is_some_and(|d| d.can_undo && !d.conflict))
                     on:click=move |_| state.action(ChronologyAction::Undo)>"Undo"</button>
@@ -363,12 +375,14 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                 </Show>
             </Show>
             <Show when=move || state.open.with(Option::is_some)>
-                <DateSelector state/>
-                <Timeline state/>
-                <SelectedEvent state atlas event=selected_event/>
-                <RecordEditor state selected=selected_event/>
-                <Calculator state/>
-                <details>
+                <div class="stage timeline-stage" hidden=move || state.editor.calendar_mode.get()>
+                    <div class="timeline-sheet paper"><div class="timeline-title"><div><div class="eyebrow">"Chronology"</div><h1>"Timeline"</h1></div>
+                    <div class="year-dial metal"><span>"AXIS"</span><b>{move||state.axis.get()}</b></div></div>
+                    <Timeline state/>
+                    </div>
+                </div>
+                <Show when=move||state.editor.calendar_mode.get()><almanac::Almanac state/></Show>
+                <details class="validation-drawer">
                     <summary>{move || format!("Temporal validation ({})", diagnostics.with(Vec::len))}</summary>
                     <ul>{move || diagnostics.with(|issues| issues.iter().skip(diagnostic_page.get() * 100).take(100).map(|issue| {
                         let Diagnostic { event, related, severity, message } = issue;
@@ -394,6 +408,7 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                     </div>
                 </details>
             </Show>
+            </crate::presentation::Frame>
         </section>
     }
 }

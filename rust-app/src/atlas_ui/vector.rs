@@ -139,6 +139,8 @@ impl AtlasState {
                 .update(|c| c.center([(b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5], d.doc.extent));
             self.vector.select(vec![item], self)
         }
+        self.editor.auxiliary.set("");
+        self.editor.vector_requested.set(true);
         self.editor.chronology_active.set(false);
         self.editor.atlas_active.set(true);
         Ok(msg)
@@ -422,9 +424,15 @@ pub(super) fn Launch(state: AtlasState, title: RwSignal<String>) -> impl IntoVie
     }
 }
 #[component]
+pub(super) fn Inspector(state: AtlasState) -> impl IntoView {
+    view! { <div class="section" hidden=move||!state.vector.dock.get() aria-label="Vector inspector"><Dock a=state/></div> }
+}
+
+#[component]
 pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     let a = state;
     let v = a.vector;
+    let layout = expect_context::<crate::presentation::Layout>();
     let blocked = move || {
         a.editor.busy.get()
             || a.historical()
@@ -438,10 +446,10 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
         }
     });
     view! {
-    <section class="vector-studio" class:vector-focus=move||v.focus.get()>
+    <section class="vector-studio stage vector-stage" class:vector-focus=move||v.focus.get()>
     <div class="vector-row">
-    <button on:click=move|_|v.focus.update(|x|*x = !*x)>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
-    <button on:click=move|_|v.dock.update(|x|*x = !*x)>"Inspector"</button>
+    <button on:click=move|_|{v.focus.update(|x|*x = !*x);layout.concentration();}>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
+    <button aria-pressed=move||v.dock.get().to_string() on:click=move|_|v.dock.update(|x|*x = !*x)>"Inspector"</button>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
     <button on:click=move|_|a.zoom_vector(0.,None)>"Fit"</button>
     <button aria-label="Zoom in" on:click=move|_|a.zoom_vector(1.25,None)>"+"</button>
@@ -454,7 +462,7 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
     <recovery::Restore a/>
-    <div class="vector-row" hidden=move||a.historical()>
+    <div class="vector-row vector-instrument recessed" hidden=move||a.historical()>
     {tools::TOOLS.into_iter().map(|t|view!{<button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)>{t}</button>}).collect_view()}
     </div>
     <div class="vector-row" hidden=move||v.knots.with(Vec::is_empty)||v.preview.with(Option::is_some)>
@@ -470,8 +478,12 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <button disabled=move||a.editor.busy.get() on:click=move|_|v.preview.set(None)>"Cancel preview"</button>
     </div>
     <div class="vector-main">
-    <Board a/>
-    <aside hidden=move||!v.dock.get() aria-label="Vector inspector"><Dock a/></aside>
+    <div class="vector-frame">
+        <div class="ruler horizontal metal">{move||{let c=a.camera.get();(0..5).map(|i|view!{<span>{format!("{:.0}",c.world([c.w*f64::from(i)/4.,0.])[0])}</span>}).collect_view()}}</div>
+        <div class="ruler vertical metal">{move||{let c=a.camera.get();(0..5).map(|i|view!{<span>{format!("{:.0}",c.world([0.,c.h*f64::from(i)/4.])[1])}</span>}).collect_view()}}</div>
+        <Board a/>
+    </div>
+
     </div>
     <div role="status">{move||format!("{} · {} selected · {:.0}% · {}",if a.historical(){"Inspect date".into()}else{v.tool.get()},v.selection.with(Vec::len),a.camera.get().zoom*100.,v.message.get())}</div>
     </section>

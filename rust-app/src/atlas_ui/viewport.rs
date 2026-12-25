@@ -835,6 +835,7 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
                     _ => None,
                 }}
             </svg>
+            <div class="compass-overlay"><crate::presentation::kit::Compass/></div>
         </div>
         <div class="controls atlas-readout">
             <button disabled=move || state.sketch.with(Option::is_some) on:click=move |_| {
