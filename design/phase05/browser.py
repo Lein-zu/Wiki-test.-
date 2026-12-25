@@ -54,11 +54,13 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 base = f'http://127.0.0.1:{server.server_port}/'
 report = {'errors': [], 'requests': []}
 
-def open_page(browser,key):
+def open_page(browser,key,errors=None):
     page = browser.new_page(viewport={'width':1440,'height':900},device_scale_factor=1)
     page.add_init_script(bridge)
     page.set_default_timeout(6000)
-    page.on('pageerror',lambda e:report['errors'].append(str(e)))
+    if errors is None:
+        errors=report['errors']
+    page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('console',lambda m:print(m.text,flush=True) if m.type=='error' else None)
     page.on('request',lambda r:report['requests'].append(r.url)
             if not r.url.startswith((base,'blob:')) else None)
@@ -203,6 +205,11 @@ def lifecycle(browser):
         page.wait_for_timeout(150)
         quiet()
         click('Close menu')
+    click('File')
+    page.wait_for_selector('.dialog[data-lens]')
+    click('Open Wiki')
+    page.locator('.modulebar button.active').filter(has_text='Wiki').wait_for()
+    quiet()
     # The CSS disclosure test uses a synthetic native acknowledgment only.
     host({'backdrop':'mica','glass':True})
     mode('mica')
@@ -302,9 +309,14 @@ try:
             browser.close()
             save()
         browser=pw.chromium.launch()
-        page=open_page(browser,'before')
+        # Reproduce the prior dismissal issue separately with a real pointer click.
+        report['baseline_dismissal_errors']=[]
+        page=open_page(browser,'before',report['baseline_dismissal_errors'])
         page.wait_for_timeout(400)
         page.screenshot(path=out/'previous.png')
+        page.get_by_role('button',name='File',exact=True).click()
+        page.get_by_role('button',name='Close menu',exact=True).click()
+        page.wait_for_timeout(100)
         page.close()
         page=open_page(browser,'after')
         page.wait_for_timeout(400)

@@ -634,6 +634,12 @@ pub fn App() -> impl IntoView {
         ("Onboarding", "compass"),
     ];
     let menu = RwSignal::new("");
+    // Show disposes the panel, scrim and their listeners when a menu closes.
+    // Stop the native click before it can bubble through those released callbacks.
+    let close_menu = move |event: web_sys::MouseEvent| {
+        event.stop_propagation();
+        menu.set("");
+    };
     let query = RwSignal::new(String::new());
     let command_input = NodeRef::<leptos::html::Input>::new();
     Effect::new(move |_| {
@@ -707,7 +713,7 @@ pub fn App() -> impl IntoView {
                 <div class="scrim production-command" on:click=move |_|menu.set("")>
                     <section class="dialog" role="dialog" aria-modal="true" aria-label=move || menu.get()
                         on:click=move |e|e.stop_propagation()>
-                        <header><h2>{move || menu.get()}</h2><button class="flat icon" aria-label="Close menu" on:click=move |_|menu.set("")><Icon name="x"/></button></header>
+                        <header><h2>{move || menu.get()}</h2><button class="flat icon" aria-label="Close menu" on:click=close_menu><Icon name="x"/></button></header>
                         <Show when=move || menu.get()=="Commands">
                             <div class="search-box"><Icon name="search"/><input node_ref=command_input aria-label="Search commands" placeholder="Search commands or modules" prop:value=move || query.get()
                                 on:input=move |e|query.set(event_target_value(&e))
@@ -723,15 +729,15 @@ pub fn App() -> impl IntoView {
                                     "Edit"=>!matches!(name,"Wiki"|"Vector"|"Timeline"),
                                     "Help"=>name!="Onboarding",
                                     _=>false
-                                } disabled=move || !enabled(name) on:click=move |_| {nav(name);menu.set("");}><Icon name=icon/>{format!("Open {name}")}<div class="spacer"></div><Icon name="arrow"/></button>
+                                } disabled=move || !enabled(name) on:click=move |ev| {close_menu(ev);nav(name);}><Icon name=icon/>{format!("Open {name}")}<div class="spacer"></div><Icon name="arrow"/></button>
                             }).collect_view()}
                             <button hidden=move || !matches!(menu.get(),"File"|"Commands") || (menu.get()=="Commands" && !"save article".contains(&query.get().to_lowercase()))
-                                disabled=move||route()!="Wiki"||editor.busy.get()||editor.draft.with(|d|!d.dirty()||d.id.is_empty()) on:click=move |_|{editor.save();menu.set("");}><Icon name="save"/>"Save article"</button>
+                                disabled=move||route()!="Wiki"||editor.busy.get()||editor.draft.with(|d|!d.dirty()||d.id.is_empty()) on:click=move |ev|{close_menu(ev);editor.save();}><Icon name="save"/>"Save article"</button>
                             <button hidden=move || !matches!(menu.get(),"File"|"Commands") || (menu.get()=="Commands" && !"new manuscript".contains(&query.get().to_lowercase()))
-                                disabled=move||editor.locked() on:click=move |_|{nav("Wiki");editor.reset_draft();menu.set("");}><Icon name="plus"/>"New manuscript"</button>
-                            <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.back.with(Vec::is_empty) on:click=move |_|{editor.navigate(true);menu.set("");}><Icon name="undo"/>"Back"</button>
-                            <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.forward.with(Vec::is_empty) on:click=move |_|{editor.navigate(false);menu.set("");}><Icon name="redo"/>"Forward"</button>
-                            <button hidden=move || !matches!(menu.get(),"View"|"Commands") on:click=move |_|{layout.concentration();menu.set("");}><Icon name="focus"/>"Toggle concentration"</button>
+                                disabled=move||editor.locked() on:click=move |ev|{close_menu(ev);nav("Wiki");editor.reset_draft();}><Icon name="plus"/>"New manuscript"</button>
+                            <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.back.with(Vec::is_empty) on:click=move |ev|{close_menu(ev);editor.navigate(true);}><Icon name="undo"/>"Back"</button>
+                            <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.forward.with(Vec::is_empty) on:click=move |ev|{close_menu(ev);editor.navigate(false);}><Icon name="redo"/>"Forward"</button>
+                            <button hidden=move || !matches!(menu.get(),"View"|"Commands") on:click=move |ev|{close_menu(ev);layout.concentration();}><Icon name="focus"/>"Toggle concentration"</button>
                         </div>
                     </section>
                 </div>
