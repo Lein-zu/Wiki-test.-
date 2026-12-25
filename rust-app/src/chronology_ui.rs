@@ -13,8 +13,8 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::{atlas_ui::AtlasState, ui::Editor};
 
-mod editor;
 mod almanac;
+mod editor;
 mod timeline;
 
 use editor::{Calculator, RecordEditor};

@@ -38,8 +38,9 @@
 .compact .reveal-left .left .side-head strong, .compact .reveal-right .right .side-head strong { display:block; }
 /* Wiki: real Markdown input and sanitized reading view on the same sheet. */
 .editor { min-width: 0; }
-.editor .manuscript-inner { display: grid; align-content: start; gap: 12px; }
-.manuscript-navigation { padding-right: 32px; }
+.editor .manuscript-inner { display: block; }
+.manuscript-navigation { margin-inline-start: 4px; }
+.manuscript-navigation button { box-shadow:none; background:transparent; border-color:transparent; padding-inline:5px; }
 .editor input { max-width: 100%; }
 .editor .panes { display: grid; gap: 16px; min-width: 0; }
 .editor textarea { display: block; min-height: 250px; width: 100%; font: var(--read)/1.6 var(--editor); background: var(--paper); }
@@ -151,3 +152,6 @@
     .timeline-title h1 { font-size:30px; }
     .vector-main { min-height:220px; }
 }
+
+.article-content > h1:first-child { margin: 0 0 24px; }
+.tutorial-detail { width: 100%; }

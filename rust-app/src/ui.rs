@@ -2,9 +2,9 @@ use std::{collections::BTreeSet, future::Future};
 
 mod metadata_panel;
 mod tutorials;
+use crate::presentation::{Frame, Icon, Layout};
 use metadata_panel::{MetadataBrowser, MetadataPanel};
 use tutorials::TutorialControls;
-use crate::presentation::{Frame, Icon, Layout};
 
 use leptos::prelude::*;
 use loreforge_core::{
@@ -563,56 +563,92 @@ pub fn App() -> impl IntoView {
         });
     });
     initialize_workspace(editor);
-    let layout = Layout::new(Signal::derive(move || editor.workspace.with(|w| w.path.clone())));
+    if tutorials::first_visit() {
+        editor.auxiliary.set("Onboarding");
+    }
+    let layout = Layout::new(Signal::derive(move || {
+        editor.workspace.with(|w| w.path.clone())
+    }));
     provide_context(layout);
     let route = move || {
         let additional = editor.auxiliary.get();
-        if !additional.is_empty() { additional }
-        else if editor.atlas_active.get() {
-            if editor.vector_requested.get() {"Vector"} else {"Atlas"}
+        if !additional.is_empty() {
+            additional
+        } else if editor.atlas_active.get() {
+            if editor.vector_requested.get() {
+                "Vector"
+            } else {
+                "Atlas"
+            }
         } else if editor.chronology_active.get() {
-            if editor.calendar_mode.get() {"Calendars"} else {"Timeline"}
-        } else {"Wiki"}
-    };
-    let nav = move |name: &'static str| {
-        match name {
-            "Workspace" | "Settings" | "Onboarding" => {
-                if !editor.locked() { editor.auxiliary.set(name); }
+            if editor.calendar_mode.get() {
+                "Calendars"
+            } else {
+                "Timeline"
             }
-            "Wiki" => {
-                if editor.busy.get_untracked() || editor.sketch_at_risk.get_untracked() || editor.chronology_at_risk.get_untracked() {return;}
-                editor.auxiliary.set("");
-                editor.atlas_active.set(false);
-                editor.chronology_active.set(false);
-            }
-            "Atlas" | "Vector" => {
-                if editor.locked() {return;}
-                editor.vector_requested.set(name=="Vector");
-                atlas.enter();
-            }
-            "Timeline" | "Calendars" => {
-                if editor.locked() {return;}
-                chronology.enter(None);
-                editor.calendar_mode.set(name=="Calendars");
-            }
-            _ => {}
+        } else {
+            "Wiki"
         }
     };
-    const MODULES: [(&str,&str);8] = [
-        ("Wiki","book"),("Atlas","map"),("Vector","vector"),("Timeline","timeline"),
-        ("Calendars","calendar"),("Workspace","folder"),("Settings","settings"),("Onboarding","compass")
+    let nav = move |name: &'static str| match name {
+        "Workspace" | "Settings" | "Onboarding" => {
+            if !editor.locked() {
+                editor.auxiliary.set(name);
+            }
+        }
+        "Wiki" => {
+            if editor.busy.get_untracked()
+                || editor.sketch_at_risk.get_untracked()
+                || editor.chronology_at_risk.get_untracked()
+            {
+                return;
+            }
+            editor.auxiliary.set("");
+            editor.atlas_active.set(false);
+            editor.chronology_active.set(false);
+        }
+        "Atlas" | "Vector" => {
+            if editor.locked() {
+                return;
+            }
+            editor.vector_requested.set(name == "Vector");
+            atlas.enter();
+        }
+        "Timeline" | "Calendars" => {
+            if editor.locked() {
+                return;
+            }
+            chronology.enter(None);
+            editor.calendar_mode.set(name == "Calendars");
+        }
+        _ => {}
+    };
+    const MODULES: [(&str, &str); 8] = [
+        ("Wiki", "book"),
+        ("Atlas", "map"),
+        ("Vector", "vector"),
+        ("Timeline", "timeline"),
+        ("Calendars", "calendar"),
+        ("Workspace", "folder"),
+        ("Settings", "settings"),
+        ("Onboarding", "compass"),
     ];
     let menu = RwSignal::new("");
     let query = RwSignal::new(String::new());
-    let command_input=NodeRef::<leptos::html::Input>::new();
+    let command_input = NodeRef::<leptos::html::Input>::new();
     Effect::new(move |_| {
-        if menu.get()=="Commands" {
-            if let Some(node)=command_input.get(){let _=node.focus();}
+        if menu.get() == "Commands" {
+            if let Some(node) = command_input.get() {
+                let _ = node.focus();
+            }
         }
     });
-    let enabled=move |name:&str| {
-        if name=="Wiki" { !editor.busy.get()&&!editor.sketch_at_risk.get()&&!editor.chronology_at_risk.get() }
-        else { !editor.locked() }
+    let enabled = move |name: &str| {
+        if name == "Wiki" {
+            !editor.busy.get() && !editor.sketch_at_risk.get() && !editor.chronology_at_risk.get()
+        } else {
+            !editor.locked()
+        }
     };
     view! {
         <div id="app" class:compact=move || layout.preferences.with(|p|p.compact)
@@ -730,6 +766,7 @@ fn WikiExplorer(editor: Editor, visible_articles: Memo<Vec<String>>) -> impl Int
                         let checked = id.clone();
                         let toggle = id.clone();
                         let checkbox_label = format!("Select {id} for bulk edit");
+                        let title_id = id.clone();
                         view! {
                             <div class="metadata-article-row">
                                 <input type="checkbox" aria-label=checkbox_label
@@ -738,7 +775,7 @@ fn WikiExplorer(editor: Editor, visible_articles: Memo<Vec<String>>) -> impl Int
                                     on:change=move |event| editor.selected.update(|s| {if event_target_checked(&event) {s.insert(toggle.clone());} else {s.remove(&toggle);}})/>
                                 <button class:active=move || editor.draft.with(|draft| draft.id == selected)
                                     disabled=move || editor.locked()
-                                    on:click=move |_| editor.open(key.clone())><Icon name="file"/>{id}</button>
+                                    on:click=move |_| editor.open(key.clone())><Icon name="file"/>{move || editor.catalog.with(|catalog|catalog.iter().find(|a|a.id==title_id).map(|a|a.title.clone()).unwrap_or_else(||title_id.clone()))}</button>
                             </div>
                         }
                     }/>
@@ -747,31 +784,60 @@ fn WikiExplorer(editor: Editor, visible_articles: Memo<Vec<String>>) -> impl Int
     }
 }
 
+fn choose_folder(editor: Editor) {
+    if editor.locked() { return; }
+    editor.run(async move {
+        if let Some(info) = editor.empty::<Option<WorkspaceInfo>>("choose_workspace").await? {
+            editor.set_workspace(info);
+            editor.list().await?;
+        }
+        Ok(String::new())
+    });
+}
+
 #[component]
 fn WorkspaceScreen(editor: Editor) -> impl IntoView {
+    let name=move ||editor.workspace.with(|w| {
+        if w.is_sample {"Sere Basin".to_owned()}
+        else {w.path.rsplit(['/', '\\']).find(|p|!p.is_empty()).unwrap_or("Local").to_owned()}
+    });
     view! {
-        <Frame left_title="Local archive" right_title="Workspace details"
-            left=Box::new(move ||view!{<div class="section"><crate::presentation::kit::Property label="Storage" value="Local"/><p class="hint">"Markdown and structured lore files"</p></div>}.into_any())
+        <Frame left_title="Archive" right_title="Workspace details"
+            left=Box::new(move ||view!{
+                <div class="section stack"><span class="eyebrow">"Workspaces"</span>
+                    <button class="primary" disabled=move||editor.locked() on:click=move |_|choose_folder(editor)><Icon name="folder"/>"Open folder"</button>
+                    <div class="tree"><div class="row"><Icon name="folder"/>"Current workspace"</div>
+                    <button on:click=move |_|editor.auxiliary.set("Onboarding") disabled=move||editor.locked()><Icon name="book"/>"Practice world"</button></div>
+                </div>
+                <div class="section stack"><span class="eyebrow">"Storage"</span><div class="row"><Icon name="shield"/>"Offline-first"</div><p class="hint">"Your world lives in portable local files."</p></div>
+            }.into_any())
             right=Box::new(move ||view!{
-                <div class="section stack"><span class="eyebrow">"Workspace"</span>
-                <p class="path-field">{move ||editor.workspace.with(|w|w.path.clone())}</p>
-                <p>{move ||editor.workspace.with(|w|w.git_note.clone())}</p></div>
+                <div class="section stack"><span class="eyebrow">"Active workspace"</span>
+                <div class="feature-seal"><Icon name="folder"/></div><h2>{name}</h2>
+                <p class="hint">{move||if editor.workspace.with(|w|w.is_sample){"Practice workspace"}else{"Local workspace"}}</p>
+                <span>"Directory"</span><p class="path-field">{move ||editor.workspace.with(|w|w.path.clone())}</p>
+                <span>"Contents"</span><p class="hint">{move||format!("{} articles",editor.articles.with(Vec::len))}</p>
+                </div>
+                <div class="section stack"><span class="eyebrow">"Local operations"</span><WorkspaceControls editor/></div>
             }.into_any())>
-            <div class="module-toolbar"><span class="crumb">"Workspace / "<b>"Local archive"</b></span></div>
+            <div class="module-toolbar"><span class="crumb">"Workspace / "<b>"Local archive"</b></span><div class="spacer"></div><button class="primary" disabled=move||editor.locked() on:click=move |_|choose_folder(editor)><Icon name="folder"/>"Open local folder"</button></div>
             <div class="stage archive-stage"><div class="archive-content">
-                <div class="archive-head"><div class="eyebrow">"Local archive"</div><h1>"Workspaces"</h1><p>"Your local worlds and manuscripts."</p></div>
-                <div class="archive-rule"></div>
-                <div class="folder-grid"><div class="workspace-folder active-folder"><div class="folder-object sage"><i></i><div class="folder-paper"></div><div class="folder-front"><Icon name="folder"/></div></div><div class="folder-info"><strong>{move || if editor.workspace.with(|w|w.is_sample) {"Sere Basin"}else{"Current workspace"}}</strong><p class="folder-path">{move ||editor.workspace.with(|w|w.path.clone())}</p></div></div></div>
-                <WorkspaceControls editor/>
+                <div class="archive-head"><div class="eyebrow">"World archive"</div><h1>"Your workspaces"</h1><p>"Open the local directory containing your world."</p></div>
+                <div class="folder-grid">
+                    <div class="workspace-folder active-folder"><div class="folder-object sage"><i></i><div class="folder-paper"></div><div class="folder-front"><Icon name="folder"/></div></div><div class="folder-info"><h2>{name}</h2><small>{move||format!("{} articles",editor.articles.with(Vec::len))}</small><p class="folder-path">{move ||editor.workspace.with(|w|w.path.clone())}</p></div><span class="badge green">"Open"</span></div>
+                    <button class="workspace-folder" disabled=move||editor.locked()||editor.workspace.with(|w|w.is_sample) on:click=move |_|tutorials::open_sample(editor,false)><div class="folder-object"><i></i><div class="folder-paper"></div><div class="folder-front"><Icon name="book"/></div></div><div class="folder-info"><h2>"Sere Basin"</h2><small>"Practice workspace"</small></div></button>
+                    <button class="workspace-folder" disabled=move||editor.locked()||editor.workspace.with(|w|w.is_default) on:click=move |_|editor.run(async move{editor.set_workspace(editor.empty("default_workspace").await?);editor.list().await?;Ok("Opened the default workspace.".into())})><div class="folder-object sand"><i></i><div class="folder-paper"></div><div class="folder-front"><Icon name="folder"/></div></div><div class="folder-info"><h2>"Default workspace"</h2><small>"App-managed folder"</small></div></button>
+                </div>
+                <div class="archive-rule"></div><div class="archive-actions"><div><h2>"Practice with Sere Basin"</h2><p class="hint">"A sample world separate from your own lore."</p></div><button disabled=move||editor.locked() on:click=move |_|editor.auxiliary.set("Onboarding")><Icon name="arrow"/>"Open walkthrough"</button></div>
             </div></div>
         </Frame>
     }
 }
 
 #[component]
-fn SettingsScreen(layout:Layout) -> impl IntoView {
-    let page=RwSignal::new("Appearance");
-    view!{
+fn SettingsScreen(layout: Layout) -> impl IntoView {
+    let page = RwSignal::new("Appearance");
+    view! {
         <Frame left_title="Preferences" right_title="Design preview"
             left=Box::new(move ||view!{<div class="tree">{[("Appearance","layers"),("Workspace","folder"),("Accessibility","eye"),("About","info")].into_iter().map(|(label,icon)|view!{<button class:active=move||page.get()==label on:click=move |_|page.set(label)><Icon name=icon/>{label}</button>}).collect_view()}</div>}.into_any())
             right=Box::new(||view!{<div class="section stack"><span class="eyebrow">"Material sample"</span><div class="sample-material material-raised">"Raised controls"</div><div class="sample-material material-recessed">"Recessed fields"</div><div class="sample-material paper"><span class="editor-font">"Paper & editorial type"</span></div></div>}.into_any())>
@@ -891,7 +957,12 @@ fn utf16_byte(value: &str, cursor: usize) -> usize {
 }
 
 #[component]
-fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState, visible_articles: Memo<Vec<String>>) -> impl IntoView {
+fn ArticleEditor(
+    editor: Editor,
+    atlas: AtlasState,
+    chronology: ChronologyState,
+    visible_articles: Memo<Vec<String>>,
+) -> impl IntoView {
     let lookup = editor.catalog;
     let preview = Memo::new(move |_| {
         lookup.with(|lookup| {
@@ -947,158 +1018,178 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState,
         })
     });
     view! {
-        <Frame left_title="Explorer" right_title="Inspector"
-            left=Box::new(move ||view!{<WikiExplorer editor visible_articles/>}.into_any())
-            right=Box::new(move ||view!{<div class="section stack">            <label for="article-slug">"Article slug"</label>
-            <input id="article-slug" placeholder="article-slug"
-                prop:value=move || editor.draft.with(|draft| draft.id.clone())
-                disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
-                on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
-            <Show when=move || editor.draft.with(|draft| draft.expected.is_some())>
-                <form class="controls" on:submit=move |event| {
-                    event.prevent_default();
-                    editor.rename(rename_to.get_untracked());
-                    rename_to.set(String::new());
-                }>
-                    <input aria-label="New article slug" placeholder="New slug" prop:value=move || rename_to.get()
-                        disabled=move || editor.locked() on:input=move |event| rename_to.set(event_target_value(&event))/>
-                    <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
-                </form>
-            </Show>
-<MetadataPanel editor atlas/>            <Show when=move || !editor.backlinks.with(Vec::is_empty)>
-                <h2>"Backlinks"</h2>
-                <div class="controls">
-                    <For each=move || editor.backlinks.get() key=|id| id.clone() children=move |id| {
-                        let key = id.clone();
-                        view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(key.clone())>{id}</button> }
-                    }/>
-                </div>
-            </Show>
-            <Show when=move || !mentions.with(|items| items.is_empty())>
-                <h2>"Unlinked mentions"</h2>
-                <p class="hint">"Existing articles mentioned in the current draft outside explicit links."</p>
-                <div class="controls">
-                    <For each=move || mentions.get() key=|id| id.clone()
-                        children=move |id| {
-                            let target = id.clone();
-                            view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(target.clone())>{id}</button> }
-                        }/>
-                </div>
-            </Show>
-            <ArticleMapLinks atlas stable=Signal::derive(move || editor.draft.with(|draft| {
-                draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
-            }))/>
-            <ArticleEvents state=chronology stable=Signal::derive(move || editor.draft.with(|draft| {
-                draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
-            }))/>
-            <History editor/>
-</div>}.into_any())>
-        <div class="module-toolbar">
-            <span class="crumb">"Wiki / "<b>{move ||editor.draft.with(|d|if d.id.is_empty(){"New article".into()}else{d.id.clone()})}</b></span>
-            <div class="controls manuscript-navigation">
-                <button disabled=move || editor.locked() || editor.back.with(Vec::is_empty)
-                    on:click=move |_| editor.navigate(true)>"Back"</button>
-                <button disabled=move || editor.locked() || editor.forward.with(Vec::is_empty)
-                    on:click=move |_| editor.navigate(false)>"Forward"</button>
-            </div>
-            <div class="spacer"></div>
-            <div class="segmented"><button class:active=move || !editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(false)><Icon name="book"/>"Read"</button><button class:active=move || editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(true)><Icon name="edit"/>"Edit"</button></div>
-            <button class="primary" disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty()) on:click=move |_|editor.save()><Icon name="save"/>"Save"</button>
-        </div>
-        <div class="stage wiki-stage">
-        <Show when=move || !editor.reading_edit.get() && editor.draft.with(|d|d.id.is_empty() && d.body.is_empty())>
-            <div class="state-view"><div class="state-card">
-                <div class="state-icon"><Icon name="book"/></div>
-                <h2>{move||if editor.busy.get(){"Loading workspace…"}else if editor.workspace.with(|w|w.generation==0){"Unable to open workspace"}else{"No manuscript selected"}}</h2>
-                <p>{move||if editor.workspace.with(|w|w.generation==0)&&!editor.busy.get(){editor.message.get()}else{"Choose an article or start a new manuscript.".into()}}</p>
-                <Show when=move||!editor.busy.get()>
-                    <button class="primary" on:click=move |_|if editor.workspace.with_untracked(|w|w.generation==0){initialize_workspace(editor)}else{editor.reset_draft()}>
-                        {move||if editor.workspace.with(|w|w.generation==0){"Retry"}else{"New article"}}
-                    </button>
+            <Frame left_title="Explorer" right_title="Inspector"
+                left=Box::new(move ||view!{<WikiExplorer editor visible_articles/>}.into_any())
+                right=Box::new(move ||view!{<div class="section stack">            <label for="article-slug">"Article slug"</label>
+                <input id="article-slug" placeholder="article-slug"
+                    prop:value=move || editor.draft.with(|draft| draft.id.clone())
+                    disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
+                    on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
+                <Show when=move || editor.draft.with(|draft| draft.expected.is_some())>
+                    <form class="controls" on:submit=move |event| {
+                        event.prevent_default();
+                        editor.rename(rename_to.get_untracked());
+                        rename_to.set(String::new());
+                    }>
+                        <input aria-label="New article slug" placeholder="New slug" prop:value=move || rename_to.get()
+                            disabled=move || editor.locked() on:input=move |event| rename_to.set(event_target_value(&event))/>
+                        <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
+                    </form>
                 </Show>
-            </div></div>
-        </Show>
-        <section class="editor paper manuscript" aria-label="Article editor" hidden=move||!editor.reading_edit.get()&&editor.draft.with(|d|d.id.is_empty()&&d.body.is_empty())><div class="manuscript-inner">
-            <div class="bookmark-ribbon" aria-hidden="true"></div>
-            <div class="panes">
-                <div hidden=move || !editor.reading_edit.get()>
-                    <label for="article-body">"Markdown"</label>
-                    <textarea id="article-body" node_ref=textarea placeholder="# Article title"
-                        prop:value=move || editor.draft.with(|draft| draft.body.clone())
-                        disabled=move || editor.busy.get()
-                        on:input=move |event| {
-                            editor.draft.update(|draft| draft.body = event_target_value(&event));
-                            update_completion();
-                        }
-                        on:click=move |_| update_completion()
-                        on:keyup=move |event: web_sys::KeyboardEvent| {
-                            if event.key() == "Escape" { completion.set(None); }
-                            else { update_completion(); }
+    <MetadataPanel editor atlas/>            <Show when=move || !editor.backlinks.with(Vec::is_empty)>
+                    <h2>"Backlinks"</h2>
+                    <div class="controls">
+                        <For each=move || editor.backlinks.get() key=|id| id.clone() children=move |id| {
+                            let key = id.clone();
+                            view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(key.clone())>{id}</button> }
                         }/>
-                    <Show when=move || !suggestions.with(Vec::is_empty) && !editor.busy.get()>
-                        <div class="wiki-suggestions" aria-label="Article autocomplete">
-                            <For each=move || suggestions.get() key=|a| (a.id.clone(),a.title.clone(),a.stable.clone()) children=move |article| {
-                                let label = format!("{} ({})", article.title, article.id);
-                                view! {
-                                    <button type="button" on:click=move |_| {
-                                        let Some(node) = textarea.get_untracked() else { return };
-                                        let mut body = node.value();
-                                        let cursor = node.selection_start().ok().flatten().unwrap_or_default() as usize;
-                                        let Some((start, end, _)) = markdown::completion_range(&body, utf16_byte(&body, cursor)) else { return };
-                                        let title = if links::valid_target(&article.title) { &article.title } else { &article.id };
-                                        let label=body[start..end].strip_suffix("]]").and_then(|t|t.split_once('|')).map_or(title.as_str(),|(_,label)|label);
-                                        let reference = format!("[[{}|{}]]", article.reference(), label);
-                                        body.replace_range(start..end, &reference);
-                                        let caret = body[..start + reference.len()].encode_utf16().count() as u32;
-                                        editor.draft.update(|draft| draft.body = body.clone());
-                                        node.set_value(&body);
-                                        let _ = node.focus();
-                                        let _ = node.set_selection_range(caret, caret);
-                                        completion.set(None);
-                                    }>{label}</button>
-                                }
+                    </div>
+                </Show>
+                <Show when=move || !mentions.with(|items| items.is_empty())>
+                    <h2>"Unlinked mentions"</h2>
+                    <p class="hint">"Existing articles mentioned in the current draft outside explicit links."</p>
+                    <div class="controls">
+                        <For each=move || mentions.get() key=|id| id.clone()
+                            children=move |id| {
+                                let target = id.clone();
+                                view! { <button disabled=move || editor.locked() on:click=move |_| editor.open(target.clone())>{id}</button> }
                             }/>
-                        </div>
+                    </div>
+                </Show>
+                <ArticleMapLinks atlas stable=Signal::derive(move || editor.draft.with(|draft| {
+                    draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
+                }))/>
+                <ArticleEvents state=chronology stable=Signal::derive(move || editor.draft.with(|draft| {
+                    draft.expected.as_deref().and_then(loreforge_core::atlas::article_id).map(str::to_owned)
+                }))/>
+                <History editor/>
+    </div>}.into_any())>
+            <div class="module-toolbar">
+                <span class="crumb">"Wiki / "<b>{move ||editor.draft.with(|d|if d.id.is_empty(){"New article".into()}else{editor.catalog.with(|c|c.iter().find(|a|a.id==d.id).map(|a|a.title.clone()).unwrap_or_else(||d.id.clone()))})}</b></span>
+                <div class="controls manuscript-navigation">
+                    <button disabled=move || editor.locked() || editor.back.with(Vec::is_empty)
+                        on:click=move |_| editor.navigate(true)>"Back"</button>
+                    <button disabled=move || editor.locked() || editor.forward.with(Vec::is_empty)
+                        on:click=move |_| editor.navigate(false)>"Forward"</button>
+                </div>
+                <div class="spacer"></div>
+                <div class="segmented"><button class:active=move || !editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(false)><Icon name="book"/>"Read"</button><button class:active=move || editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(true)><Icon name="edit"/>"Edit"</button></div>
+                <button class="primary" disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty()) on:click=move |_|editor.save()><Icon name="save"/>"Save"</button>
+            </div>
+            <div class="tabs" aria-label="Open manuscripts">
+                <For each=move || {
+                    let mut all=editor.back.get();
+                    all.push(editor.draft.with(|d|d.id.clone()));
+                    all.extend(editor.forward.get());
+                    let mut seen=BTreeSet::new();
+                    all.retain(|id| !id.is_empty() && seen.insert(id.clone()));
+                    // Limit tab chrome without affecting navigation history.
+                    all.into_iter().rev().take(12).rev().collect::<Vec<_>>()
+                } key=|id|id.clone() children=move |id| {
+                    let active=id.clone();let target=id.clone();
+                    view!{
+                        <button class="tab" class:active=move||editor.draft.with(|d|d.id==active)
+                            disabled=move||editor.locked()
+                            on:click=move |_|editor.open(target.clone())><Icon name="file"/>{move||editor.catalog.with(|c|c.iter().find(|a|a.id==id).map(|a|a.title.clone()).unwrap_or_else(||id.clone()))}</button>
+                    }
+                }/>
+                <button class="flat icon" aria-label="New manuscript tab" disabled=move||editor.locked() on:click=move |_|editor.reset_draft()><Icon name="plus"/></button>
+            </div>
+            <div class="stage wiki-stage">
+            <Show when=move || !editor.reading_edit.get() && editor.draft.with(|d|d.id.is_empty() && d.body.is_empty())>
+                <div class="state-view"><div class="state-card">
+                    <div class="state-icon"><Icon name="book"/></div>
+                    <h2>{move||if editor.busy.get(){"Loading workspace…"}else if editor.workspace.with(|w|w.generation==0){"Unable to open workspace"}else{"No manuscript selected"}}</h2>
+                    <p>{move||if editor.workspace.with(|w|w.generation==0)&&!editor.busy.get(){editor.message.get()}else{"Choose an article or start a new manuscript.".into()}}</p>
+                    <Show when=move||!editor.busy.get()>
+                        <button class="primary" on:click=move |_|if editor.workspace.with_untracked(|w|w.generation==0){initialize_workspace(editor)}else{editor.reset_draft()}>
+                            {move||if editor.workspace.with(|w|w.generation==0){"Retry"}else{"New article"}}
+                        </button>
                     </Show>
+                </div></div>
+            </Show>
+            <section class="editor paper manuscript" aria-label="Article editor" hidden=move||!editor.reading_edit.get()&&editor.draft.with(|d|d.id.is_empty()&&d.body.is_empty())><div class="manuscript-inner">
+                <div class="bookmark-ribbon" aria-hidden="true"></div>
+                <div class="article-kicker"><Icon name="book"/>"Manuscript"<span>"/"</span>{move||editor.draft.with(|d|d.id.replace('-', " "))}</div>
+                <div class="panes">
+                    <div hidden=move || !editor.reading_edit.get()>
+                        <label for="article-body">"Markdown"</label>
+                        <textarea id="article-body" node_ref=textarea placeholder="# Article title"
+                            prop:value=move || editor.draft.with(|draft| draft.body.clone())
+                            disabled=move || editor.busy.get()
+                            on:input=move |event| {
+                                editor.draft.update(|draft| draft.body = event_target_value(&event));
+                                update_completion();
+                            }
+                            on:click=move |_| update_completion()
+                            on:keyup=move |event: web_sys::KeyboardEvent| {
+                                if event.key() == "Escape" { completion.set(None); }
+                                else { update_completion(); }
+                            }/>
+                        <Show when=move || !suggestions.with(Vec::is_empty) && !editor.busy.get()>
+                            <div class="wiki-suggestions" aria-label="Article autocomplete">
+                                <For each=move || suggestions.get() key=|a| (a.id.clone(),a.title.clone(),a.stable.clone()) children=move |article| {
+                                    let label = format!("{} ({})", article.title, article.id);
+                                    view! {
+                                        <button type="button" on:click=move |_| {
+                                            let Some(node) = textarea.get_untracked() else { return };
+                                            let mut body = node.value();
+                                            let cursor = node.selection_start().ok().flatten().unwrap_or_default() as usize;
+                                            let Some((start, end, _)) = markdown::completion_range(&body, utf16_byte(&body, cursor)) else { return };
+                                            let title = if links::valid_target(&article.title) { &article.title } else { &article.id };
+                                            let label=body[start..end].strip_suffix("]]").and_then(|t|t.split_once('|')).map_or(title.as_str(),|(_,label)|label);
+                                            let reference = format!("[[{}|{}]]", article.reference(), label);
+                                            body.replace_range(start..end, &reference);
+                                            let caret = body[..start + reference.len()].encode_utf16().count() as u32;
+                                            editor.draft.update(|draft| draft.body = body.clone());
+                                            node.set_value(&body);
+                                            let _ = node.focus();
+                                            let _ = node.set_selection_range(caret, caret);
+                                            completion.set(None);
+                                        }>{label}</button>
+                                    }
+                                }/>
+                            </div>
+                        </Show>
+                    </div>
+                    <div>
+                        <div class="preview article-content" inner_html=move || preview.get() on:click=move |event: web_sys::MouseEvent| {
+                            let href = event.target()
+                                .and_then(|target| target.dyn_into::<Element>().ok())
+                                .and_then(|element| element.closest("a").ok().flatten())
+                                .and_then(|anchor| anchor.get_attribute("href"));
+                            if let Some(target) = href.as_deref().and_then(markdown::target_from_href) {
+                                event.prevent_default();
+                                editor.follow(target);
+                            }
+                        }/>
+                    </div>
                 </div>
-                <div>
-                    <div class="preview article-content" inner_html=move || preview.get() on:click=move |event: web_sys::MouseEvent| {
-                        let href = event.target()
-                            .and_then(|target| target.dyn_into::<Element>().ok())
-                            .and_then(|element| element.closest("a").ok().flatten())
-                            .and_then(|anchor| anchor.get_attribute("href"));
-                        if let Some(target) = href.as_deref().and_then(markdown::target_from_href) {
-                            event.prevent_default();
-                            editor.follow(target);
-                        }
-                    }/>
-                </div>
-            </div>
-            <div class="controls">
-                <button disabled=move || editor.busy.get() || !editor.draft.with(|d| d.dirty() && d.expected.is_some())
-                    on:click=move |_| {
+                <div class="controls" hidden=move||!editor.reading_edit.get()&&!editor.draft.with(Draft::dirty)>
+                    <button disabled=move || editor.busy.get() || !editor.draft.with(|d| d.dirty() && d.expected.is_some())
+                        on:click=move |_| {
+                            editor.draft.update(|draft| {
+                                draft.id.clear();
+                                draft.body = links::without_aliases(&loreforge_core::atlas::without_article_id(&draft.body));
+                                draft.expected = None;
+                            });
+                            editor.history.set(None);
+                            editor.backlinks.set(Vec::new());
+                            editor.message.set("Enter a new slug and save. The original article stays on disk.".into());
+                        }>"Keep as new draft"</button>
+                    <button disabled=move || editor.busy.get() || !editor.draft.with(Draft::dirty) on:click=move |_| {
                         editor.draft.update(|draft| {
-                            draft.id.clear();
-                            draft.body = links::without_aliases(&loreforge_core::atlas::without_article_id(&draft.body));
-                            draft.expected = None;
+                            if let Some(expected) = &draft.expected {
+                                draft.body.clone_from(expected);
+                            } else {
+                                *draft = Draft::default();
+                            }
                         });
-                        editor.history.set(None);
-                        editor.backlinks.set(Vec::new());
-                        editor.message.set("Enter a new slug and save. The original article stays on disk.".into());
-                    }>"Keep as new draft"</button>
-                <button disabled=move || editor.busy.get() || !editor.draft.with(Draft::dirty) on:click=move |_| {
-                    editor.draft.update(|draft| {
-                        if let Some(expected) = &draft.expected {
-                            draft.body.clone_from(expected);
-                        } else {
-                            *draft = Draft::default();
-                        }
-                    });
-                }>"Discard edits"</button>
-            </div>
-        </div></section></div>
-        </Frame>
-    }
+                    }>"Discard edits"</button>
+                </div>
+            </div></section></div>
+            </Frame>
+        }
 }
 
 #[component]

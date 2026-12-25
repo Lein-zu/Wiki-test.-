@@ -7,7 +7,7 @@ struct Day {
     label: String,
     weekday: Option<String>,
     moment: Moment,
-    events: Vec<(String,String)>,
+    events: Vec<(String, String)>,
 }
 #[derive(Clone, PartialEq)]
 struct AlmanacPage {
@@ -19,62 +19,148 @@ struct AlmanacPage {
     before: Option<Moment>,
     after: Option<Moment>,
 }
-fn page(open: &OpenChronology, id: &str, cursor: Option<Moment>, event_index: Option<&(loreforge_core::chronology::TimelineIndex,BTreeMap<String,String>)>) -> Result<AlmanacPage,String> {
-    let calendar=open.document.calendars.iter().find(|c|c.id==id)
-        .or_else(||open.document.calendars.first()).ok_or("Create a calendar in the inspector.")?;
-    let engine=CalendarEngine::new(calendar)?;
-    let first=calendar.rules.first().ok_or("Calendar has no rule.")?;
-    let at=cursor.filter(|m|m.axis==calendar.axis).unwrap_or_else(||Moment{axis:calendar.axis.clone(),tick:first.anchor});
-    let civil=engine.civil_at(&at,None)?;
-    let parts=engine.date_parts(&civil)?;
-    let rule=calendar.rules.iter().find(|r|r.id==civil.rule).ok_or("Missing reform rule.")?;
+fn page(
+    open: &OpenChronology,
+    id: &str,
+    cursor: Option<Moment>,
+    event_index: Option<&(
+        loreforge_core::chronology::TimelineIndex,
+        BTreeMap<String, String>,
+    )>,
+) -> Result<AlmanacPage, String> {
+    let calendar = open
+        .document
+        .calendars
+        .iter()
+        .find(|c| c.id == id)
+        .or_else(|| open.document.calendars.first())
+        .ok_or("Create a calendar in the inspector.")?;
+    let engine = CalendarEngine::new(calendar)?;
+    let first = calendar.rules.first().ok_or("Calendar has no rule.")?;
+    let at = cursor
+        .filter(|m| m.axis == calendar.axis)
+        .unwrap_or_else(|| Moment {
+            axis: calendar.axis.clone(),
+            tick: first.anchor,
+        });
+    let civil = engine.civil_at(&at, None)?;
+    let parts = engine.date_parts(&civil)?;
+    let rule = calendar
+        .rules
+        .iter()
+        .find(|r| r.id == civil.rule)
+        .ok_or("Missing reform rule.")?;
     // Start with the containing 42-day page. Use validated civil dates for every cell,
     // including calendar reforms, intercalary segments and years without year zero.
-    let start=(parts.day_in_segment.saturating_sub(1)/42)*42+1;
-    let events=|moment:&Moment|{
-        let Some((index,titles))=event_index else {return Vec::new()};
-        let end=moment.add_ticks(i128::from(rule.ticks_per_day.saturating_sub(1))).map(|m|m.tick).unwrap_or(moment.tick);
-        index.query(moment.tick,end,0,3, |_|true).into_iter().filter_map(|row|titles.get(&row.id).map(|title|(row.id.clone(),title.clone()))).collect::<Vec<_>>()
+    let start = (parts.day_in_segment.saturating_sub(1) / 42) * 42 + 1;
+    let events = |moment: &Moment| {
+        let Some((index, titles)) = event_index else {
+            return Vec::new();
+        };
+        let end = moment
+            .add_ticks(i128::from(rule.ticks_per_day.saturating_sub(1)))
+            .map(|m| m.tick)
+            .unwrap_or(moment.tick);
+        index
+            .query(moment.tick, end, 0, 3, |_| true)
+            .into_iter()
+            .filter_map(|row| {
+                titles
+                    .get(&row.id)
+                    .map(|title| (row.id.clone(), title.clone()))
+            })
+            .collect::<Vec<_>>()
     };
-    let mut days=Vec::new();
-    let mut before=None;
-    let mut after=None;
-    let make_date=|day|engine.date_in_segment(&civil.rule,None,civil.year,&parts.segment,day,0);
+    let mut days = Vec::new();
+    let mut before = None;
+    let mut after = None;
+    let make_date =
+        |day| engine.date_in_segment(&civil.rule, None, civil.year, &parts.segment, day, 0);
     for day in start..start.saturating_add(42) {
-        if let Ok(d)=make_date(day) {
-            let moment=engine.to_moment(&d)?;
+        if let Ok(d) = make_date(day) {
+            let moment = engine.to_moment(&d)?;
             if days.is_empty() {
-                before=moment.subtract_ticks(1).ok().filter(|m|engine.civil_at(m,None).is_ok());
+                before = moment
+                    .subtract_ticks(1)
+                    .ok()
+                    .filter(|m| engine.civil_at(m, None).is_ok());
             }
-            let weekday=engine.date_parts(&d)?.weekday;
-            after=moment.add_ticks(i128::from(rule.ticks_per_day)).ok().filter(|m|engine.civil_at(m,None).is_ok());
-            let events=events(&moment);
-            days.push(Day{label:day.to_string(),weekday,moment,events});
+            let weekday = engine.date_parts(&d)?.weekday;
+            after = moment
+                .add_ticks(i128::from(rule.ticks_per_day))
+                .ok()
+                .filter(|m| engine.civil_at(m, None).is_ok());
+            let events = events(&moment);
+            days.push(Day {
+                label: day.to_string(),
+                weekday,
+                moment,
+                events,
+            });
         }
     }
     if days.is_empty() {
         // Reform boundary inside a day: still expose the exact current civil day.
-        days.push(Day{label:parts.day_in_segment.to_string(),weekday:parts.weekday,moment:at.clone(),events:events(&at)});
-        before=at.subtract_ticks(i128::from(rule.ticks_per_day)).ok();
-        after=at.add_ticks(i128::from(rule.ticks_per_day)).ok();
+        days.push(Day {
+            label: parts.day_in_segment.to_string(),
+            weekday: parts.weekday,
+            moment: at.clone(),
+            events: events(&at),
+        });
+        before = at.subtract_ticks(i128::from(rule.ticks_per_day)).ok();
+        after = at.add_ticks(i128::from(rule.ticks_per_day)).ok();
     }
-    Ok(AlmanacPage{name:calendar.name.clone(),segment:parts.segment,year:civil.year,weekdays:rule.weekdays.clone(),days,before,after})
+    Ok(AlmanacPage {
+        name: calendar.name.clone(),
+        segment: parts.segment,
+        year: civil.year,
+        weekdays: rule.weekdays.clone(),
+        days,
+        before,
+        after,
+    })
 }
 #[component]
 pub(super) fn Almanac(state: ChronologyState) -> impl IntoView {
-    let calendar=RwSignal::new(String::new());
-    let cursor=RwSignal::new(None::<Moment>);
-    let generation=Signal::derive(move||state.editor.workspace.with(|w|w.generation));
-    Effect::new(move |_| {generation.get();calendar.set(String::new());cursor.set(None);});
-    let event_index=Memo::new(move |_|state.open.with(|o|{
-        let open=o.as_ref()?;
-        let selected=calendar.get();
-        let calendar=open.document.calendars.iter().find(|c|c.id==selected).or_else(||open.document.calendars.first())?;
-        let engine=ChronologyEngine::new(&open.document).ok()?;
-        Some((engine.timeline(&calendar.axis),open.document.events.iter().map(|e|(e.id.clone(),e.title.clone())).collect::<BTreeMap<_,_>>()))
-    }));
-    let displayed=Memo::new(move |_|state.open.with(|o|o.as_ref().ok_or("Open chronology.".to_owned()).and_then(|o|event_index.with(|index|page(o,&calendar.get(),cursor.get(),index.as_ref())))));
-    view!{
+    let calendar = RwSignal::new(String::new());
+    let cursor = RwSignal::new(None::<Moment>);
+    let generation = Signal::derive(move || state.editor.workspace.with(|w| w.generation));
+    Effect::new(move |_| {
+        generation.get();
+        calendar.set(String::new());
+        cursor.set(None);
+    });
+    let event_index = Memo::new(move |_| {
+        state.open.with(|o| {
+            let open = o.as_ref()?;
+            let selected = calendar.get();
+            let calendar = open
+                .document
+                .calendars
+                .iter()
+                .find(|c| c.id == selected)
+                .or_else(|| open.document.calendars.first())?;
+            let engine = ChronologyEngine::new(&open.document).ok()?;
+            Some((
+                engine.timeline(&calendar.axis),
+                open.document
+                    .events
+                    .iter()
+                    .map(|e| (e.id.clone(), e.title.clone()))
+                    .collect::<BTreeMap<_, _>>(),
+            ))
+        })
+    });
+    let displayed = Memo::new(move |_| {
+        state.open.with(|o| {
+            o.as_ref()
+                .ok_or("Open chronology.".to_owned())
+                .and_then(|o| {
+                    event_index.with(|index| page(o, &calendar.get(), cursor.get(), index.as_ref()))
+                })
+        })
+    });
+    view! {
         <div class="stage calendar-stage"><div class="almanac paper">
             <div class="almanac-head"><div><div class="eyebrow">"World calendar"</div>
                 <h1>{move||displayed.with(|p|p.as_ref().map(|p|p.name.clone()).unwrap_or_else(|_|"Calendars".into()))}</h1>

@@ -29,7 +29,12 @@ pub(crate) struct Preferences {
 }
 impl Default for Preferences {
     fn default() -> Self {
-        Self { motion: false, compact: false, remember: true, paper: "Georgia".into() }
+        Self {
+            motion: false,
+            compact: false,
+            remember: true,
+            paper: "Georgia".into(),
+        }
     }
 }
 
@@ -37,8 +42,10 @@ fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
 }
 fn read<T: serde::de::DeserializeOwned + Default>(key: &str) -> T {
-    storage().and_then(|s| s.get_item(key).ok().flatten())
-        .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    storage()
+        .and_then(|s| s.get_item(key).ok().flatten())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 fn write<T: Serialize>(key: &str, value: &T) {
     if let (Some(s), Ok(json)) = (storage(), serde_json::to_string(value)) {
@@ -71,29 +78,47 @@ impl Layout {
         Effect::new(move |_| {
             let path = path.get();
             let key = format!("loreforge.layout.v1/{path}");
-            this.geometry.set(if !path.is_empty() && this.preferences.get_untracked().remember { read(&key) } else { Geometry::default() });
-            this.key.set(if path.is_empty() { String::new() } else { key });
+            this.geometry.set(
+                if !path.is_empty() && this.preferences.get_untracked().remember {
+                    read(&key)
+                } else {
+                    Geometry::default()
+                },
+            );
+            this.key
+                .set(if path.is_empty() { String::new() } else { key });
             this.focus.set(false);
             this.canvas_focus.set(false);
             this.reveal.set(None);
         });
         Effect::new(move |_| write(PREFS, &this.preferences.get()));
-        let resize = leptos::prelude::window_event_listener(leptos::ev::resize, move |_| this.narrow.set(Self::narrow_window()));
+        let resize = leptos::prelude::window_event_listener(leptos::ev::resize, move |_| {
+            this.narrow.set(Self::narrow_window())
+        });
         on_cleanup(move || resize.remove());
         this
     }
-    pub fn concentration(self) { self.focus.update(|v| *v = !*v); self.reveal.set(None); }
-    pub fn focused(self) -> bool { self.focus.get() }
+    pub fn concentration(self) {
+        self.focus.update(|v| *v = !*v);
+        self.reveal.set(None);
+    }
+    pub fn focused(self) -> bool {
+        self.focus.get()
+    }
     fn narrow_window() -> bool {
-        web_sys::window().and_then(|w|w.inner_width().ok()?.as_f64()).is_some_and(|w|w<=1000.)
+        web_sys::window()
+            .and_then(|w| w.inner_width().ok()?.as_f64())
+            .is_some_and(|w| w <= 1000.)
     }
     fn compact(self) -> bool {
         self.preferences.get_untracked().compact || self.narrow.get_untracked()
     }
-    fn visible(self,right:bool,canvas:bool) -> bool {
-        if self.preferences.with(|p|p.compact) || self.narrow.get() {
-            self.reveal.get()==Some(right)
-        } else { !self.closed(right) && (right||!canvas||!self.canvas_focus.get()) }
+    fn visible(self, right: bool, canvas: bool) -> bool {
+        if self.preferences.with(|p| p.compact) || self.narrow.get() {
+            self.reveal.get() == Some(right)
+        } else {
+            !self.closed(right) && (right || !canvas || !self.canvas_focus.get())
+        }
     }
     fn closed(self, right: bool) -> bool {
         self.focus.get() || self.geometry.with(|g| if right { g.right } else { g.left })
@@ -106,18 +131,37 @@ impl Layout {
     }
     fn toggle(self, right: bool) {
         if self.compact() {
-            self.reveal.update(|v| *v = if *v == Some(right) { None } else { Some(right) });
+            self.reveal
+                .update(|v| *v = if *v == Some(right) { None } else { Some(right) });
         } else {
             self.focus.set(false);
-            self.geometry.update(|g| if right { g.right = !g.right } else { g.left = !g.left });
+            self.geometry.update(|g| {
+                if right {
+                    g.right = !g.right
+                } else {
+                    g.left = !g.left
+                }
+            });
             self.save();
         }
     }
     fn width(self, right: bool) -> i32 {
-        self.geometry.with_untracked(|g| if right { g.right_width.unwrap_or(266) } else { g.left_width.unwrap_or(226) })
+        self.geometry.with_untracked(|g| {
+            if right {
+                g.right_width.unwrap_or(266)
+            } else {
+                g.left_width.unwrap_or(226)
+            }
+        })
     }
     fn resize(self, right: bool, width: i32) {
-        self.geometry.update(|g| if right { g.right_width = Some(width.clamp(240,300)) } else { g.left_width = Some(width.clamp(200,260)) });
+        self.geometry.update(|g| {
+            if right {
+                g.right_width = Some(width.clamp(240, 300))
+            } else {
+                g.left_width = Some(width.clamp(200, 260))
+            }
+        });
     }
     pub fn reset(self) {
         self.preferences.set(Preferences::default());
@@ -130,8 +174,12 @@ impl Layout {
 #[component]
 fn Side(right: bool, canvas: bool, title: &'static str, children: Children) -> impl IntoView {
     let layout = expect_context::<Layout>();
-    let drag = RwSignal::new(None::<(i32,i32,i32)>);
-    let name = if right { "Toggle inspector" } else { "Toggle explorer" };
+    let drag = RwSignal::new(None::<(i32, i32, i32)>);
+    let name = if right {
+        "Toggle inspector"
+    } else {
+        "Toggle explorer"
+    };
     let icon = if right { "panel-right" } else { "panel-left" };
     let direction = if right { -1 } else { 1 };
     view! {
@@ -167,8 +215,14 @@ fn Side(right: bool, canvas: bool, title: &'static str, children: Children) -> i
 }
 
 #[component]
-pub(crate) fn Frame(left_title: &'static str, right_title: &'static str, left: Children, right: Children, children: Children) -> impl IntoView {
-    let layout=expect_context::<Layout>();
+pub(crate) fn Frame(
+    left_title: &'static str,
+    right_title: &'static str,
+    left: Children,
+    right: Children,
+    children: Children,
+) -> impl IntoView {
+    let layout = expect_context::<Layout>();
     view! {
         <div class="workbench" class:left-closed=move || layout.closed(false) || (left_title=="Maps" && layout.canvas_focus.get())
              class:right-closed=move || layout.closed(true)

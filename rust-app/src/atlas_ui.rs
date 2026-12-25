@@ -269,7 +269,7 @@ impl AtlasState {
             });
             self.page.set(0);
             self.editor.auxiliary.set("");
-        self.editor.chronology_active.set(false);
+            self.editor.chronology_active.set(false);
             self.editor.atlas_active.set(true);
             self.list().await?;
             Ok(String::new())
@@ -383,7 +383,7 @@ impl AtlasState {
             self.use_map(map, focus.as_ref());
             self.editor.vector_requested.set(false);
             self.editor.auxiliary.set("");
-        self.editor.chronology_active.set(false);
+            self.editor.chronology_active.set(false);
             self.editor.atlas_active.set(true);
             self.list().await?;
             Ok(String::new())
@@ -519,123 +519,123 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
         discard.set(false);
     });
     view! {
-        <section class="module-host atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
-            <crate::presentation::Frame left_title="Maps" right_title="Inspector"
-                left=Box::new(move ||view!{                <div class="section stack">
-                    <label class="field">"Map"
-                        <select aria-label="Map" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
-                            prop:value=move || state.open.with(|map| map.as_ref().map(|m| m.map.id.clone()).or_else(||state.vector.id()).unwrap_or_default())
-                            on:change=move |ev| {
-                                delete.set(false);
-                                discard.set(false);
-                                state.open_id(event_target_value(&ev), None);
-                            }>
-                            <option value="">"Select a map"</option>
-                            {move || state.maps.get().into_iter().map(|map| {
-                                let selected = state.open.with(|open| open.as_ref().is_some_and(|m| m.map.id == map.id))||state.vector.id().as_ref()==Some(&map.id);
-                                let label = if map.recovery { format!("{} · recovered draft", map.title) } else { map.title };
-                                view! { <option value=map.id prop:selected=selected>{label}</option> }
-                            }).collect_view()}
-                        </select>
-                    </label>
-                    <button disabled=move || editor.busy.get() on:click=move |_| state.refresh()>"Reload map list"</button>
-                    <form class="stack" on:submit=move |ev| {
-                        ev.prevent_default();
-                        #[derive(Serialize)]
-                        struct Import { title: String }
-                        editor.run(async move {
-                            let map: Option<OpenMap> = editor.call("atlas_import", Import { title: title.get_untracked() }).await?;
-                            if let Some(map) = map {
-                                state.use_map(map, None);
-                                title.set(String::new());
-                                state.list().await?;
-                                return Ok("Imported the PNG map.".into());
-                            }
-                            Ok(String::new())
-                        });
-                    }>
-                        <label>"Map name" <input prop:value=move || title.get() maxlength="100"
-                            on:input=move |ev| title.set(event_target_value(&ev))/></label>
-                        <button disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
-                    </form>
-                    <vector::Launch state title/>
-                </div>
-                <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
-                    <DateSelector state=state.chronology/>
-                </Show>
-<Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() && !state.historical()><MapSettings state/></Show>}.into_any())
-                right=Box::new(move ||view!{
-                    <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get()>
-                        <Show when=move || !state.historical()><FeatureInspector state/></Show>
-                        <Show when=move || state.historical()><HistoricalInspector state/></Show>
-                    </Show>
-                    <Show when=move || state.vector.id().is_some() && editor.vector_requested.get()><vector::Inspector state/></Show>
-                }.into_any())>
-                <div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div>
-                <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() fallback=move || view! {
-                    <Show when=move||state.vector.id().is_some() && editor.vector_requested.get() fallback=move||view!{
-                        <div class="stage"><div class="state-view"><div class="state-card"><div class="state-icon"><crate::presentation::Icon name="map"/></div><h2>{move ||if editor.busy.get(){"Loading maps…"}else{"No map selected"}}</h2><p>"Choose a saved map, import a PNG or start a vector drawing in the explorer."</p></div></div></div>
-                    }><vector::Studio state/></Show>
-                }>
-                    <div class="module-toolbar">
-                        <label>"Era"
-                            <select aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
-                                on:change=move |ev| state.switch_era(event_target_value(&ev))>
-                                {move || state.open.with(|map| map.as_ref().map(|map| map.map.eras.iter().map(|era| {
-                                    view! { <option value=era.id.clone() disabled=!state.era_visible(&map.map.id, &era.id) prop:selected=era.id == state.era.get()>{era.name.clone()}</option> }
-                                }).collect_view()))}
+            <section class="module-host atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
+                <crate::presentation::Frame left_title="Maps" right_title="Inspector"
+                    left=Box::new(move ||view!{                <div class="section stack">
+                        <label class="field">"Map"
+                            <select aria-label="Map" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
+                                prop:value=move || state.open.with(|map| map.as_ref().map(|m| m.map.id.clone()).or_else(||state.vector.id()).unwrap_or_default())
+                                on:change=move |ev| {
+                                    delete.set(false);
+                                    discard.set(false);
+                                    state.open_id(event_target_value(&ev), None);
+                                }>
+                                <option value="">"Select a map"</option>
+                                {move || state.maps.get().into_iter().map(|map| {
+                                    let selected = state.open.with(|open| open.as_ref().is_some_and(|m| m.map.id == map.id))||state.vector.id().as_ref()==Some(&map.id);
+                                    let label = if map.recovery { format!("{} · recovered draft", map.title) } else { map.title };
+                                    view! { <option value=map.id prop:selected=selected>{label}</option> }
+                                }).collect_view()}
                             </select>
                         </label>
-                        <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
-                            || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_undo))
-                            on:click=move |_| state.action(DraftAction::Undo)>"Undo"</button>
-                        <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
-                            || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_redo))
-                            on:click=move |_| state.action(DraftAction::Redo)>"Redo"</button>
-                        <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
-                            || !state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty && !m.conflict))
-                            on:click=move |_| state.action(DraftAction::Save)>"Save atlas"</button>
-                        <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.conflict))>
-                            <strong role="status">"The saved map changed on disk. Recovery is available."</strong>
-                            <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
-                                on:click=move |_| state.action(DraftAction::SaveCopy)>"Save recovery copy"</button>
-                        </Show>
-                        <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty))>
-                            <span>"Recovery saved locally"</span>
-                            <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
-                                on:click=move |_| discard.update(|v| *v = !*v)>"Discard draft…"</button>
-                            <button hidden=move || !discard.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
-                                on:click=move |_| { discard.set(false); state.action(DraftAction::Discard); }>"Confirm discard"</button>
-                        </Show>
-                        <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| !m.dirty))>
-                            <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
-                                on:click=move |_| delete.update(|v| *v = !*v)>"Remove map…"</button>
-                            <button hidden=move || !delete.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
-                                on:click=move |_| {
-                                    let Some(map) = state.map() else { return; };
-                                    delete.set(false);
-                                    editor.run(async move {
-                                        editor.call::<()>("atlas_delete", Expected { id: &map.map.id, expected: &map.token }).await?;
-                                        state.open.set(None);
-                                        state.list().await?;
-                                        Ok("Removed map metadata. Raster tiles remain in the workspace.".into())
-                                    });
-                                }>"Confirm map removal"</button>
-                        </Show>
+                        <button disabled=move || editor.busy.get() on:click=move |_| state.refresh()>"Reload map list"</button>
+                        <form class="stack" on:submit=move |ev| {
+                            ev.prevent_default();
+                            #[derive(Serialize)]
+                            struct Import { title: String }
+                            editor.run(async move {
+                                let map: Option<OpenMap> = editor.call("atlas_import", Import { title: title.get_untracked() }).await?;
+                                if let Some(map) = map {
+                                    state.use_map(map, None);
+                                    title.set(String::new());
+                                    state.list().await?;
+                                    return Ok("Imported the PNG map.".into());
+                                }
+                                Ok(String::new())
+                            });
+                        }>
+                            <label>"Map name" <input prop:value=move || title.get() maxlength="100"
+                                on:input=move |ev| title.set(event_target_value(&ev))/></label>
+                            <button disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
+                        </form>
+                        <vector::Launch state title/>
                     </div>
-                    <div class="controls">
-                        <button disabled=move || editor.locked() on:click=move |_| state.add_validity("era")>"Set era validity"</button>
-                        <button disabled=move || editor.locked() || state.filter_layer.with(String::is_empty)
-                            on:click=move |_| state.add_validity("layer")>"Set filtered layer validity"</button>
-                        <button disabled=move || editor.locked() || state.selected.with(String::is_empty)
-                            on:click=move |_| state.add_validity("feature")>"Set selected feature validity"</button>
-                    </div>
-                    <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
-                    <div class="stage atlas-stage"><section class="atlas-map map-sheet" aria-label="Map controls and viewport"><Viewport state/></section></div>
-                </Show>
-            </crate::presentation::Frame>
-            </section>
-        }
+                    <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
+                        <DateSelector state=state.chronology/>
+                    </Show>
+    <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() && !state.historical()><MapSettings state/></Show>}.into_any())
+                    right=Box::new(move ||view!{
+                        <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get()>
+                            <Show when=move || !state.historical()><FeatureInspector state/></Show>
+                            <Show when=move || state.historical()><HistoricalInspector state/></Show>
+                        </Show>
+                        <Show when=move || state.vector.id().is_some() && editor.vector_requested.get()><vector::Inspector state/></Show>
+                    }.into_any())>
+                    <div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div>
+                    <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() fallback=move || view! {
+                        <Show when=move||state.vector.id().is_some() && editor.vector_requested.get() fallback=move||view!{
+                            <div class="stage"><div class="state-view"><div class="state-card"><div class="state-icon"><crate::presentation::Icon name="map"/></div><h2>{move ||if editor.busy.get(){"Loading maps…"}else{"No map selected"}}</h2><p>"Choose a saved map, import a PNG or start a vector drawing in the explorer."</p></div></div></div>
+                        }><vector::Studio state/></Show>
+                    }>
+                        <div class="module-toolbar">
+                            <label>"Era"
+                                <select aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
+                                    on:change=move |ev| state.switch_era(event_target_value(&ev))>
+                                    {move || state.open.with(|map| map.as_ref().map(|map| map.map.eras.iter().map(|era| {
+                                        view! { <option value=era.id.clone() disabled=!state.era_visible(&map.map.id, &era.id) prop:selected=era.id == state.era.get()>{era.name.clone()}</option> }
+                                    }).collect_view()))}
+                                </select>
+                            </label>
+                            <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
+                                || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_undo))
+                                on:click=move |_| state.action(DraftAction::Undo)>"Undo"</button>
+                            <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
+                                || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_redo))
+                                on:click=move |_| state.action(DraftAction::Redo)>"Redo"</button>
+                            <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
+                                || !state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty && !m.conflict))
+                                on:click=move |_| state.action(DraftAction::Save)>"Save atlas"</button>
+                            <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.conflict))>
+                                <strong role="status">"The saved map changed on disk. Recovery is available."</strong>
+                                <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                                    on:click=move |_| state.action(DraftAction::SaveCopy)>"Save recovery copy"</button>
+                            </Show>
+                            <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty))>
+                                <span>"Recovery saved locally"</span>
+                                <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                                    on:click=move |_| discard.update(|v| *v = !*v)>"Discard draft…"</button>
+                                <button hidden=move || !discard.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                                    on:click=move |_| { discard.set(false); state.action(DraftAction::Discard); }>"Confirm discard"</button>
+                            </Show>
+                            <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| !m.dirty))>
+                                <button disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                                    on:click=move |_| delete.update(|v| *v = !*v)>"Remove map…"</button>
+                                <button hidden=move || !delete.get() disabled=move || editor.busy.get() || state.sketch.with(Option::is_some)
+                                    on:click=move |_| {
+                                        let Some(map) = state.map() else { return; };
+                                        delete.set(false);
+                                        editor.run(async move {
+                                            editor.call::<()>("atlas_delete", Expected { id: &map.map.id, expected: &map.token }).await?;
+                                            state.open.set(None);
+                                            state.list().await?;
+                                            Ok("Removed map metadata. Raster tiles remain in the workspace.".into())
+                                        });
+                                    }>"Confirm map removal"</button>
+                            </Show>
+                        </div>
+                        <div class="controls">
+                            <button disabled=move || editor.locked() on:click=move |_| state.add_validity("era")>"Set era validity"</button>
+                            <button disabled=move || editor.locked() || state.filter_layer.with(String::is_empty)
+                                on:click=move |_| state.add_validity("layer")>"Set filtered layer validity"</button>
+                            <button disabled=move || editor.locked() || state.selected.with(String::is_empty)
+                                on:click=move |_| state.add_validity("feature")>"Set selected feature validity"</button>
+                        </div>
+                        <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
+                        <div class="stage atlas-stage"><section class="atlas-map map-sheet" aria-label="Map controls and viewport"><Viewport state/></section></div>
+                    </Show>
+                </crate::presentation::Frame>
+                </section>
+            }
 }
 
 #[component]
