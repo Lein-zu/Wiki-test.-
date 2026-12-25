@@ -1,3 +1,48 @@
+# Loreforge · Phase 06B handoff
+
+**Visual comparison complete for available rendered evidence · 25 December 2026 · experimental branch only**
+
+| Field | Value |
+|---|---|
+| Branch | [Lein-zu/Wiki-test.- / design/prototype-sage](https://github.com/Lein-zu/Wiki-test.-/tree/design/prototype-sage) |
+| Technical audit entry | [a0eada708b80b14fc5a0c88c378c30561f170006](https://github.com/Lein-zu/Wiki-test.-/commit/a0eada708b80b14fc5a0c88c378c30561f170006) |
+| 06A documentation commit / 06B entry | [f659461db18aeb3491dfa9206ba129d8335aa68d](https://github.com/Lein-zu/Wiki-test.-/commit/f659461db18aeb3491dfa9206ba129d8335aa68d) |
+| Only application change | [06c12336e12184c840e7c0e46efe98c82fcf7126](https://github.com/Lein-zu/Wiki-test.-/commit/06c12336e12184c840e7c0e46efe98c82fcf7126), one production weekday CSS override |
+| Visual authority | [Master guide v2.0](https://docs.google.com/document/d/10nQac7ql4smlaP_EVzp34Ugh9ftJij84ec6vNV-xsmg/edit), [approved Sage prototype](../../design/prototype/index.html) unchanged |
+| Deliverables | [verification](VISUAL_VERIFICATION.md), [visual regressions](VISUAL_REGRESSIONS.md), [bug log](BUG_LOG.md), [screenshots](screenshots/README.md), [metrics](screenshots/metrics.json) |
+| Scope | Phase 06B only. No core/domain, persistence, renderer, dependencies, asset, workflow, prototype, installer or main changes. |
+
+## Decision for next phase
+
+Retain the experimental branch. The application shell, paper and lavender/sage material hierarchy, Workspace, Settings and first Onboarding step are visually close. The eight module comparisons are genuine rendered evidence; all sampled geometry matches, but **the application is not approved as visually equivalent**. Atlas and Vector are the largest departures, particularly in compact/concentrated views. Timeline event readability/control density and Calendar navigation follow. Wiki inspector hierarchy remains materially different. Do not redesign the approved HTML to close differences.
+
+LF06-007 was source-corrected and verified in a new release browser run: one token override, 29 unchanged states, four calendar states changed only in the weekday glyph row, unchanged prototype and geometry everywhere, no uncaught page errors in either matrix. Native forced-colors/scaling and generic visual state coverage are still unverified. No new High or Critical visual defect was established; 06A's High technical risks remain.
+
+## Evidence and workflow state
+
+- All 33 baseline rendered pairs: [run 51722899049, artifact 17824655329](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51722899049/artifacts/17824655329). Same production/prototype source as 06A; exact raw SHA-256 and per-pair metrics documented.
+- All 33 fresh pairs: [run 51864271999](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51864271999), **completed successfully**. Release compile, existing browser integration checks and captures completed. [Artifact 17879193403](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51864271999/artifacts/17879193403) verified; four corrected Calendar pairs and crops in repo. No repeat manual broad test suite was started.
+- [Desktop 51864271984](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51864271984) and [materials 51864272048](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51864272048) automatically triggered by the CSS commit. The materials workflow completed successfully (both optical probes, paired build, browser and host). Fresh Windows host artifact 17878822618 also reported six opaque candidate launches, with the same onboarding and File pixels as the original Windows evidence. The desktop workflow remained in progress at documentation preparation. If the earlier fallback pixel-equivalence check flags the intended Calendar changes, retain the exact four-state delta evidence and record the exception; do not modify the verifier merely to make it green. No result asserted for unfinished jobs.
+- Earlier Windows host [materials artifact](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51722899042/artifacts/17824830183) shows real Tauri WebView2 131 content on Windows Server 2022; all six candidates used opaque backdrop. Normal Win11 desktop frame, focus, wallpaper backdrop, scaling and system transitions cannot be rendered in the local Linux environment. Actual File menu translucency and isolated stripe optics were seen; these do not certify native Mica. Native approval is blocked until physical Windows 11 evidence.
+- The 46 committed review images (33 baseline, five supplements, four post-correction and four enlarged crops) are navigable from [the screenshot catalogue](screenshots/README.md). The raw PNG archives stay linked with integrity digests. Preserve these references if CI artifacts later expire.
+
+## Targeted next steps, only with further authorization
+
+| Order | Objective | IDs / instruction |
+|---|---|---|
+| 1 | Protect authored work before changing interaction structure | 06A V1–V4, S1, D1; LF06-001/002/003/012/013/014. Keep disposable fixtures and data hashes. |
+| 2 | Match Atlas and Vector state and then review hierarchy | LF06-031–034. Pin zoom, camera, layers, symbol, selection, grid, Select/Nodes and authored shapes. Use reference pairs and individual register acceptance criteria. Do not change core geometry. |
+| 3 | Review chronology and Wiki hierarchy | LF06-030/035–037; V and U3 test cases; keep exact calendar math, metadata and virtualized event windows. LF06-007 ordinary browser check need not repeat source archaeology. |
+| 4 | Actual interaction/focus and resizing | LF06-005/006/011/018/039; run U1–U3 and dynamic-state checks from visual register, including compact reveal, interrupt, focus and reduced motion. No camera-frame certificate from a still. |
+| 5 | Native Win11 material/accessibility qualification | LF06-020/021/029; W then M1–M3 on target 8 GB/Windows 11 laptop, safe disposable workspace; record compositor and actual desktop screenshots at 100/125/150%. |
+| 6 | Lower priority cosmetic and assurance work | LF06-038/010; preserve actual settings, add truthful specimens and explicit review gate after accepted diffs. |
+
+Complex visual findings remain for 06E. Do not close any technical issue on screenshot evidence alone. Record severity, stable ID, SHA, fixture, OS/renderer/scale, steps, expected/actual, captured artifact, and status. Next unused ID LF06-040. No merge to main. Stop after committing 06B documentation and the isolated presentation correction.
+
+---
+
+## Phase 06A handoff (historical, preserved)
+
 # Loreforge · Phase 06A handoff
 
 **Audit complete · 25 December 2026 · experimental branch only**

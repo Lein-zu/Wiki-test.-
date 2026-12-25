@@ -1,10 +1,10 @@
-# Phase 06A · Bug log
+# Loreforge · Phase 06A–06B bug log
 
 **Loreforge · design/prototype-sage · 2026-12-25**
 
 Audited source [a0eada708b80b14fc5a0c88c378c30561f170006](https://github.com/Lein-zu/Wiki-test.-/tree/a0eada708b80b14fc5a0c88c378c30561f170006). Line numbers refer to that tree. Paths beginning with `src/`, `src-tauri/`, `core/`, `tests/`, `materials/` or `assets/` start in `rust-app/`. Other paths start at the repository root.
 
-All entries are **open**. Confirmed means a reachable branch, missing contract or measurable property is established from source. Reproduction steps are for the next tester. No new desktop reproductions, fixes or retests occurred here. [Risk register](ARCHITECTURAL_RISKS.md) holds conditional outcomes and evidence gaps. [Test plan](TEST_PLAN.md) defines the fixtures and pass conditions.
+At the Phase 06A baseline all entries were **open**. See the dated Phase 06B update below for current status. Confirmed means a reachable branch, missing contract or measurable property is established from source. Reproduction steps are for the next tester. No new desktop reproductions, fixes or retests occurred in Phase 06A. [Risk register](ARCHITECTURAL_RISKS.md) holds conditional outcomes and evidence gaps. [Test plan](TEST_PLAN.md) defines the fixtures and pass conditions.
 
 | ID | Severity | Confirmed observation | Test |
 |---|---|---|---|
@@ -14,7 +14,7 @@ All entries are **open**. Confirmed means a reachable branch, missing contract o
 | LF06-004 | Medium | Unmatched command runs concentration | U1 |
 | LF06-005 | Medium | Modal focus contract incomplete | U1 |
 | LF06-006 | Medium | Splitters lack value semantics and inconsistent input guards | U2 |
-| LF06-007 | Medium | Weekday labels fail normal-text contrast | U3 |
+| LF06-007 | Medium | Weekday labels fail normal-text contrast — corrected and browser-rendered retest passed in 06B | U3 (native remaining) |
 | LF06-008 | Medium | Reopening Calendars resets the selected calendar and page | U3 |
 | LF06-009 | Medium | Production builds can miss a change to their shared Rust kit | Q1 |
 | LF06-010 | Medium | Screenshot comparison can succeed with layout drift | Q1 |
@@ -77,3 +77,33 @@ Choose a day using Space. `Almanac` at `src/chronology_ui/almanac.rs:188-196` se
 ### LF06-010 · Medium · Comparison status is insufficient
 
 `design/phase04/compare.py:32-54` defines the sampled geometry. Lines 167–246 produce comparisons and lines 254–258 govern completion. Page errors can fail the run. Geometry differences and changed pixels are reported without an acceptance gate. The pinned run contains substantial differences even where all sampled boxes agree. Expected an explicit review decision or approved layout tolerance before declaring parity. A raw difference percentage alone cannot distinguish fixture content from a broken control.
+
+
+## Phase 06B visual update · 25 December 2026
+
+[Visual verification](VISUAL_VERIFICATION.md) and [visual regression register](VISUAL_REGRESSIONS.md) describe the direct comparison of 33 rendered screenshot pairs for a0eada708b80b14fc5a0c88c378c30561f170006 (identical application/prototype blobs to the 06A documentation head). The comparison uses the release Leptos WASM, not a surrogate screenshot. Fresh CI after the isolated correction is linked below. Existing IDs LF06-001–006 and LF06-008–011 remain open. The 18 separate risks LF06-012–029 are unchanged. LF06-005/006/010/011, LF06-020/021/029 remain relevant for visual and accessibility qualification. None of the previously reported High editing/protection bugs was remediated.
+
+### LF06-007 · Medium · Ordinary browser contrast corrected, native qualification remains
+
+- Correction commit [06c12336e12184c840e7c0e46efe98c82fcf7126](https://github.com/Lein-zu/Wiki-test.-/commit/06c12336e12184c840e7c0e46efe98c82fcf7126), `rust-app/style.css:137-138`: production-only `.calendar-week { color:var(--subtle); }`. Retains the prototype and all business logic.
+- Fresh [release browser run 51864271999](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51864271999) passed. 29 of 33 production images are pixel-identical; only the four weekday glyph rows changed by 976 or 1002 pixels. Reference images and geometry all unchanged. [Desktop crop](screenshots/calendar-1440-weekday-retest.png) and [compact crop](screenshots/calendar-900-weekday-retest.png) show darker text. Approved #776B79 calculates 4.841:1 on nominal paper and ~4.80–4.83:1 on dominant sampled textured paper colors. Glyph foreground matches token in rendered pixels.
+- Status: **resolved for captured ordinary Chromium states**. Retain the ID and finish U3 native/forced-color, scale and semantic checks after separate authorization. The original contrast diagnosis remains historical evidence; no need to repeat source investigation.
+
+### New visual findings
+
+These are documented visual departures or gaps, not claims that every associated feature fails. The conditional items require a fully matched tool/data state first. The register gives sources, reproduction and acceptance for each, avoiding duplicate IDs for earlier defects.
+
+| ID | Severity | Finding | Status / next action |
+|---|---|---|---|
+| [LF06-030](VISUAL_REGRESSIONS.md#acceptance-and-routing-by-id) | Medium | Wiki sidebar and inspector hierarchy differ materially | Open, 06E |
+| LF06-031 | Medium | Atlas controls and instrumentation consume map space | Open, 06E |
+| LF06-032 | Medium | Atlas marker labels, selected seal and fit differ | Conditional, matched-camera/feature retest before 06E |
+| LF06-033 | Medium | Vector extra toolbar and form hierarchy shrink editing space | Open, 06E |
+| LF06-034 | Medium | Vector label placement and overlay/selection/grid appearance differ | Conditional, matched-grid/tool retest before 06E |
+| LF06-035 | Medium | Timeline event labels and cards have reduced presence | Open, 06E, preserve virtual chart/math |
+| LF06-036 | Medium | Timeline controls and track/date hierarchy displace chart | Open, 06E |
+| LF06-037 | Medium | Calendar navigation and inspector displace grid | Open, 06E |
+| LF06-038 | Low | Settings material specimen and explanation reduced | Open, 06E |
+| LF06-039 | Medium | Hover/pressed/transition/reveal states unverified | Coverage gap, targeted retest |
+
+**After 06B:** 10 confirmed 06A entries still open; one corrected in the ordinary browser. Nine new visible departures (seven confirmed and two conditional; eight Medium, one Low), plus one Medium verification gap. No critical visual defect or loss of data observed. Phase 06B does not approve Windows 11 Mica or close the installation/visual acceptance gate. Next unused ID **LF06-040**. Preserve all IDs when adding retest details.
