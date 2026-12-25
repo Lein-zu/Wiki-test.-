@@ -12,6 +12,6 @@ cp -R assets dist/
 cp materials/*.css style.css dist/
 python3 - <<'PY'
 from pathlib import Path
-p=Path('index.html').read_text().replace('<link data-trunk rel="copy-dir" href="assets">','').replace('data-trunk ','').replace('href="materials/','href="').replace('<link rel="rust">','').replace('<body></body>','<body><script type="module">import init from "./loreforge-ui.js";await init();</script></body>')
+p=Path('index.html').read_text().replace('<link data-trunk rel="copy-dir" href="assets">','').replace('data-trunk ','').replace('href="materials/','href="').replace('rel="css"','rel="stylesheet"').replace('<link rel="rust">','').replace('<body></body>','<body><script type="module">import init from "./loreforge-ui.js";await init();</script></body>')
 Path('dist/index.html').write_text(p)
 PY

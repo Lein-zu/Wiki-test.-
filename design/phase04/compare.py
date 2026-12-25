@@ -69,6 +69,10 @@ with sync_playwright() as pw:
             prod.goto(app_url)
             try:
                 prod.locator(".modulebar button").first.wait_for()
+                assert prod.evaluate("""() => {
+                    const bar=document.querySelector('.titlebar');
+                    return [...document.styleSheets].length >= 6 && getComputedStyle(bar).display==='flex';
+                }"""), "Production stylesheet cascade not loaded"
                 prod.get_by_role("button",name={"calendar":"Calendars"}.get(name,name.capitalize()),exact=True).click()
                 if name in ["wiki","atlas","vector"]:
                     narrow=width<=1000

@@ -623,7 +623,7 @@ pub fn App() -> impl IntoView {
                     ev.prevent_default();query.set(String::new());menu.set("Commands");
                 } else if ev.key()=="Escape" && !menu.get_untracked().is_empty() {ev.stop_propagation();menu.set("");}
             }>
-            <div class="desktop-content" attr:inert=move||(!menu.get().is_empty()).then_some("")>
+            <div class="desktop-content" inert=move || !menu.get().is_empty()>
             <header class="titlebar">
                 <div class="brand"><img src="assets/mark.svg" alt=""/><strong>"Loreforge"</strong><span class="title-divider"></span>
                     <span>{move || editor.workspace.with(|w| if w.is_sample {"Sere Basin".into()} else {w.path.rsplit(['/', '\\']).find(|p|!p.is_empty()).unwrap_or("Local").to_owned()})}</span>
