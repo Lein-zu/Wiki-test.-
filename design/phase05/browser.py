@@ -53,6 +53,7 @@ def open_page(browser,key):
     page.add_init_script(bridge)
     page.set_default_timeout(6000)
     page.on('pageerror',lambda e:report['errors'].append(str(e)))
+    page.on('console',lambda m:print(m.text,flush=True) if m.type=='error' else None)
     page.on('request',lambda r:report['requests'].append(r.url)
             if not r.url.startswith((base,'blob:')) else None)
     page.goto(base+key+'/')
@@ -60,9 +61,9 @@ def open_page(browser,key):
     return page
 
 def ready(page,key):
-    page.wait_for_function('window.phaseReady > 0')
+    page.locator('html[data-bench-ready]').wait_for(state='attached')
     if key == 'after':
-        page.wait_for_function("document.documentElement.dataset.backdrop==='opaque'")
+        page.locator('html[data-backdrop="opaque"]').wait_for(state='attached')
     return round(page.evaluate('phaseReady'),2)
 
 def sample(browser,key):
@@ -126,14 +127,13 @@ def save():
 
 def lifecycle(browser):
     page=open_page(browser,'after')
-    page.on('console',lambda m:print(m.text) if m.type=='error' else None)
     def quiet():
-        page.wait_for_function("""!document.querySelector('filter[id^="loreforge-lens-"],[data-lens]') &&
-            lensUrls.size===0""")
+        page.locator('filter[id^="loreforge-lens-"],[data-lens]').first.wait_for(state='detached')
+        assert page.evaluate('lensUrls.size') == 0
     def click(name):
         page.get_by_role('button',name=name,exact=True).click()
     def mode(name):
-        page.wait_for_function("n=>document.documentElement.dataset.backdrop===n",arg=name)
+        page.locator(f'html[data-backdrop="{name}"]').wait_for(state='attached')
     def host(state):
         page.evaluate("""s=>{window.result=s; window.dispatchEvent(new Event('focus'));}""",state)
     def capture(name):
@@ -221,7 +221,7 @@ def lifecycle(browser):
     switch.evaluate('e=>e.click()')
     mode('opaque')
     page.evaluate("window.waitHost=true;window.dispatchEvent(new Event('focus'))")
-    page.wait_for_function('!!window.resumeHost')
+    assert page.evaluate('!!window.resumeHost')
     switch.evaluate('e=>e.click()')
     page.evaluate("window.waitHost=false;window.resumeHost()")
     mode('disabled')
@@ -259,7 +259,15 @@ try:
         pixels=[Image.open(out/(f+'.png')).convert('RGB') for f in ('previous','current')]
         report['opaque_delta']=ImageChops.difference(*pixels).getbbox()
         page.close()
-        lifecycle(browser)
+        try:
+            lifecycle(browser)
+        except Exception:
+            for i,ctx in enumerate(browser.contexts):
+                for page in ctx.pages:
+                    page.screenshot(path=out/f'failure-{i}.png')
+                    print(page.evaluate('''() => [document.documentElement.dataset.backdrop, lensUrls.size,
+                          document.querySelectorAll('[data-lens]').length, document.activeElement.tagName]'''))
+            raise
         browser.close()
         assert not report['opaque_delta'] and not report['errors'] and not report['requests'], report
 finally:

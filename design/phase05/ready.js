@@ -5,4 +5,5 @@
   await document.fonts.ready;
   await frame();
   window.phaseReady = performance.now();
+  document.documentElement.dataset.benchReady = "";
 })();

@@ -45,9 +45,9 @@ def measure(pw, key, index):
         page = next(p for c in browser.contexts for p in c.pages if 'tauri.localhost' in p.url)
         page.on("pageerror", lambda e: print('pageerror',e))
         page.set_default_timeout(12000)
-        page.wait_for_function('window.phaseReady > 0')
+        page.locator('html[data-bench-ready]').wait_for(state='attached')
         if key == 'after':
-            page.wait_for_function('!!document.documentElement.dataset.backdrop')
+            page.locator('html[data-backdrop]').wait_for(state='attached')
         page.wait_for_timeout(1000)
         info = page.evaluate("""() => ({
           ua:navigator.userAgent, ready:phaseReady, timestamp:performance.timeOrigin + phaseReady,
