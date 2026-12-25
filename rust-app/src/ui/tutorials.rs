@@ -79,7 +79,9 @@ fn welcome_storage() -> Option<web_sys::Storage> {
 }
 
 pub(super) fn first_visit() -> bool {
-    welcome_storage().and_then(|s|s.get_item(WELCOME_SEEN).ok().flatten()).is_none()
+    welcome_storage()
+        .and_then(|s| s.get_item(WELCOME_SEEN).ok().flatten())
+        .is_none()
 }
 const INTRO: [(&str,&str,&str,&str);4]=[
     ("Choose a workspace","Make a world of your own.","Keep the history, geography and manuscripts of a world together in a local workspace.","workspace"),

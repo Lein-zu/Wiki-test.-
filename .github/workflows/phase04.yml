@@ -45,7 +45,7 @@ jobs:
           status=0
           python tests/chronology_browser_smoke.py || status=1
           python tests/atlas_browser_smoke.py || status=1
-          python tests/vector_browser_smoke.py || status=1
+          LOREFORGE_VECTOR_BENCH=1 python tests/vector_browser_smoke.py || status=1
           exit "$status"
       - if: always()
         run: |

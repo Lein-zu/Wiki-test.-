@@ -329,18 +329,29 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                 .unwrap_or_default()
         })
     });
-    let calendar_selection=RwSignal::new(String::new());
-    let selected_date = Signal::derive(move || state.open.with(|open| {
-        let date=state.date.get()?;
-        let open=open.as_ref()?;
-        let id=calendar_selection.get();
-        let c=open.document.calendars.iter().find(|c|c.id==id&&c.axis==date.axis)
-            .or_else(||open.document.calendars.iter().find(|c|c.axis==date.axis))?;
-        let engine=loreforge_core::chronology::CalendarEngine::new(c).ok()?;
-        let civil=engine.civil_at(&date,None).ok()?;
-        let parts=engine.date_parts(&civil).ok()?;
-        Some((parts.segment,parts.day_in_segment,civil.year,c.name.clone()))
-    }));
+    let calendar_selection = RwSignal::new(String::new());
+    let selected_date = Signal::derive(move || {
+        state.open.with(|open| {
+            let date = state.date.get()?;
+            let open = open.as_ref()?;
+            let id = calendar_selection.get();
+            let c = open
+                .document
+                .calendars
+                .iter()
+                .find(|c| c.id == id && c.axis == date.axis)
+                .or_else(|| open.document.calendars.iter().find(|c| c.axis == date.axis))?;
+            let engine = loreforge_core::chronology::CalendarEngine::new(c).ok()?;
+            let civil = engine.civil_at(&date, None).ok()?;
+            let parts = engine.date_parts(&civil).ok()?;
+            Some((
+                parts.segment,
+                parts.day_in_segment,
+                civil.year,
+                c.name.clone(),
+            ))
+        })
+    });
     let selected_event = Signal::derive(move || {
         let selected = state.selected.get();
         events_by_id

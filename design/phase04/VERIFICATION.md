@@ -1,0 +1,34 @@
+# Phase 04 verification and handoff
+
+The owner-selected Sage prototype remains authoritative. The six production CSS links must be loaded as stylesheets (the normal Trunk build handles this; the standalone test build explicitly converts the Trunk directives). The first harness captures lacked styles because this conversion was absent. Those captures were invalid and were not used for acceptance.
+
+## Measured browser baseline, 36bd045
+
+[Successful browser run](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51714274457) · [Archived screenshots and report](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51714274457/artifacts/17820698076) · [Geometry baseline](geometry-baseline-36bd045.json). Artifact SHA-256: f16ee09066022da7cf3fce1209938768eabe873c234da2d85fa46ef0234ea091 (verified after download).
+
+The release WASM compiled. Chromium compared normal views of all eight modules at 1440×900, 1120×760 and 900×640, concentrated views at 1440×900 and the Wiki command palette: 33 paired reference/production captures, with a difference image for each. No uncaught page errors. The nine shared chrome, workbench, panel, status and first-toolbar geometry measurements matched for all 33 pairs. The editing stage matched for Vector, Workspace, Settings and Onboarding at each normal viewport. Exact pixel equivalence did not hold; the source record contents differed and production has additional genuine controls.
+
+All three existing browser regression suites passed on this revision:
+
+- Chronology: 10,003 events, 20 pans; median 16.65 ms, p95 16.80 ms. Verified bounded event DOM, article links, atlas validity, exact ticks and undo.
+- Atlas: binary SVG raster tile, viewport navigation, persistent sketch recovery, marker selection, links, history, search and planar distance.
+- Vector studio: disposable native workspace bridge, including selection, editing and history.
+
+[Desktop run](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51714274472): RustSec audit and chronology workloads passed; Windows and Linux jobs stopped at formatting. Native desktop rendering and end-to-end packaging were therefore not established on this revision.
+
+## Visual review of the measured baseline
+
+| Module | Remaining departure from prototype in this run |
+|---|---|
+| Wiki | No open-manuscript tab strip; slug-focused explorer and sparse synthetic article; editing actions consumed reading space. |
+| Atlas | Extra permanent map tool and validity rows; synthetic blank raster, generic feature inspector. |
+| Vector | Real practice document differs from prototype territories, real canvas geometry and inspector differ. |
+| Timeline | Real virtualized chart remained intact, but filter controls and track label placement differed. |
+| Calendars | Calendar had a different period and weekday definition; header and selected-date inspector differed. |
+| Workspace | Only current workspace folder card; auxiliary operations in main stage. |
+| Settings | Shared palette, typography, spacing and geometry largely match; genuine settings differ from prototype-only demonstration controls. |
+| Onboarding | Detailed tutorial rather than prototype welcome sequence. |
+
+Subsequent commits address the tab strip, real archive actions, four-step welcome, floating Atlas instruments, translated comparison fixtures, selected-date inspector, dynamic module headings and reduced chrome. Re-run the workflow on those commits; do not treat the 36bd045 baseline as acceptance of later changes.
+
+The prototype's fictional workspaces and purely simulated edits are not production actions. A production screenshot may legitimately differ in available records, metadata and enabled controls; such differences must be distinguished from actual CSS/layout defects rather than masked. Final visual acceptance requires inspecting the updated captures and the native desktop, including compact panels and interrupted or missing-data states. Phase 05 remains out of scope.

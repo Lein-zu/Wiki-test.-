@@ -172,7 +172,13 @@ impl Layout {
     }
 }
 #[component]
-fn Side(right: bool, canvas: bool, title: &'static str, #[prop(optional_no_strip)] heading: Option<Signal<&'static str>>, children: Children) -> impl IntoView {
+fn Side(
+    right: bool,
+    canvas: bool,
+    title: &'static str,
+    #[prop(optional_no_strip)] heading: Option<Signal<&'static str>>,
+    children: Children,
+) -> impl IntoView {
     let layout = expect_context::<Layout>();
     let drag = RwSignal::new(None::<(i32, i32, i32)>);
     let name = if right {

@@ -318,7 +318,8 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                             |d| format!("{} · day {}", d.year, d.day),
                         );
                     let exact = tick.to_string();
-                    view! { <span title=format!("{caption} · tick {exact}") style=format!("left:{}%",i as f64/7.*100.)>{caption}</span> }
+                    let tooltip = format!("{caption} · tick {exact}");
+                    view! { <span title=tooltip style=format!("left:{}%",i as f64/7.*100.)>{caption}</span> }
                 })
                 .collect_view()
         })

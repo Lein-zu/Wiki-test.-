@@ -785,9 +785,14 @@ fn WikiExplorer(editor: Editor, visible_articles: Memo<Vec<String>>) -> impl Int
 }
 
 fn choose_folder(editor: Editor) {
-    if editor.locked() { return; }
+    if editor.locked() {
+        return;
+    }
     editor.run(async move {
-        if let Some(info) = editor.empty::<Option<WorkspaceInfo>>("choose_workspace").await? {
+        if let Some(info) = editor
+            .empty::<Option<WorkspaceInfo>>("choose_workspace")
+            .await?
+        {
             editor.set_workspace(info);
             editor.list().await?;
         }
@@ -797,10 +802,19 @@ fn choose_folder(editor: Editor) {
 
 #[component]
 fn WorkspaceScreen(editor: Editor) -> impl IntoView {
-    let name=move ||editor.workspace.with(|w| {
-        if w.is_sample {"Sere Basin".to_owned()}
-        else {w.path.rsplit(['/', '\\']).find(|p|!p.is_empty()).unwrap_or("Local").to_owned()}
-    });
+    let name = move || {
+        editor.workspace.with(|w| {
+            if w.is_sample {
+                "Sere Basin".to_owned()
+            } else {
+                w.path
+                    .rsplit(['/', '\\'])
+                    .find(|p| !p.is_empty())
+                    .unwrap_or("Local")
+                    .to_owned()
+            }
+        })
+    };
     view! {
         <Frame left_title="Archive" right_title="Workspace details"
             left=Box::new(move ||view!{

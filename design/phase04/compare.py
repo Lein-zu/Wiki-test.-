@@ -46,7 +46,10 @@ def pair(tag,proto,prod,width,height):
     delta=ImageChops.difference(a,b)
     delta.save(out/f"{tag}-diff.png")
     geometry=[bounds(proto),bounds(prod)]
+    r,g,b=delta.split()
+    changed=width*height-ImageChops.lighter(ImageChops.lighter(r,g),b).histogram()[0]
     report[tag]={"bounds":delta.getbbox(),"width":width,"height":height,
+        "changed_pixels":changed,"changed_fraction":changed/(width*height),
         "geometry":geometry,"matching_geometry":[k for k in geometry[0] if geometry[0][k]==geometry[1][k]],
         "fixture":("approved sample content translated to real record shapes" if tag.startswith(("wiki-","atlas-","timeline-","calendar-")) else "real controls with isolated synthetic service records")}
 
@@ -126,6 +129,7 @@ with sync_playwright() as pw:
             tag=f"{name}-{width}"
             proto=browser.new_page(viewport={"width":width,"height":height},device_scale_factor=1)
             prod=browser.new_page(viewport={"width":width,"height":height},device_scale_factor=1)
+            prod.set_default_timeout(12000)
             prod.on("pageerror",lambda e:errors.append(str(e)))
             transport=None
             proto.goto(ref_url);proto.evaluate("(name)=>navigate(name)",name)
