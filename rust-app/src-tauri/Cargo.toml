@@ -15,6 +15,11 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 loreforge-core = { path = "../core" }
 
+[target.'cfg(windows)'.dependencies]
+futures-channel = "0.3"
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["UI_ViewManagement", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
+
 [dev-dependencies]
 png = "0.18"
 tauri = { version = "2", features = ["test"] }

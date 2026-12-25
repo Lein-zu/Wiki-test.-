@@ -190,3 +190,19 @@
     background:linear-gradient(#ded4c7,#ded4c7) left center/calc(50% - 12px) 1px no-repeat,
                linear-gradient(#ded4c7,#ded4c7) right center/calc(50% - 12px) 1px no-repeat;
 }
+
+/* Only expose the exterior title strip after the host confirms DWM and WebView2.
+   Keep the original opaque surface beneath every module, including empty areas. */
+@media screen and (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+    html[data-backdrop="mica"] body { background: transparent; }
+    html[data-backdrop="mica"] #app:not(.compact,.opaque-materials,.reduce-motion) {
+        background: linear-gradient(transparent var(--title-height), var(--surface) var(--title-height));
+    }
+    html[data-backdrop="mica"] #app:not(.compact,.opaque-materials,.reduce-motion) .titlebar {
+        background: color-mix(in srgb, var(--title) 76%, transparent);
+    }
+    /* Retain the exact opaque Sage colors, radii, borders and shadows when the lens is absent. */
+    .map-tools.floating[data-lens] { background-color: rgb(237 243 237 / 82%); }
+    #operation-status[data-lens] { background-color: rgb(250 246 251 / 90%); }
+    .production-command > .dialog[data-lens] { background-color: rgb(247 240 248 / 92%); }
+}

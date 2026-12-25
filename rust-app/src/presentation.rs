@@ -23,6 +23,7 @@ pub(crate) struct Geometry {
 #[serde(default)]
 pub(crate) struct Preferences {
     pub motion: bool,
+    pub opaque: bool,
     pub compact: bool,
     pub remember: bool,
     pub paper: String,
@@ -31,6 +32,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             motion: false,
+            opaque: false,
             compact: false,
             remember: true,
             paper: "Georgia".into(),

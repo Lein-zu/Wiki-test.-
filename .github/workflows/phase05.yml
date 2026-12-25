@@ -2,7 +2,7 @@ name: Phase 05 materials
 on:
   push:
     branches: [design/prototype-sage]
-    paths: ['design/phase05/**','rust-app/**','.github/workflows/phase05.yml']
+    paths: ['design/phase05/*.js','design/phase05/*.html','design/phase05/*.ps1','design/phase05/*.py','design/phase05/*.sh','rust-app/**','.github/workflows/phase05.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,4 +43,99 @@ jobs:
         if: always()
         with:
           name: optics-${{ runner.os }}
+          path: evidence/
+
+  paired:
+    runs-on: ubuntu-22.04
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f9326ea2a3401d18fa7d8c92b48496beb3a9a698
+          path: baseline
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --target wasm32-unknown-unknown
+      - name: Record formatted sources and validate syntax
+        run: |
+          cd rust-app
+          cargo fmt --all
+          git diff > ../format.patch
+          git restore --worktree .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: formatting
+          path: format.patch
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust-app/target/wasm32-unknown-unknown
+            rust-app/target/release
+          key: phase05-${{ runner.os }}-${{ hashFiles('rust-app/Cargo.lock') }}
+          restore-keys: |
+            phase04-Linux-
+      - name: Build paired release clients
+        run: |
+          curl -fsSL https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz -o tool.tar.gz
+          echo '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  tool.tar.gz' | sha256sum -c -
+          tar xzf tool.tar.gz
+          install wasm-bindgen-*/wasm-bindgen "$HOME/.cargo/bin/wasm-bindgen"
+          bash design/phase05/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-release
+          path: paired/
+
+  desktop:
+    needs: paired
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f9326ea2a3401d18fa7d8c92b48496beb3a9a698
+          path: baseline
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: paired-release
+          path: paired
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target/release
+          key: materials-native-v1-${{ hashFiles('rust-app/Cargo.lock') }}
+      - name: Compile both Tauri hosts with their actual release clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -R paired/before baseline/rust-app/dist
+          cp -R paired/after rust-app/dist
+          (cd baseline/rust-app && cargo build --locked --release -p loreforge --features custom-protocol)
+          cp target/release/loreforge.exe before.exe
+          (cd rust-app && cargo clean --release -p loreforge && cargo build --locked --release -p loreforge --features custom-protocol)
+          cp target/release/loreforge.exe after.exe
+      - name: Measure desktop and WebView2 children
+        run: |
+          python -m pip install playwright==1.52.0 psutil==7.0.0
+          python design/phase05/windows.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-materials
           path: evidence/

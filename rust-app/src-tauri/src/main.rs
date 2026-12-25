@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod materials;
 
 use std::sync::{Arc, Mutex};
 
@@ -61,6 +62,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             editor_pending,
+            materials::configure_materials,
             commands::workspace,
             commands::choose_workspace,
             commands::default_workspace,

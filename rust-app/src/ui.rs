@@ -652,6 +652,7 @@ pub fn App() -> impl IntoView {
     };
     view! {
         <div id="app" class:compact=move || layout.preferences.with(|p|p.compact)
+            class:opaque-materials=move || layout.preferences.with(|p|p.opaque)
             class:reduce-motion=move || layout.preferences.with(|p|p.motion)
             style=move || if layout.preferences.with(|p|p.paper=="Times New Roman") {"--editor:'Times New Roman',serif"} else {""}
             on:keydown=move |ev:web_sys::KeyboardEvent| {
@@ -864,7 +865,9 @@ fn SettingsScreen(layout: Layout) -> impl IntoView {
                         <div class="preference-row"><div><h3>"Interface density"</h3><p>"Compact desktop controls."</p></div><crate::presentation::kit::Switch label="Compact window" checked=Signal::derive(move||layout.preferences.with(|p|p.compact)) change=Callback::new(move|v|layout.preferences.update(|p|p.compact=v))/></div>
                     </div>
                     <div hidden=move||page.get()!="Workspace"><div class="preference-row"><div><h3>"Remember panel layout"</h3><p>"Store presentation preferences for this workspace."</p></div><crate::presentation::kit::Switch label="Enabled" checked=Signal::derive(move||layout.preferences.with(|p|p.remember)) change=Callback::new(move|v|layout.preferences.update(|p|p.remember=v))/></div></div>
-                    <div hidden=move||page.get()!="Accessibility"><div class="preference-row"><div><h3>"Reduce motion"</h3><p>"Disable entrance animations and transitions."</p></div><crate::presentation::kit::Switch label="Enabled" checked=Signal::derive(move||layout.preferences.with(|p|p.motion)) change=Callback::new(move|v|layout.preferences.update(|p|p.motion=v))/></div></div>
+                    <div hidden=move||page.get()!="Accessibility">
+                        <div class="preference-row"><div><h3>"Opaque surfaces"</h3><p>"Turn off Mica and floating glass effects."</p></div><crate::presentation::kit::Switch label="Opaque surfaces" checked=Signal::derive(move||layout.preferences.with(|p|p.opaque)) change=Callback::new(move|v|layout.preferences.update(|p|p.opaque=v))/></div>
+                        <div class="preference-row"><div><h3>"Reduce motion"</h3><p>"Disable entrance animations and transitions."</p></div><crate::presentation::kit::Switch label="Enabled" checked=Signal::derive(move||layout.preferences.with(|p|p.motion)) change=Callback::new(move|v|layout.preferences.update(|p|p.motion=v))/></div></div>
                     <div hidden=move||page.get()!="About"><div class="preference-row"><h3>"Loreforge"</h3><span class="badge green">"Offline"</span></div></div>
                 </div>
             </div></div>

@@ -2159,6 +2159,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "loreforge"
 version = "0.2.0"
 dependencies = [
+ "futures-channel",
  "loreforge-core",
  "png",
  "serde_json",
@@ -2166,6 +2167,8 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]
