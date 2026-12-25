@@ -9,8 +9,27 @@ function svg(tag, attrs) {
   return node;
 }
 
+// Share pending work and the last four encoded shapes within one enabled
+// session. No DOM, object URL, canvas or user content goes into this cache.
+function encodedMap(cache, width, height, radius) {
+  const key = [width, height, radius].join('/');
+  let entry = cache.get(key);
+  if (entry) {
+    cache.delete(key);
+  } else {
+    const {canvas} = renderLensMap({width, height, radius, specular: 0, chroma: 0, bezel: 0.48});
+    entry = new Promise(resolve => canvas.toBlob(resolve, 'image/png')).catch(() => null);
+    entry.then(blob => {
+      if (!blob && cache.get(key) === entry) cache.delete(key);
+    });
+    if (cache.size >= 4) cache.delete(cache.keys().next().value);
+  }
+  cache.set(key, entry);
+  return entry;
+}
+
 // Called by a ResizeObserver on a bounded, visible border box. Caller disposes on resize or exit.
-export function attachLens(target, width, height) {
+export function attachLens(target, width, height, cache = new Map()) {
   if (width < 8 || height < 8 || width > 600 || height > 280 || width * height > 125000)
     return () => {};
   const id = 'loreforge-lens-' + ++serial;
@@ -43,33 +62,22 @@ export function attachLens(target, width, height) {
     }
   }
   image.onerror = destroy;
-  function activate() {
+  async function activate() {
+    const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0;
+    const blob = await encodedMap(cache, width, height, radius);
+    if (released || !blob || !target.isConnected) return destroy();
+    url = URL.createObjectURL(blob);
+    // feImage itself need not deliver a load event in Blink.
+    const decoded = new Image();
+    decoded.src = url;
+    await decoded.decode();
     if (released || !target.isConnected) return destroy();
+    document.body.append(root);
+    image.setAttribute('href', url);
     target.dataset.lens = id;
     target.style.backdropFilter = 'url(#' + id + ')';
     if (!getComputedStyle(target).backdropFilter?.includes(id)) destroy();
   }
-  try {
-    const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0;
-    const {canvas} = renderLensMap({width, height, radius, specular: 0, chroma: 0, bezel: 0.48});
-    canvas.toBlob(async blob => {
-      if (released || !blob || !target.isConnected) return destroy();
-      try {
-        url = URL.createObjectURL(blob);
-        // feImage itself need not deliver a load event in Blink.
-        const decoded = new Image();
-        decoded.src = url;
-        await decoded.decode();
-        if (released || !target.isConnected) return destroy();
-        document.body.append(root);
-        image.setAttribute('href', url);
-        activate();
-      } catch {
-        destroy();
-      }
-    }, 'image/png');
-  } catch {
-    destroy();
-  }
+  activate().catch(destroy);
   return destroy;
 }

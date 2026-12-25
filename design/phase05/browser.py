@@ -31,9 +31,11 @@ window.__TAURI__.core.invoke = async (cmd,args) => {
   return window.result;
 };
 window.lensUrls = new Set();
+window.mapEncodes = 0;
 // The map renderer owns other PNG blobs. Count only canvas-encoded lens maps.
 const maps=new WeakSet(), encode=HTMLCanvasElement.prototype.toBlob;
 HTMLCanvasElement.prototype.toBlob=function(done,...args) {
+  window.mapEncodes++;
   return encode.call(this, blob=>{ if(blob) maps.add(blob); done(blob); }, ...args);
 };
 const make=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);
@@ -288,6 +290,11 @@ def lifecycle(browser):
     quiet()
     switch.evaluate('e=>e.click()')
     mode('opaque')
+    click('File')
+    page.wait_for_selector('.dialog[data-lens]')
+    encodes=page.evaluate('mapEncodes')
+    click('Close menu')
+    quiet()
     page.evaluate("""async () => {
       for(let i=0;i<40;i++){
         document.querySelector('.menus button').click();
@@ -298,16 +305,24 @@ def lifecycle(browser):
     }""")
     page.wait_for_timeout(350)
     quiet()
+    report['repeated_menu_encodes']=page.evaluate('mapEncodes')-encodes
+    assert report['repeated_menu_encodes']==0
     report['lifecycle']='passed'
 
 try:
     with sync_playwright() as pw:
-        for name in ['before','after']:
-            browser=pw.chromium.launch()
-            report['chromium']=browser.version
-            report[name]=sample(browser,name)
-            browser.close()
-            save()
+        report['samples']={'before':[], 'after':[]}
+        for i in range(3):
+            for name in (['before','after'] if i%2==0 else ['after','before']):
+                browser=pw.chromium.launch()
+                report['chromium']=browser.version
+                report['samples'][name].append(sample(browser,name))
+                browser.close()
+                save()
+        for name,rows in report['samples'].items():
+            report[name]={k:statistics.median(row[k] for row in rows)
+                          for k,v in rows[0].items() if isinstance(v,(int,float))}
+        save()
         browser=pw.chromium.launch()
         # Reproduce the prior dismissal issue separately with a real pointer click.
         report['baseline_dismissal_errors']=[]

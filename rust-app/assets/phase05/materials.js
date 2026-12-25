@@ -10,13 +10,14 @@ const supported = () => Number(navigator.userAgent.match(/Chrome\/(\d+)/)?.[1]) 
   && CSS.supports('backdrop-filter', 'url(#lens)') && CSS.supports('background', 'color-mix(in srgb, white 80%, transparent)');
 
 function observeSurfaces(attachLens) {
+  const maps = new Map();
   const targets = new Map();
   const size = new ResizeObserver(entries => {
     for (const {target} of entries) {
       if (!targets.has(target)) continue;
       targets.get(target)?.();
       const w = target.offsetWidth, h = target.offsetHeight;
-      targets.set(target, w && h ? attachLens(target, w, h) : null);
+      targets.set(target, w && h ? attachLens(target, w, h, maps) : null);
     }
   });
   // Only direct overlay and Atlas stage mounts are observed. Vector paths,
@@ -54,6 +55,7 @@ function observeSurfaces(attachLens) {
     size.disconnect();
     for (const destroy of targets.values()) destroy?.();
     targets.clear();
+    maps.clear();
   };
 }
 
