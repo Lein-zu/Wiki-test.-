@@ -6,6 +6,7 @@ import sys
 
 def check(path):
     shot = Image.open(path).convert('RGB')
+    assert shot.getpixel((2, 10)) != shot.getpixel((7, 10)), 'Missing stripes'
     left, right = [shot.crop((x, 48, x+200, 136)) for x in (40, 280)]
     delta = ImageChops.difference(left, right)
     changed = lambda rect: sum(max(v) >= 15 for v in delta.crop(rect).getdata())
@@ -30,6 +31,7 @@ if __name__ == '__main__':
             page.wait_for_timeout(600)
             print(browser.version, page.locator('#test').evaluate('e=>getComputedStyle(e).backdropFilter'))
             page.screenshot(path='evidence/chromium.png')
+            assert page.locator('#test[data-lens]').count() == 1
             page.locator('#test').click()
             assert not page.locator('filter,[data-lens]').count()
             browser.close()

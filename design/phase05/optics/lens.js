@@ -34,7 +34,7 @@ export function attachLens(target, width, height) {
   function destroy() {
     if (released) return;
     released = true;
-    image.onload = image.onerror = null;
+    image.onerror = null;
     root.remove();
     if (url) URL.revokeObjectURL(url);
     if (target.dataset.lens === id) {
@@ -43,21 +43,27 @@ export function attachLens(target, width, height) {
     }
   }
   image.onerror = destroy;
-  image.onload = () => {
+  function activate() {
     if (released || !target.isConnected) return destroy();
     target.style.backdropFilter = 'url(#' + id + ')';
     if (!getComputedStyle(target).backdropFilter?.includes(id)) return destroy();
     target.dataset.lens = id;
-  };
+  }
   try {
     const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0;
     const {canvas} = renderLensMap({width, height, radius, specular: 0, chroma: 0, bezel: 0.48});
-    canvas.toBlob(blob => {
+    canvas.toBlob(async blob => {
       if (released || !blob || !target.isConnected) return destroy();
       try {
         url = URL.createObjectURL(blob);
+        // feImage itself need not deliver a load event in Blink.
+        const decoded = new Image();
+        decoded.src = url;
+        await decoded.decode();
+        if (released || !target.isConnected) return destroy();
         document.body.append(root);
         image.setAttribute('href', url);
+        activate();
       } catch {
         destroy();
       }
