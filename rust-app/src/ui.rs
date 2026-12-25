@@ -1092,13 +1092,25 @@ fn ArticleEditor(
             </div>
             <div class="tabs" aria-label="Open manuscripts">
                 <For each=move || {
-                    let mut all=editor.back.get();
-                    all.push(editor.draft.with(|d|d.id.clone()));
-                    all.extend(editor.forward.get());
+                    let current=editor.draft.with(|d|d.id.clone());
+                    let mut history=editor.back.get();
+                    history.extend(editor.forward.get());
+                    let mut all=editor.catalog.with(|catalog| {
+                        let resolver=catalog.resolver();
+                        history.iter().filter_map(|target|match resolver.resolve(target) {
+                            Resolution::Found(article)=>Some(article.id.clone()),
+                            _=>None
+                        }).collect::<Vec<_>>()
+                    });
+                    all.push(current.clone());
                     let mut seen=BTreeSet::new();
                     all.retain(|id| !id.is_empty() && seen.insert(id.clone()));
-                    // Limit tab chrome without affecting navigation history.
-                    all.into_iter().rev().take(12).rev().collect::<Vec<_>>()
+                    let mut tabs=all.into_iter().rev().take(12).rev().collect::<Vec<_>>();
+                    if !current.is_empty() && !tabs.contains(&current) {
+                        if tabs.len()==12 { tabs.remove(0); }
+                        tabs.push(current);
+                    }
+                    tabs
                 } key=|id|id.clone() children=move |id| {
                     let active=id.clone();let target=id.clone();
                     view!{

@@ -48,3 +48,24 @@ The reviewed screenshots showed much closer manuscript, map, archive and onboard
 All three integration suites passed, including the optional dense vector workload: 30,000 objects / 300,000 vertices, load 574 ms; p50/p95 fit, zoom and drag callback intervals 16.7 ms; zero path stroke calls during drag, 105 preview updates. Renderer PSS was 340,971 kB in Chromium on the hosted runner (not a native desktop memory measurement). Chronology 10,003 events, twenty pans: 16.7 ms p50/p95. Native RustSec, chronology workloads and core integration test stages passed. The desktop job's strict Clippy stage stopped on formatting warnings in the new view macros, corrected in subsequent commits.
 
 The record-aligned screenshot review on this build had no browser exceptions. Stage geometry matched at 1440×900 for Atlas, Vector, Calendars, Workspace, Settings and Onboarding; Wiki was 1 px shorter in the tab strip (subsequently corrected). Timeline still used the invalid test fixture described above, subsequently corrected. The visual gaps remained material: at 1440×900 the raw changed-pixel fractions were approximately 42% Wiki, 48% Atlas, 54% Vector, 48% Calendars, 10% Workspace, 7% Settings, and 2% Onboarding. These include content and control-state differences; no percentage is an acceptance threshold. A test-only vector fixture now translates the reference geometry into actual native transactions rather than comparing the unrelated canal practice map.
+
+## Successful complete comparison, 1e55f57
+
+[Passing release, screenshot and regression workflow](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51715872883) · [33 paired screenshots, differences and report](https://github.com/Lein-zu/Wiki-test.-/actions/runs/51715872883/artifacts/17821072425) · [Committed geometry and pixel metrics](geometry-1e55f57.json). Verified archive SHA-256: 0b66505d0da89c3129e969b74c2eb291962b1a38b8a852d22c110f4218291d31.
+
+All 33 requested comparison captures in the normal/concentrated/command-palette matrix completed with zero uncaught page errors. All ten recorded shared shell/stage rectangles matched at desktop width in all eight normal module states. Every module was reviewed using the actual raster captures. At 1440×900:
+
+| Module | Changed pixels | Visual review / outstanding differences |
+|---|---:|---|
+| Wiki | 14.3% | Manuscript geometry, heading, divider, quote and ribbon align closely; explorer organization, metadata fields and navigation affordances differ. |
+| Atlas | 48.0% | Approved raster now rendered as actual tiles; preserves aspect and coordinate transformations. Marker styling, legend, layer hierarchy and inspector density still differ. |
+| Vector | 51.8% | Genuine canal-practice source was still different at this revision; instruments, rulers and stage align, but hierarchy and viewport/selection visuals need more work. |
+| Timeline | 22.9% | Corrected fixture yielded actual reference events, track labels and chronological dates. Filter/range controls and event treatments differ; real uncertain-date behavior is preserved. |
+| Calendars | 20.1% | Reference month and event names rendered from the calendar engine, selected day is real. Calendar filtering/definition, date conversion and controls differ from the sample. |
+| Workspace | 10.4% | Real current/default/practice folder actions use the approved folder-object styles; available records and operations differ. |
+| Settings | 6.7% | Approved material palette and settings layout, with honest real settings rather than demo controls. |
+| Onboarding | 2.2% | Welcome sequence and art closely align; real navigation, content and practice guidance replace demo-only shortcuts. |
+
+Regression tests passed: Chronology (10,003 events, p50 16.65 ms, p95 16.90 ms); Atlas smoke; real native vector bridge. Dense vector workload loaded in 703.7 ms, fit/zoom/drag p95 16.7–16.8 ms, zero strokes during drag and 105 preview updates. These results are hosted Chromium measurements, not a claim about installed WebView2 performance. No visual acceptance is inferred from these regression outcomes.
+
+Narrow 900×640 and middle 1120×760 review confirmed all ten shell/stage rectangles matched in all eight normal states. That review also identified history reference strings (for example slug:…) appearing as duplicate manuscript tabs; the tab list now resolves history through the existing catalog resolver and deduplicates canonical article IDs, and the Atlas/Wiki browser integration test verifies actual tab navigation.
