@@ -1,0 +1,69 @@
+// Adapted from gentpan/liquidglass's Blink backdrop graph (MIT, see LIQUIDGLASS-LICENSE.txt).
+// A single displacement pass, no copied DOM, animation loop, blur or persistent map cache.
+import {renderLensMap} from './lens-map.js';
+
+let serial = 0;
+function svg(tag, attrs) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+}
+
+// Called by a ResizeObserver on a bounded, visible border box. Caller disposes on resize or exit.
+export function attachLens(target, width, height) {
+  if (width < 8 || height < 8 || width > 600 || height > 280 || width * height > 125000)
+    return () => {};
+  const id = 'loreforge-lens-' + ++serial;
+  const root = svg('svg', {width: 0, height: 0, 'aria-hidden': true, focusable: false});
+  root.style.cssText = 'position:absolute;pointer-events:none;overflow:hidden';
+  const filter = svg('filter', {
+    id, x: 0, y: 0, width: 1, height: 1, filterUnits: 'objectBoundingBox',
+    primitiveUnits: 'objectBoundingBox', 'color-interpolation-filters': 'sRGB',
+  });
+  const image = svg('feImage', {preserveAspectRatio: 'none', result: 'shape'});
+  filter.append(
+    svg('feFlood', {'flood-color': '#808080', result: 'neutral'}),
+    image,
+    svg('feComposite', {in: 'shape', in2: 'neutral', operator: 'over', result: 'map'}),
+    svg('feDisplacementMap', {in: 'SourceGraphic', in2: 'map',
+      xChannelSelector: 'R', yChannelSelector: 'G', scale: 2 * 5 / width}),
+  );
+  root.append(filter);
+  let released = false;
+  let url;
+  function destroy() {
+    if (released) return;
+    released = true;
+    image.onload = image.onerror = null;
+    root.remove();
+    if (url) URL.revokeObjectURL(url);
+    if (target.dataset.lens === id) {
+      delete target.dataset.lens;
+      target.style.removeProperty('backdrop-filter');
+    }
+  }
+  image.onerror = destroy;
+  image.onload = () => {
+    if (released || !target.isConnected) return destroy();
+    target.style.backdropFilter = 'url(#' + id + ')';
+    if (!getComputedStyle(target).backdropFilter?.includes(id)) return destroy();
+    target.dataset.lens = id;
+  };
+  try {
+    const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0;
+    const {canvas} = renderLensMap({width, height, radius, specular: 0, chroma: 0, bezel: 0.48});
+    canvas.toBlob(blob => {
+      if (released || !blob || !target.isConnected) return destroy();
+      try {
+        url = URL.createObjectURL(blob);
+        document.body.append(root);
+        image.setAttribute('href', url);
+      } catch {
+        destroy();
+      }
+    }, 'image/png');
+  } catch {
+    destroy();
+  }
+  return destroy;
+}
