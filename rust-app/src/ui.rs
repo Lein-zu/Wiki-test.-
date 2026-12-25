@@ -1018,7 +1018,7 @@ fn ArticleEditor(
         })
     });
     view! {
-            <Frame left_title="Explorer" right_title="Inspector"
+            <Frame left_title="Manuscripts" right_title="Article inspector"
                 left=Box::new(move ||view!{<WikiExplorer editor visible_articles/>}.into_any())
                 right=Box::new(move ||view!{<div class="section stack">            <label for="article-slug">"Article slug"</label>
                 <input id="article-slug" placeholder="article-slug"

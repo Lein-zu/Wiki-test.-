@@ -521,6 +521,8 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
     view! {
             <section class="module-host atlas" aria-label="Atlas" hidden=move || !editor.atlas_active.get()>
                 <crate::presentation::Frame left_title="Maps" right_title="Inspector"
+                    left_heading=Some(Signal::derive(move||if editor.vector_requested.get(){"Layers & objects"}else{"Maps & layers"}))
+                    right_heading=Some(Signal::derive(move||if editor.vector_requested.get(){"Geometry inspector"}else{"Feature inspector"}))
                     left=Box::new(move ||view!{                <div class="section stack">
                         <label class="field">"Map"
                             <select aria-label="Map" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
@@ -566,18 +568,25 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
     <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() && !state.historical()><MapSettings state/></Show>}.into_any())
                     right=Box::new(move ||view!{
                         <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get()>
-                            <Show when=move || !state.historical()><FeatureInspector state/></Show>
+                            <Show when=move || !state.historical()><FeatureInspector state/><div class="section stack"><span class="eyebrow">"Temporal validity"</span><div class="controls">
+                            <button disabled=move || editor.locked() on:click=move |_| state.add_validity("era")>"Set era validity"</button>
+                            <button disabled=move || editor.locked() || state.filter_layer.with(String::is_empty)
+                                on:click=move |_| state.add_validity("layer")>"Set filtered layer validity"</button>
+                            <button disabled=move || editor.locked() || state.selected.with(String::is_empty)
+                                on:click=move |_| state.add_validity("feature")>"Set selected feature validity"</button>
+                        </div></div></Show>
                             <Show when=move || state.historical()><HistoricalInspector state/></Show>
                         </Show>
                         <Show when=move || state.vector.id().is_some() && editor.vector_requested.get()><vector::Inspector state/></Show>
                     }.into_any())>
-                    <div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div>
+                    <Show when=move||editor.vector_requested.get()||state.open.with(Option::is_none)><div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div></Show>
                     <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() fallback=move || view! {
                         <Show when=move||state.vector.id().is_some() && editor.vector_requested.get() fallback=move||view!{
                             <div class="stage"><div class="state-view"><div class="state-card"><div class="state-icon"><crate::presentation::Icon name="map"/></div><h2>{move ||if editor.busy.get(){"Loading maps…"}else{"No map selected"}}</h2><p>"Choose a saved map, import a PNG or start a vector drawing in the explorer."</p></div></div></div>
                         }><vector::Studio state/></Show>
                     }>
                         <div class="module-toolbar">
+                            <span class="crumb">"Atlas / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone()).unwrap_or_default())}</b></span><div class="spacer"></div>
                             <label>"Era"
                                 <select aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
                                     on:change=move |ev| state.switch_era(event_target_value(&ev))>
@@ -592,7 +601,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                             <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
                                 || !state.open.with(|m| m.as_ref().is_some_and(|m| m.can_redo))
                                 on:click=move |_| state.action(DraftAction::Redo)>"Redo"</button>
-                            <button disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
+                            <button class="primary" disabled=move || state.historical() || editor.busy.get() || state.sketch.with(Option::is_some)
                                 || !state.open.with(|m| m.as_ref().is_some_and(|m| m.dirty && !m.conflict))
                                 on:click=move |_| state.action(DraftAction::Save)>"Save atlas"</button>
                             <Show when=move || !state.historical() && state.open.with(|m| m.as_ref().is_some_and(|m| m.conflict))>
@@ -622,13 +631,6 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                                         });
                                     }>"Confirm map removal"</button>
                             </Show>
-                        </div>
-                        <div class="controls">
-                            <button disabled=move || editor.locked() on:click=move |_| state.add_validity("era")>"Set era validity"</button>
-                            <button disabled=move || editor.locked() || state.filter_layer.with(String::is_empty)
-                                on:click=move |_| state.add_validity("layer")>"Set filtered layer validity"</button>
-                            <button disabled=move || editor.locked() || state.selected.with(String::is_empty)
-                                on:click=move |_| state.add_validity("feature")>"Set selected feature validity"</button>
                         </div>
                         <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
                         <div class="stage atlas-stage"><section class="atlas-map map-sheet" aria-label="Map controls and viewport"><Viewport state/></section></div>

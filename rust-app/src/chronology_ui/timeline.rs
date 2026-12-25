@@ -255,8 +255,8 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
         });
         groups.into_iter().map(|(name, rows)| view! {
             <section class="timeline-track">
-                <h3>{name}</h3>
-                {rows.into_iter().filter_map(|row| {
+                <h3><span class="dot"></span>{name}</h3>
+                <div class="timeline-track-lanes">{rows.into_iter().filter_map(|row| {
                     let (start, end) = row.extent?;
                     let left = window.percent(start).min(99.6);
                     let width = (window.percent(end) - left).max(0.0);
@@ -289,14 +289,14 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                             </button>
                         </div>
                     })
-                }).collect_view()}
+                }).collect_view()}</div>
             </section>
         }).collect_view()
     };
     let ticks = move || {
         let window = state.window.get();
         let shown =
-            (0..=4).map(|i| Tick::new(window.start.get() + window.width() * i / 4).unwrap());
+            (0..=7).map(|i| Tick::new(window.start.get() + window.width() * i / 7).unwrap());
         let axis = state.axis.get();
         state.open.with(|open| {
             let calendar = open
@@ -305,7 +305,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
             let engine =
                 calendar.and_then(|c| loreforge_core::chronology::CalendarEngine::new(c).ok());
             shown
-                .map(|tick| {
+                .enumerate().map(|(i,tick)| {
                     let moment = Moment {
                         axis: axis.clone(),
                         tick,
@@ -318,7 +318,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                             |d| format!("{} · day {}", d.year, d.day),
                         );
                     let exact = tick.to_string();
-                    view! { <span title=exact>{caption}</span> }
+                    view! { <span title=format!("{caption} · tick {exact}") style=format!("left:{}%",i as f64/7.*100.)>{caption}</span> }
                 })
                 .collect_view()
         })
@@ -434,7 +434,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                     }
                     ev.prevent_default();
                 }>
-                <div class="timeline-ruler">{ticks}</div>
+                <div class="timeline-ruler"><span class="timeline-label">"DATE"</span><div class="ticks metal">{ticks}</div></div>
                 {groups}
             </div>
             <p>"Dashed bars show possible dates. A solid segment marks time covered under every allowed date. Use Ctrl + wheel to zoom and Shift + wheel to pan."</p>

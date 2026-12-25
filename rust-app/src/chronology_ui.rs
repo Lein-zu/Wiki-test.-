@@ -329,6 +329,18 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                 .unwrap_or_default()
         })
     });
+    let calendar_selection=RwSignal::new(String::new());
+    let selected_date = Signal::derive(move || state.open.with(|open| {
+        let date=state.date.get()?;
+        let open=open.as_ref()?;
+        let id=calendar_selection.get();
+        let c=open.document.calendars.iter().find(|c|c.id==id&&c.axis==date.axis)
+            .or_else(||open.document.calendars.iter().find(|c|c.axis==date.axis))?;
+        let engine=loreforge_core::chronology::CalendarEngine::new(c).ok()?;
+        let civil=engine.civil_at(&date,None).ok()?;
+        let parts=engine.date_parts(&civil).ok()?;
+        Some((parts.segment,parts.day_in_segment,civil.year,c.name.clone()))
+    }));
     let selected_event = Signal::derive(move || {
         let selected = state.selected.get();
         events_by_id
@@ -342,14 +354,49 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
     });
     view! {
         <section class="module-host chronology" aria-label="Chronology" hidden=move || !state.editor.chronology_active.get()>
-            <crate::presentation::Frame left_title="Chronology" right_title="Inspector"
+            <crate::presentation::Frame left_title="Chronology" right_title="Event inspector"
+                left_heading=Some(Signal::derive(move||if state.editor.calendar_mode.get(){"Calendars"}else{"Chronology"}))
+                right_heading=Some(Signal::derive(move||if state.editor.calendar_mode.get(){"Day inspector"}else{"Event inspector"}))
                 left=Box::new(move||view!{
                     <div class="section stack"><span class="eyebrow">"Temporal tools"</span><DateSelector state/><Calculator state/></div>
                 }.into_any())
                 right=Box::new(move||view!{
+                    <Show when=move||state.editor.calendar_mode.get()>
+                        <div class="section stack"><span class="eyebrow">"Selected date"</span>
+                            {move||selected_date.get().map(|(segment,day,year,calendar)|view!{
+                                <div class="calendar-date"><span>{segment}</span><strong>{day}</strong><span>{year}</span></div>
+                                <div class="property-line"><span>"Calendar"</span><b>{calendar}</b></div>
+                            })}
+                            <p class="hint">"Historical date selection follows the active calendar axis. Use the date calculator to convert among calendars."</p>
+                        </div>
+                    </Show>
                     <div class="section stack"><Show when=move||state.open.with(Option::is_some)>
                         <SelectedEvent state atlas event=selected_event/><RecordEditor state selected=selected_event/>
-                    </Show></div>
+                    </Show></div>                <details class="validation-drawer">
+                    <summary>{move || format!("Temporal validation ({})", diagnostics.with(Vec::len))}</summary>
+                    <ul>{move || diagnostics.with(|issues| issues.iter().skip(diagnostic_page.get() * 100).take(100).map(|issue| {
+                        let Diagnostic { event, related, severity, message } = issue;
+                        let id = event.clone();
+                        let severity = match severity {
+                            loreforge_core::chronology::Severity::Contradiction => "Contradiction",
+                            loreforge_core::chronology::Severity::Uncertain => "Uncertain",
+                            loreforge_core::chronology::Severity::Incomplete => "Incomplete",
+                            loreforge_core::chronology::Severity::Exception => "Exception",
+                        };
+                        view! {
+                            <li>
+                                <button disabled=id.is_empty() on:click=move |_| state.select(id.clone(), true)>{event.clone()}</button>
+                                {format!(" {severity} · {} {message}", related.as_deref().unwrap_or_default())}
+                            </li>
+                        }
+                    }).collect_view())}</ul>
+                    <div class="controls" hidden=move || diagnostics.with(Vec::len) <= 100>
+                        <button disabled=move || diagnostic_page.get() == 0
+                            on:click=move |_| diagnostic_page.update(|p| *p = p.saturating_sub(1))>"Previous issues"</button>
+                        <button disabled=move || (diagnostic_page.get() + 1) * 100 >= diagnostics.with(Vec::len)
+                            on:click=move |_| diagnostic_page.update(|p| *p += 1)>"More issues"</button>
+                    </div>
+                </details>
                 }.into_any())>
             <div class="module-toolbar"><span class="crumb">{move||if state.editor.calendar_mode.get(){"Calendars"}else{"Timeline"}}</span><div class="spacer"></div>
                 <button disabled=move || state.editor.locked() on:click=move |_| state.reload(None)>"Reload chronology"</button>
@@ -379,36 +426,12 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
             }>
                 <div class="stage timeline-stage" hidden=move || state.editor.calendar_mode.get()>
                     <div class="timeline-sheet paper"><div class="timeline-title"><div><div class="eyebrow">"Chronology"</div><h1>"Timeline"</h1></div>
-                    <div class="year-dial metal"><span>"AXIS"</span><b>{move||state.axis.get()}</b></div></div>
+                    <div class="year-dial metal"><span>{move||if state.date.with(Option::is_some){"DATE"}else{"AXIS"}}</span><b>{move||selected_date.get().map(|(_,_,year,_)|year.to_string()).unwrap_or_else(||state.axis.get())}</b></div></div>
                     <Timeline state/>
                     </div>
                 </div>
-                <Show when=move||state.editor.calendar_mode.get()><almanac::Almanac state/></Show>
-                <details class="validation-drawer">
-                    <summary>{move || format!("Temporal validation ({})", diagnostics.with(Vec::len))}</summary>
-                    <ul>{move || diagnostics.with(|issues| issues.iter().skip(diagnostic_page.get() * 100).take(100).map(|issue| {
-                        let Diagnostic { event, related, severity, message } = issue;
-                        let id = event.clone();
-                        let severity = match severity {
-                            loreforge_core::chronology::Severity::Contradiction => "Contradiction",
-                            loreforge_core::chronology::Severity::Uncertain => "Uncertain",
-                            loreforge_core::chronology::Severity::Incomplete => "Incomplete",
-                            loreforge_core::chronology::Severity::Exception => "Exception",
-                        };
-                        view! {
-                            <li>
-                                <button disabled=id.is_empty() on:click=move |_| state.select(id.clone(), true)>{event.clone()}</button>
-                                {format!(" {severity} · {} {message}", related.as_deref().unwrap_or_default())}
-                            </li>
-                        }
-                    }).collect_view())}</ul>
-                    <div class="controls" hidden=move || diagnostics.with(Vec::len) <= 100>
-                        <button disabled=move || diagnostic_page.get() == 0
-                            on:click=move |_| diagnostic_page.update(|p| *p = p.saturating_sub(1))>"Previous issues"</button>
-                        <button disabled=move || (diagnostic_page.get() + 1) * 100 >= diagnostics.with(Vec::len)
-                            on:click=move |_| diagnostic_page.update(|p| *p += 1)>"More issues"</button>
-                    </div>
-                </details>
+                <Show when=move||state.editor.calendar_mode.get()><almanac::Almanac state calendar=calendar_selection/></Show>
+
             </Show>
             </crate::presentation::Frame>
         </section>

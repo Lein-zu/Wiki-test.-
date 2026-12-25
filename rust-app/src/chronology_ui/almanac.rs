@@ -121,8 +121,7 @@ fn page(
     })
 }
 #[component]
-pub(super) fn Almanac(state: ChronologyState) -> impl IntoView {
-    let calendar = RwSignal::new(String::new());
+pub(super) fn Almanac(state: ChronologyState, calendar: RwSignal<String>) -> impl IntoView {
     let cursor = RwSignal::new(None::<Moment>);
     let generation = Signal::derive(move || state.editor.workspace.with(|w| w.generation));
     Effect::new(move |_| {
@@ -162,10 +161,10 @@ pub(super) fn Almanac(state: ChronologyState) -> impl IntoView {
     });
     view! {
         <div class="stage calendar-stage"><div class="almanac paper">
-            <div class="almanac-head"><div><div class="eyebrow">"World calendar"</div>
-                <h1>{move||displayed.with(|p|p.as_ref().map(|p|p.name.clone()).unwrap_or_else(|_|"Calendars".into()))}</h1>
-                <p>{move||displayed.with(|p|p.as_ref().map(|p|format!("{} · {}",p.segment,p.year)).unwrap_or_default())}</p>
-            </div><div class="almanac-seal"><crate::presentation::Icon name="calendar"/></div></div>
+            <div class="almanac-head"><div><div class="eyebrow">{move||displayed.with(|p|p.as_ref().map(|p|format!("{} · Year {}",p.name,p.year)).unwrap_or_else(|_|"World calendar".into()))}</div>
+                <h1>{move||displayed.with(|p|p.as_ref().map(|p|p.segment.clone()).unwrap_or_else(|_|"Calendars".into()))}</h1>
+                <p>{move||displayed.with(|p|p.as_ref().map(|p|format!("{} days on this page",p.days.len())).unwrap_or_default())}</p>
+            </div><div class="almanac-seal"><crate::presentation::Icon name="star"/></div></div>
             <div class="controls">
                 <label class="field">"Calendar"<select aria-label="Calendar" on:change=move|e|{calendar.set(event_target_value(&e));cursor.set(None);}>
                     {move||state.open.with(|o|o.as_ref().map(|o|o.document.calendars.iter().map(|c|view!{<option value=c.id.clone()>{c.name.clone()}</option>}).collect_view()))}
@@ -194,7 +193,7 @@ pub(super) fn Almanac(state: ChronologyState) -> impl IntoView {
                                     on:click=move |_|state.inspect(moment.clone())><strong>{day.label}</strong>{(!named_week).then(||view!{<small>{day.weekday}</small>})}{day.events.into_iter().map(|(_,title)|view!{<span class="cal-event">{title}</span>}).collect_view()}</button>}
                             }).collect_view()}
                         </div>
-                        <div class="almanac-foot">{move||state.date.with(|d|d.as_ref().map(|d|format!("Selected: {}@{}",d.axis,d.tick)).unwrap_or_else(||"Choose a day to inspect the historical date.".into()))}</div>
+                        <div class="almanac-foot"><span><i class="dot"></i>" Historical event"</span><div class="spacer"></div>{move||state.date.with(|d|d.as_ref().map(|d|format!("Selected: {}@{}",d.axis,d.tick)).unwrap_or_else(||"Choose a day to inspect the historical date.".into()))}</div>
                     }.into_any()
                 }
             }}

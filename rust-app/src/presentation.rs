@@ -172,7 +172,7 @@ impl Layout {
     }
 }
 #[component]
-fn Side(right: bool, canvas: bool, title: &'static str, children: Children) -> impl IntoView {
+fn Side(right: bool, canvas: bool, title: &'static str, #[prop(optional_no_strip)] heading: Option<Signal<&'static str>>, children: Children) -> impl IntoView {
     let layout = expect_context::<Layout>();
     let drag = RwSignal::new(None::<(i32, i32, i32)>);
     let name = if right {
@@ -184,7 +184,7 @@ fn Side(right: bool, canvas: bool, title: &'static str, children: Children) -> i
     let direction = if right { -1 } else { 1 };
     view! {
         <aside class=if right {"side right"} else {"side left"}>
-            <div class="side-head"><strong>{title}</strong>
+            <div class="side-head"><strong>{move||heading.map(|h|h.get()).unwrap_or(title)}</strong>
                 <button class="flat icon" aria-label=name title=name
                     aria-expanded=move || layout.visible(right,canvas).to_string()
                     on:click=move |_| layout.toggle(right)><Icon name=icon/></button>
@@ -218,6 +218,8 @@ fn Side(right: bool, canvas: bool, title: &'static str, children: Children) -> i
 pub(crate) fn Frame(
     left_title: &'static str,
     right_title: &'static str,
+    #[prop(optional_no_strip)] left_heading: Option<Signal<&'static str>>,
+    #[prop(optional_no_strip)] right_heading: Option<Signal<&'static str>>,
     left: Children,
     right: Children,
     children: Children,
@@ -234,9 +236,9 @@ pub(crate) fn Frame(
                 if let Some(w)=g.right_width { s.push_str(&format!("--right-width:{}px;",w.clamp(240,300))); }
                 s
              })>
-            <Side right=false canvas=(left_title=="Maps") title=left_title>{left()}</Side>
+            <Side right=false canvas=(left_title=="Maps") title=left_title heading=left_heading>{left()}</Side>
             <main class="main">{children()}</main>
-            <Side right=true canvas=false title=right_title>{right()}</Side>
+            <Side right=true canvas=false title=right_title heading=right_heading>{right()}</Side>
         </div>
     }
 }

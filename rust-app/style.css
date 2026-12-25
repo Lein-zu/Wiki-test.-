@@ -161,3 +161,21 @@
 .atlas-coordinate-tools input[type=number] { width:72px; }
 .atlas-coordinate-tools .controls { gap:5px; }
 .atlas-readout { justify-content:space-between; min-height:28px; }
+
+/* Calendar and chronology use the approved engraved ruler and labeled lanes. */
+.timeline-ruler { background:none; padding:0; border:0; margin-top:18px; }
+.timeline-ruler .ticks { display:block; flex:1; min-width:0; margin-right:11px; }
+.timeline-ruler .ticks span { max-width:90px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.timeline-ruler .ticks span:first-child { transform:none; }
+.timeline-ruler .ticks span:last-child { transform:translateX(-100%); }
+.timeline-track { display:grid; grid-template-columns:94px minmax(0,1fr); border-top:1px solid #e3d8cf; }
+.timeline-track h3 { display:flex; gap:5px; align-items:center; background:var(--paper); font-weight:500; }
+.timeline-track-lanes { min-width:0; padding-right:11px; }
+.timeline-lane { min-height:56px; }
+.timeline-event { top:13px; }
+.timeline-event.instant { top:25px; }
+.timeline-cursor { top:0; }
+.chronology-bar label { font-size:11px; }
+.chronology-bar input { max-width:170px; }
+.chronology .timeline-sheet > .controls input { max-width:130px; }
+@media(max-width:650px) { .timeline-track { grid-template-columns:58px minmax(0,1fr); } }
