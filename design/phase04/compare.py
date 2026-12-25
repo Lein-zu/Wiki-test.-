@@ -1,6 +1,6 @@
 """Capture matched viewport comparisons of production WASM and approved HTML.
-The isolated test bridge supplies the existing synthetic records; native storage
-and the exact vector bridge remain covered by the integration checks.
+The isolated bridge translates approved reference records into the real service
+contracts; vector geometry is created through a disposable native workspace.
 """
 import ast
 import base64
@@ -51,7 +51,7 @@ def pair(tag,proto,prod,width,height):
     report[tag]={"bounds":delta.getbbox(),"width":width,"height":height,
         "changed_pixels":changed,"changed_fraction":changed/(width*height),
         "geometry":geometry,"matching_geometry":[k for k in geometry[0] if geometry[0][k]==geometry[1][k]],
-        "fixture":("approved sample content translated to real record shapes" if tag.startswith(("wiki-","atlas-","timeline-","calendar-")) else "real controls with isolated synthetic service records")}
+        "fixture":("approved sample content translated to real record shapes" if tag.startswith(("wiki-","atlas-","vector-","timeline-","calendar-")) else "real controls with isolated synthetic service records")}
 
 def fixture_override(name, proto, tiles):
     # Test-only translation: the same approved fictional content enters the
@@ -107,6 +107,45 @@ if(cmd==='atlas_tile'){{const tiles={json.dumps(tiles)};return Uint8Array.from(a
         return base.replace("__FIXTURE__",f"if(cmd==='chronology_open')return {{document:{json.dumps(document)},token:'reference',dirty:false,conflict:false,can_undo:false,can_redo:false}};")
     return base.replace("__FIXTURE__","")
 
+def native_vector_fixture(request, proto):
+    # Generate the exact approved territorial path geometry through the native
+    # vector editor's own validated transaction API in its disposable workspace.
+    def native(value):
+        reply=request("atlas_vector",{"request":value})
+        if "failure" in reply:
+            raise RuntimeError("Native reference fixture: "+reply["failure"])
+        return reply
+    view=native({"action":"new","title":"Regional study","extent":{"width":800,"height":460}})
+    map_id=view["map"]
+    doc=json.loads(view["change"]["text"])
+    layer=doc["eras"][0]["roots"][0]
+    era=doc["eras"][0]["id"]
+    def command(cmd):
+        nonlocal view
+        proposal=native({"action":"plan","map":map_id,"expected":view["token"],"era":era,"command":cmd})
+        view=native({"action":"apply","receipt":proposal["token"]})
+    def ink(name, fill, stroke, width, label=True):
+        return {"name":name,"fill":{"kind":"solid","color":fill} if fill else {"kind":"none"},
+                "stroke":{"kind":"solid","color":stroke},"fill_alpha":1,"stroke_alpha":1,"width":width,
+                "units":"map","dash":[],"offset":0,"cap":"round","join":"round",
+                "icon":"circle","label":label,"font":"serif","font_size":15}
+    command({"op":"container","target":{"kind":"layer","id":layer},"value":{"name":"Territories","visible":True,"locked":False}})
+    def create(name, points, fill, stroke, width, closed=True, label=True):
+        knots=[{"p":p,"incoming":None,"outgoing":None} for p in points]
+        command({"op":"create","layer":layer,"name":name,"art":{"kind":"path","rule":"evenodd","contours":[{"closed":closed,"knots":knots}]},"ink":ink(name,fill,stroke,width,label)})
+    for shape in proto.evaluate("initialShapes"):
+        create(shape["name"],shape["points"],shape["fill"],shape["stroke"],1.5)
+    # Same quadratic SVG river, with exact equivalent cubic control points.
+    points=[[364,26],[370,160],[445,238],[495,353],[552,448]]
+    controls=[[394,106],[346,214],[544,262],[446,444]]
+    knots=[{"p":p,"incoming":None,"outgoing":None} for p in points]
+    for j,q in enumerate(controls):
+        knots[j]["outgoing"]=[points[j][k]+2*(q[k]-points[j][k])/3 for k in range(2)]
+        knots[j+1]["incoming"]=[points[j+1][k]+2*(q[k]-points[j+1][k])/3 for k in range(2)]
+    command({"op":"create","layer":layer,"name":"River","art":{"kind":"path","rule":"evenodd","contours":[{"closed":False,"knots":knots}]},"ink":ink("River",None,"#82a8af",5,False)})
+    native({"action":"history","map":map_id,"expected":view["token"],"action_kind":"save"})
+    return map_id
+
 def map_tiles(browser):
     page=browser.new_page(viewport={"width":1000,"height":720},device_scale_factor=1)
     page.goto(ref_url+"/assets/basin-map.svg")
@@ -133,12 +172,18 @@ with sync_playwright() as pw:
             prod.set_default_timeout(12000)
             prod.on("pageerror",lambda e:errors.append(str(e)))
             transport=None
+            vector_id=None
+            vector_fixture_error=None
             proto.goto(ref_url);proto.evaluate("(name)=>navigate(name)",name)
             if name=="vector":
                 transport=subprocess.Popen([root/"rust-app/target/debug/examples/vector_bridge"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
                 def request(command,args):
                     print(json.dumps([command,args]),file=transport.stdin,flush=True)
                     return json.loads(transport.stdout.readline())
+                try:
+                    vector_id=native_vector_fixture(request,proto)
+                except Exception as error:
+                    vector_fixture_error=str(error)
                 prod.expose_function("native",request)
                 prod.add_init_script(bridge("vector_browser_smoke.py")+fixture_override(name,proto,tiles))
             else:
@@ -164,14 +209,15 @@ with sync_playwright() as pw:
                         prod.get_by_label("Map",exact=True).select_option("a"*32)
                         prod.locator(".atlas-svg").wait_for()
                     else:
-                        prod.get_by_text("Vector maps",exact=True).click()
-                        prod.get_by_role("button",name="Practice · Canal districts",exact=True).click()
+                        if vector_fixture_error:
+                            raise RuntimeError(vector_fixture_error)
+                        prod.get_by_label("Map",exact=True).select_option(vector_id)
                         prod.locator(".vector-board").wait_for()
                     if narrow: panel.click()
                     if name=="vector":
                         board=prod.locator(".vector-board")
                         size=board.bounding_box()
-                        board.click(position={"x":size["width"]*0.25,"y":size["height"]*0.5})
+                        board.click(position={"x":size["width"]*0.54,"y":size["height"]*0.48})
                     elif name=="atlas":
                         prod.locator('[data-feature="0"]').first.click()
                 if name=="timeline":

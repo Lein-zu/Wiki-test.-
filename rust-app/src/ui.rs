@@ -667,7 +667,7 @@ pub fn App() -> impl IntoView {
                 <div class="title-center">{route}</div>
                 <div class="window-controls">
                     <button class="flat icon" aria-label="Toggle concentration mode" aria-pressed=move || layout.focused().to_string() on:click=move |_|layout.concentration()><Icon name="focus"/></button>
-                    <button class="flat icon" aria-label="Toggle compact window" aria-pressed=move || layout.preferences.with(|p|p.compact).to_string() on:click=move |_|layout.preferences.update(|p|p.compact=!p.compact)><Icon name="window"/></button>
+                    <button class="flat icon" aria-label="Toggle compact window" aria-pressed=move || layout.preferences.with(|p|p.compact).to_string() on:click=move |_|layout.preferences.update(|p|p.compact = !p.compact)><Icon name="window"/></button>
                 </div>
             </header>
             <div class="menubar">
@@ -724,9 +724,9 @@ pub fn App() -> impl IntoView {
                                     _=>false
                                 } disabled=move || !enabled(name) on:click=move |_| {nav(name);menu.set("");}><Icon name=icon/>{format!("Open {name}")}<div class="spacer"></div><Icon name="arrow"/></button>
                             }).collect_view()}
-                            <button hidden=move || !matches!(menu.get(),"File"|"Commands") || (menu.get()=="Commands"&&! "save article".contains(&query.get().to_lowercase()))
+                            <button hidden=move || !matches!(menu.get(),"File"|"Commands") || (menu.get()=="Commands" && !"save article".contains(&query.get().to_lowercase()))
                                 disabled=move||route()!="Wiki"||editor.busy.get()||editor.draft.with(|d|!d.dirty()||d.id.is_empty()) on:click=move |_|{editor.save();menu.set("");}><Icon name="save"/>"Save article"</button>
-                            <button hidden=move || !matches!(menu.get(),"File"|"Commands") || (menu.get()=="Commands"&&!"new manuscript".contains(&query.get().to_lowercase()))
+                            <button hidden=move || !matches!(menu.get(),"File"|"Commands") || (menu.get()=="Commands" && !"new manuscript".contains(&query.get().to_lowercase()))
                                 disabled=move||editor.locked() on:click=move |_|{nav("Wiki");editor.reset_draft();menu.set("");}><Icon name="plus"/>"New manuscript"</button>
                             <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.back.with(Vec::is_empty) on:click=move |_|{editor.navigate(true);menu.set("");}><Icon name="undo"/>"Back"</button>
                             <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.forward.with(Vec::is_empty) on:click=move |_|{editor.navigate(false);menu.set("");}><Icon name="redo"/>"Forward"</button>
