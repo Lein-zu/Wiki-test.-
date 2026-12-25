@@ -30,8 +30,13 @@ window.__TAURI__.core.invoke = async (cmd,args) => {
   return window.result;
 };
 window.lensUrls = new Set();
+// The map renderer owns other PNG blobs. Count only canvas-encoded lens maps.
+const maps=new WeakSet(), encode=HTMLCanvasElement.prototype.toBlob;
+HTMLCanvasElement.prototype.toBlob=function(done,...args) {
+  return encode.call(this, blob=>{ if(blob) maps.add(blob); done(blob); }, ...args);
+};
 const make=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);
-URL.createObjectURL=b=>{const u=make(b);if(b.type==='image/png')lensUrls.add(u);return u;};
+URL.createObjectURL=b=>{const u=make(b);if(maps.has(b))lensUrls.add(u);return u;};
 URL.revokeObjectURL=u=>{lensUrls.delete(u);revoke(u);};
 """
 csp = json.loads((root/'rust-app/src-tauri/tauri.conf.json').read_text())['app']['security']['csp']
@@ -142,8 +147,9 @@ def lifecycle(browser):
         page.screenshot(path=out/(name+'.png'))
     def compare(name,selector):
         page.wait_for_selector(selector+'[data-lens]')
-        rect=page.locator(selector).bounding_box()
         capture(name+'-glass')
+        rect=page.locator(selector).bounding_box()
+        assert page.evaluate('lensUrls.size') >= 1
         host({'backdrop':'opaque','glass':False})
         quiet()
         capture(name+'-solid')
