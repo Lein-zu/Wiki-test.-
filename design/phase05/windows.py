@@ -85,7 +85,7 @@ def measure(pw, key, index):
         info['lenses'] = page.locator('[data-lens]').count()
         if not index:
             page.screenshot(path=out/(key+'-menu.png'))
-        page.keyboard.press('Escape')
+        page.get_by_role('button',name='Close menu',exact=True).click()
         assert not page.locator('filter[id^="loreforge-lens-"]').count()
         print(key,index,{k: v for k,v in info.items() if k not in ('processes','intervals')},flush=True)
         stats['samples'][key].append(info)

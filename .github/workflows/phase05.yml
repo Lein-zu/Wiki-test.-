@@ -59,16 +59,8 @@ jobs:
           path: baseline
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --target wasm32-unknown-unknown
-      - name: Record formatted sources and validate syntax
-        run: |
-          cd rust-app
-          cargo fmt --all
-          git diff > ../format.patch
-          git restore --worktree .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: formatting
-          path: format.patch
+      - name: Check workspace formatting
+        run: cd rust-app && cargo fmt --all -- --check
       - uses: actions/cache@v4
         with:
           path: |
@@ -116,6 +108,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: actions/cache@v4
         with:
+          save-always: true
           path: |
             ~/.cargo/registry
             target/release
@@ -138,4 +131,28 @@ jobs:
         if: always()
         with:
           name: desktop-materials
+          path: evidence/
+
+  browser:
+    needs: paired
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: paired-release
+          path: paired
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.52.0 pillow==11.2.1
+          python -m playwright install --with-deps chromium
+          python design/phase05/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-materials
           path: evidence/

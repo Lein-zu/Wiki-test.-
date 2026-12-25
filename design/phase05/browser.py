@@ -1,0 +1,267 @@
+"""Paired release WASM with synthetic workspace IPC. This cannot test DWM."""
+import ast
+import functools
+import http.server
+import json
+import statistics
+import threading
+from pathlib import Path
+
+from PIL import Image, ImageChops
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[2]
+out = root / 'evidence'
+out.mkdir(exist_ok=True)
+source = ast.parse((root / 'rust-app/tests/atlas_browser_smoke.py').read_text())
+bridge = next(ast.literal_eval(n.value) for n in source.body if isinstance(n, ast.Assign)
+              and any(isinstance(t, ast.Name) and t.id == 'bridge' for t in n.targets))
+# Only the test page supplies a native response. Force the opaque exterior even
+# with the glass path active to isolate the effect on editor and menu pixels.
+bridge += """
+window.__TAURI_INTERNALS__={};
+window.result={backdrop:'opaque',glass:true};
+const original = window.__TAURI__.core.invoke;
+window.__TAURI__.core.invoke = async (cmd,args) => {
+  if(cmd!=='configure_materials') return original(cmd,args);
+  if(window.failHost) throw Error('Test bridge unavailable');
+  if(!args.enabled) return {backdrop:'disabled',glass:false};
+  if(window.waitHost) await new Promise(resolve=>window.resumeHost=resolve);
+  return window.result;
+};
+window.lensUrls = new Set();
+const make=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);
+URL.createObjectURL=b=>{const u=make(b);if(b.type==='image/png')lensUrls.add(u);return u;};
+URL.revokeObjectURL=u=>{lensUrls.delete(u);revoke(u);};
+"""
+csp = json.loads((root/'rust-app/src-tauri/tauri.conf.json').read_text())['app']['security']['csp']
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header('Content-Security-Policy', csp)
+        super().end_headers()
+    def log_message(self,*args):
+        pass
+
+server = http.server.ThreadingHTTPServer(('127.0.0.1',0),
+    functools.partial(Handler,directory=root/'paired'))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+base = f'http://127.0.0.1:{server.server_port}/'
+report = {'errors': [], 'requests': []}
+
+def open_page(browser,key):
+    page = browser.new_page(viewport={'width':1440,'height':900},device_scale_factor=1)
+    page.add_init_script(bridge)
+    page.set_default_timeout(6000)
+    page.on('pageerror',lambda e:report['errors'].append(str(e)))
+    page.on('request',lambda r:report['requests'].append(r.url)
+            if not r.url.startswith((base,'blob:')) else None)
+    page.goto(base+key+'/')
+    ready(page,key)
+    return page
+
+def ready(page,key):
+    page.wait_for_function('window.phaseReady > 0')
+    if key == 'after':
+        page.wait_for_function("document.documentElement.dataset.backdrop==='opaque'")
+    return round(page.evaluate('phaseReady'),2)
+
+def sample(browser,key):
+    page = open_page(browser,key)
+    first = ready(page,key)
+    times = []
+    for _ in range(7):
+        page.reload()
+        times.append(ready(page,key))
+    page.wait_for_timeout(450)
+    durations = page.evaluate("""async()=>{
+      const frame=()=>new Promise(requestAnimationFrame), samples=[];
+      for(let i=0;i<30;i++){
+        await frame();
+        const t=performance.now();
+        document.querySelector('.menus button').click();
+        await frame();
+        samples.push(+(performance.now()-t).toFixed(2));
+      }
+      return samples;
+    }""")
+    modules = page.evaluate("""async()=>{
+      const frame=()=>new Promise(requestAnimationFrame), samples=[];
+      for(let i=0;i<30;i++){
+        await frame();
+        const t=performance.now();
+        document.querySelectorAll('.modulebar button')[i%2 ? 0 : 6].click();
+        await frame();
+        samples.push(+(performance.now()-t).toFixed(2));
+      }
+      return samples;
+    }""")
+    page.locator('.menus button').first.click()
+    if key=='after':
+        page.wait_for_selector('.dialog[data-lens]')
+    page.wait_for_timeout(500)
+    session=browser.new_browser_cdp_session()
+    def processes():
+        return session.send('SystemInfo.getProcessInfo')['processInfo']
+    start=sum(p['cpuTime'] for p in processes())
+    page.wait_for_timeout(5000)
+    rss,pss=[],[]
+    procs=processes()
+    for proc in procs:
+        try:
+            stats=Path('/proc',str(proc['id']),'smaps_rollup').read_text()
+            rss.append(int(stats.split('Rss:')[1].split()[0]))
+            pss.append(int(stats.split('Pss:')[1].split()[0]))
+        except (OSError,IndexError):
+            continue
+    assert rss
+    info=dict(first_ms=first,reload_ms=times,median_ms=statistics.median(times),
+              menu_ms=durations,menu_p95=sorted(durations)[28],switch_ms=modules,
+              switch_p95=sorted(modules)[28],rss_kib=sum(rss),pss_kib=sum(pss),
+              processes=len(rss),cpu_seconds_5s=round(sum(p['cpuTime'] for p in procs)-start,3))
+    print(key,info,flush=True)
+    return info
+
+def save():
+    (out/'materials.json').write_text(json.dumps(report,indent=2))
+
+def lifecycle(browser):
+    page=open_page(browser,'after')
+    page.on('console',lambda m:print(m.text) if m.type=='error' else None)
+    def quiet():
+        page.wait_for_function("""!document.querySelector('filter[id^="loreforge-lens-"],[data-lens]') &&
+            lensUrls.size===0""")
+    def click(name):
+        page.get_by_role('button',name=name,exact=True).click()
+    def mode(name):
+        page.wait_for_function("n=>document.documentElement.dataset.backdrop===n",arg=name)
+    def host(state):
+        page.evaluate("""s=>{window.result=s; window.dispatchEvent(new Event('focus'));}""",state)
+    def capture(name):
+        page.mouse.move(2,2)
+        page.wait_for_timeout(330)
+        page.screenshot(path=out/(name+'.png'))
+    def compare(name,selector):
+        page.wait_for_selector(selector+'[data-lens]')
+        rect=page.locator(selector).bounding_box()
+        capture(name+'-glass')
+        host({'backdrop':'opaque','glass':False})
+        quiet()
+        capture(name+'-solid')
+        assert rect==page.locator(selector).bounding_box()
+        a,b=[Image.open(out/(name+'-'+suffix+'.png')).convert('RGB') for suffix in ('glass','solid')]
+        diff=ImageChops.difference(a,b)
+        diff.save(out/(name+'-delta.png'))
+        bounds=diff.getbbox()
+        print(name,'diff',bounds,'rect',rect,flush=True)
+        assert bounds and bounds[0]>=rect['x']-1 and bounds[1]>=rect['y']-1
+        assert bounds[2]<=rect['x']+rect['width']+1 and bounds[3]<=rect['y']+rect['height']+1
+        report[name]=dict(bounds=bounds,rect=rect)
+        host({'backdrop':'opaque','glass':True})
+    page.wait_for_timeout(400)
+    quiet()
+    click('File')
+    compare('menu','.production-command .dialog')
+    click('Close menu')
+    quiet()
+    for name in ('Help','Edit'):
+        click(name)
+        page.wait_for_selector('.dialog[data-lens]')
+        click('Close menu')
+        quiet()
+    for name in ('View','Commands'):
+        if name=='View':
+            click(name)
+        else:
+            page.locator('.command-key').click()
+        page.wait_for_selector('.dialog')
+        page.wait_for_timeout(150)
+        quiet()
+        click('Close menu')
+    # The CSS disclosure test uses a synthetic native acknowledgment only.
+    host({'backdrop':'mica','glass':True})
+    mode('mica')
+    assert page.evaluate("""getComputedStyle(document.body).backgroundColor==='rgba(0, 0, 0, 0)' &&
+         getComputedStyle(document.querySelector('.titlebar')).backgroundColor.includes('0.76')""")
+    page.evaluate("window.failHost=true;window.dispatchEvent(new Event('focus'))")
+    mode('unavailable')
+    assert page.evaluate("getComputedStyle(document.querySelector('.titlebar')).backgroundColor==='rgb(250, 248, 251)'")
+    page.evaluate("window.failHost=false")
+    host({'backdrop':'opaque','glass':True})
+    mode('opaque')
+    click('Atlas')
+    page.get_by_label('Map',exact=True).select_option('a'*32)
+    page.wait_for_selector('.atlas-svg')
+    page.wait_for_timeout(500)
+    dismiss=page.get_by_role('button',name='Dismiss message',exact=True)
+    if dismiss.is_visible() and dismiss.is_enabled():
+        dismiss.click()
+    compare('instruments','.map-tools.floating')
+    click('Zoom in')
+    click('Fit map')
+    page.wait_for_selector('.map-tools[data-lens]')
+    for option in [{'forced_colors':'active'},{'reduced_motion':'reduce'}]:
+        page.emulate_media(**option)
+        mode('disabled')
+        quiet()
+        page.emulate_media(forced_colors='none',reduced_motion='no-preference')
+        page.wait_for_selector('.map-tools[data-lens]')
+    click('Wiki')
+    quiet()
+    click('Settings')
+    click('Accessibility')
+    switch=page.get_by_role('checkbox',name='Opaque surfaces')
+    switch.evaluate('e=>e.click()')
+    mode('disabled')
+    quiet()
+    page.reload()
+    mode('disabled')
+    click('Settings')
+    click('Accessibility')
+    assert switch.is_checked()
+    switch.evaluate('e=>e.click()')
+    mode('opaque')
+    page.evaluate("window.waitHost=true;window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function('!!window.resumeHost')
+    switch.evaluate('e=>e.click()')
+    page.evaluate("window.waitHost=false;window.resumeHost()")
+    mode('disabled')
+    quiet()
+    switch.evaluate('e=>e.click()')
+    mode('opaque')
+    page.evaluate("""async () => {
+      for(let i=0;i<40;i++){
+        document.querySelector('.menus button').click();
+        await new Promise(requestAnimationFrame);
+        document.querySelector('.dialog header button').click();
+        await new Promise(requestAnimationFrame);
+      }
+    }""")
+    page.wait_for_timeout(350)
+    quiet()
+    report['lifecycle']='passed'
+
+try:
+    with sync_playwright() as pw:
+        for name in ['before','after']:
+            browser=pw.chromium.launch()
+            report['chromium']=browser.version
+            report[name]=sample(browser,name)
+            browser.close()
+            save()
+        browser=pw.chromium.launch()
+        page=open_page(browser,'before')
+        page.wait_for_timeout(400)
+        page.screenshot(path=out/'previous.png')
+        page.close()
+        page=open_page(browser,'after')
+        page.wait_for_timeout(400)
+        page.screenshot(path=out/'current.png')
+        pixels=[Image.open(out/(f+'.png')).convert('RGB') for f in ('previous','current')]
+        report['opaque_delta']=ImageChops.difference(*pixels).getbbox()
+        page.close()
+        lifecycle(browser)
+        browser.close()
+        assert not report['opaque_delta'] and not report['errors'] and not report['requests'], report
+finally:
+    save()
+    server.shutdown()

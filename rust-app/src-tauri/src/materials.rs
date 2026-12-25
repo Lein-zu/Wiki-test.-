@@ -55,7 +55,9 @@ mod tests {
 
     impl Surface for Mock {
         fn backdrop(&self, mica: bool) -> bool {
-            self.calls.borrow_mut().push(if mica { "mica" } else { "off" });
+            self.calls
+                .borrow_mut()
+                .push(if mica { "mica" } else { "off" });
             self.fail != "dwm"
         }
         fn transparent(&self, transparent: bool) -> bool {

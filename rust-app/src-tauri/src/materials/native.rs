@@ -4,7 +4,6 @@ use std::mem::size_of;
 use std::ptr::{from_mut, from_ref};
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller2, COREWEBVIEW2_COLOR};
 use windows::core::Interface;
-use windows::UI::ViewManagement::{AccessibilitySettings, UISettings};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
     DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DwmIsCompositionEnabled,
@@ -13,6 +12,7 @@ use windows::Win32::Graphics::Dwm::{
 };
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_REMOTESESSION};
+use windows::UI::ViewManagement::{AccessibilitySettings, UISettings};
 
 struct Desktop {
     hwnd: HWND,
@@ -76,18 +76,16 @@ impl Surface for Desktop {
     }
 }
 
-pub(super) async fn configure(
-    window: tauri::WebviewWindow,
-    enabled: bool,
-) -> (&'static str, bool) {
+pub(super) async fn configure(window: tauri::WebviewWindow, enabled: bool) -> (&'static str, bool) {
     let fallback = ("unavailable", false);
     let (tx, rx) = oneshot::channel();
     let owner = window.clone();
     let scheduled = window.with_webview(move |view| {
         let result = match (owner.hwnd(), view.controller().cast()) {
-            (Ok(hwnd), Ok(controller)) => {
-                super::apply(&Desktop { hwnd, controller }, enabled && preferences_allow())
-            }
+            (Ok(hwnd), Ok(controller)) => super::apply(
+                &Desktop { hwnd, controller },
+                enabled && preferences_allow(),
+            ),
             _ => fallback,
         };
         let _ = tx.send(result);
