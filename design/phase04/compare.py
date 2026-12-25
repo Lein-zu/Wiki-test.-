@@ -98,11 +98,12 @@ if(cmd==='atlas_tile'){{const tiles={json.dumps(tiles)};return Uint8Array.from(a
         months=proto.evaluate("months")
         colors=["#8b9c78","#8b70a5","#bc897f","#b59c67"]
         def exact(tick): return {"kind":"exact","date":{"kind":"moment","moment":{"axis":"basin","tick":str(tick)}}}
-        timeline=[{"id":f"event-{i}","title":e["name"],"description":e["detail"],"axis":"basin","track":lanes[e["lane"]],"category":e["kind"],"color":colors[e["lane"]],"occurrence":({"kind":"instant","at":exact(e["year"]*360)} if e["from"]==e["to"] else {"kind":"span","start":exact(e["from"]*360),"end":exact(e["to"]*360)})} for i,e in enumerate(items)]
+        timeline=[{"id":f"event-{i}","title":e["name"],"description":e["detail"],"axis":"basin","track":lanes[e["lane"]],"category":e["kind"].lower(),"color":colors[e["lane"]],"occurrence":({"kind":"instant","at":exact(e["year"]*360)} if e["from"]==e["to"] else {"kind":"span","start":exact(e["from"]*360),"end":exact(e["to"]*360)})} for i,e in enumerate(items)]
         if name=="calendar":
             timeline.extend({"id":f"day-{day}","title":label,"axis":"basin","track":"Observances","occurrence":{"kind":"instant","at":exact(432*360+60+day-1)}} for day,label in [(7,"Market gathering"),(17,"River blessing"),(25,"Council day")])
         calendar={"id":"basin","name":"Basin Reckoning","axis":"basin","year_zero":True,"rules":[{"id":"accord","anchor":str(432*360+60),"anchor_year":432,"anchor_day":61,"ticks_per_day":1,"weekdays":["Sun","Moon","Reed","Stone","River","Wind","Rest"],"anchor_weekday":(432*360+60)%7,"patterns":[[{"name":m,"kind":"month","days":30,"advances_week":True} for m in months]],"cycle":[0]}]}
-        document={"version":1,"calendars":[calendar],"events":timeline}
+        categories=[{"id":e["kind"].lower(),"name":e["kind"],"color":colors[e["lane"]]} for e in items]
+        document={"version":1,"calendars":[calendar],"events":timeline,"categories":categories}
         return base.replace("__FIXTURE__",f"if(cmd==='chronology_open')return {{document:{json.dumps(document)},token:'reference',dirty:false,conflict:false,can_undo:false,can_redo:false}};")
     return base.replace("__FIXTURE__","")
 
@@ -155,7 +156,10 @@ with sync_playwright() as pw:
                     panel=prod.get_by_role("button",name="Toggle explorer",exact=True)
                     if narrow: panel.click()
                     if name=="wiki":
-                        prod.locator(".metadata-article-row button").filter(has_text="The Sere Basin").click()
+                        article=prod.locator(".metadata-article-row button").filter(has_text="The Sere Basin")
+                        article.click()
+                        prod.locator(".metadata-article-row button").filter(has_text="Vesper").click()
+                        article.click()
                     elif name=="atlas":
                         prod.get_by_label("Map",exact=True).select_option("a"*32)
                         prod.locator(".atlas-svg").wait_for()
@@ -164,6 +168,12 @@ with sync_playwright() as pw:
                         prod.get_by_role("button",name="Practice · Canal districts",exact=True).click()
                         prod.locator(".vector-board").wait_for()
                     if narrow: panel.click()
+                    if name=="vector":
+                        board=prod.locator(".vector-board")
+                        size=board.bounding_box()
+                        board.click(position={"x":size["width"]*0.25,"y":size["height"]*0.5})
+                    elif name=="atlas":
+                        prod.locator('[data-feature="0"]').first.click()
                 if name=="timeline":
                     prod.get_by_label("From tick",exact=True).fill(str(370*360))
                     prod.get_by_label("To tick",exact=True).fill(str(510*360))
@@ -173,6 +183,9 @@ with sync_playwright() as pw:
                     prod.locator(".calendar-grid .day:not(.blank)").filter(has_text="17").first.click()
                 prod.wait_for_timeout(500)
                 proto.wait_for_timeout(500)
+                dismiss=prod.get_by_role("button",name="Dismiss message",exact=True)
+                if dismiss.is_visible() and dismiss.is_enabled(): dismiss.click()
+                for pg in (proto,prod): pg.evaluate("document.querySelectorAll('.stage').forEach(e=>e.scrollTop=0)")
                 pair(tag,proto,prod,width,height)
                 if width==1440:
                     # Concentration mode uses the real controls in both renderers.

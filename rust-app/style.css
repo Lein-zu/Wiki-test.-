@@ -179,3 +179,14 @@
 .chronology-bar input { max-width:170px; }
 .chronology .timeline-sheet > .controls input { max-width:130px; }
 @media(max-width:650px) { .timeline-track { grid-template-columns:58px minmax(0,1fr); } }
+
+.tabs { min-height:39px; }
+.article-content > h1:first-child + p:has(>em:only-child) {
+    font:italic 16px/1.5 var(--editor); color:#7c6e74; margin-top:13px;
+}
+.article-content > h1:first-child + p:has(>em:only-child)::after {
+    content:"✦"; font:13px var(--font); text-align:center; color:#ab997c;
+    display:block; margin:22px 0 24px;
+    background:linear-gradient(#ded4c7,#ded4c7) left center/calc(50% - 12px) 1px no-repeat,
+               linear-gradient(#ded4c7,#ded4c7) right center/calc(50% - 12px) 1px no-repeat;
+}

@@ -231,6 +231,7 @@ pub(crate) fn Frame(
     children: Children,
 ) -> impl IntoView {
     let layout = expect_context::<Layout>();
+    let is_canvas = left_title == "Maps";
     view! {
         <div class="workbench" class:left-closed=move || layout.closed(false) || (left_title=="Maps" && layout.canvas_focus.get())
              class:right-closed=move || layout.closed(true)
@@ -242,7 +243,7 @@ pub(crate) fn Frame(
                 if let Some(w)=g.right_width { s.push_str(&format!("--right-width:{}px;",w.clamp(240,300))); }
                 s
              })>
-            <Side right=false canvas=(left_title=="Maps") title=left_title heading=left_heading>{left()}</Side>
+            <Side right=false canvas=is_canvas title=left_title heading=left_heading>{left()}</Side>
             <main class="main">{children()}</main>
             <Side right=true canvas=false title=right_title heading=right_heading>{right()}</Side>
         </div>

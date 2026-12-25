@@ -163,7 +163,7 @@ pub(super) fn TutorialControls(
         <crate::presentation::Frame left_title="Walkthrough" right_title="Practice guide"
             left=Box::new(move||view!{
                 <Show when=move||welcome.get()>
-                    <div class="section"><span class="eyebrow">"Getting started"</span><div class="tree">{INTRO.iter().enumerate().map(|(i,(label,_,_,icon))|view!{<button class:active=move||step.get()==i on:click=move |_|step.set(i)><crate::presentation::Icon name=(match *icon{"workspace"=>"folder","wiki"=>"book","atlas"=>"map",_=>"timeline"})/>{*label}</button>}).collect_view()}</div></div>
+                    <div class="section"><span class="eyebrow">"Getting started"</span><div class="tree">{INTRO.iter().enumerate().map(|(i,(label,_,_,icon))|{let glyph=match *icon{"workspace"=>"folder","wiki"=>"book","atlas"=>"map",_=>"timeline"};view!{<button class:active=move||step.get()==i on:click=move |_|step.set(i)><crate::presentation::Icon name=glyph/>{*label}</button>}}).collect_view()}</div></div>
                 </Show>
                 <div class="tree" hidden=move||welcome.get()>{TOPICS.iter().enumerate().map(|(i,(title,_))|view!{<button class:active=move||topic.get()==i on:click=move |_|{dismiss_welcome();open.set(true);topic.set(i);}>{*title}</button>}).collect_view()}</div>}.into_any())
             right=Box::new(move||view!{
