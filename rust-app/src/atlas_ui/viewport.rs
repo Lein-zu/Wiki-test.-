@@ -704,30 +704,17 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
         })
     };
     view! {
-        <div class="controls atlas-tools">
-            <button aria-label="Zoom out" on:click=move |_| scale(0.8)>"−"</button>
-            <button aria-label="Zoom in" on:click=move |_| scale(1.25)>"+"</button>
-            <button on:click=move |_| if let Some(map) = state.map() {
-                state.camera.update(|cam| cam.fit(map.map.raster));
-            }>"Fit map"</button>
-            <label><input type="checkbox" prop:checked=move || labels.get()
-                on:change=move |ev| labels.set(event_target_checked(&ev))/>"Map labels"</label>
-            <form class="controls" on:submit=move |ev| {
-                ev.prevent_default();
-                if let Some(point) = coords() { state.center(point); state.cursor.set(Some(point)); }
-                else { state.editor.message.set("Enter X and Y inside the map.".into()); }
-            }>
-                <label>"X" <input type="number" step="any" prop:value=move || x.get()
-                    on:input=move |ev| x.set(event_target_value(&ev))/></label>
-                <label>"Y" <input type="number" step="any" prop:value=move || y.get()
-                    on:input=move |ev| y.set(event_target_value(&ev))/></label>
-                <button>"Go to coordinates"</button>
-                <button type="button" disabled=move || state.editor.busy.get()
-                    on:click=move |_| {
-                        if let Some(point) = coords() { pick(state, point, None); state.center(point); }
-                        else { state.editor.message.set("Enter X and Y inside the map.".into()); }
-                    }>"Use point"</button>
-            </form>
+        <div class="map-tools floating" aria-label="Map instruments">
+            <button class="icon" aria-label=move || if matches!(state.measurement.get(),Measurement::Off){"Measure distance"}else{"Stop measuring"} title="Measure distance"
+                aria-pressed=move || (!matches!(state.measurement.get(),Measurement::Off)).to_string()
+                disabled=move || state.sketch.with(Option::is_some) on:click=move |_| {
+                    state.topology.set(Topology::Select);
+                    state.measurement.update(|mode| *mode=if matches!(mode,Measurement::Off){Measurement::Start}else{Measurement::Off});
+                }><crate::presentation::Icon name="ruler"/></button>
+            <span class="tool-sep"></span>
+            <button class="icon" aria-label="Zoom in" title="Zoom in" on:click=move |_| scale(1.25)><crate::presentation::Icon name="plus"/></button>
+            <button class="icon" aria-label="Zoom out" title="Zoom out" on:click=move |_| scale(0.8)><crate::presentation::Icon name="minus"/></button>
+            <button class="icon" aria-label="Fit map" title="Fit map" on:click=move |_| if let Some(map)=state.map(){state.camera.update(|cam|cam.fit(map.map.raster));}><crate::presentation::Icon name="focus"/></button>
         </div>
         <div class="atlas-viewport" node_ref=container tabindex="0" role="region"
             aria-label="Interactive map. Drag or use arrow keys to pan. Use plus and minus to zoom."
@@ -837,14 +824,31 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             </svg>
             <div class="compass-overlay"><crate::presentation::kit::Compass/></div>
         </div>
+        <details class="atlas-coordinate-tools" open=move || state.sketch.with(Option::is_some)||!matches!(state.measurement.get(),Measurement::Off)>
+            <summary>"Coordinates and labels"</summary>
+            <label><input type="checkbox" prop:checked=move || labels.get()
+                on:change=move |ev| labels.set(event_target_checked(&ev))/>"Map labels"</label>
+            <form class="controls" on:submit=move |ev| {
+                ev.prevent_default();
+                if let Some(point) = coords() { state.center(point); state.cursor.set(Some(point)); }
+                else { state.editor.message.set("Enter X and Y inside the map.".into()); }
+            }>
+                <label>"X" <input type="number" step="any" prop:value=move || x.get()
+                    on:input=move |ev| x.set(event_target_value(&ev))/></label>
+                <label>"Y" <input type="number" step="any" prop:value=move || y.get()
+                    on:input=move |ev| y.set(event_target_value(&ev))/></label>
+                <button>"Go to coordinates"</button>
+                <button type="button" disabled=move || state.editor.busy.get()
+                    on:click=move |_| {
+                        if let Some(point) = coords() { pick(state, point, None); state.center(point); }
+                        else { state.editor.message.set("Enter X and Y inside the map.".into()); }
+                    }>"Use point"</button>
+            </form>
+        </details>
         <div class="controls atlas-readout">
-            <button disabled=move || state.sketch.with(Option::is_some) on:click=move |_| {
-                state.topology.set(Topology::Select);
-                state.measurement.update(|mode| *mode = if matches!(mode, Measurement::Off) { Measurement::Start } else { Measurement::Off });
-            }>{move || if matches!(state.measurement.get(), Measurement::Off) { "Measure distance" } else { "Stop measuring" }}</button>
             <span>{move || state.cursor.get().map(|[x, y]| format!("X {x:.2} · Y {y:.2}"))}</span>
             <span>{move || format!("{:.0}%", state.camera.get().zoom * 100.0)}</span>
-            <span>{move || state.open.with(|m| m.as_ref().map(|m| {
+            <span class="atlas-scale">{move || state.open.with(|m| m.as_ref().map(|m| {
                 let scale = m.map.units_per_pixel;
                 let unit = &m.map.unit;
                 format!("100 screen px ≈ {:.3} {unit}", 100.0 * scale / state.camera.get().zoom)

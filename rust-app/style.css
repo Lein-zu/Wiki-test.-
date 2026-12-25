@@ -155,3 +155,9 @@
 
 .article-content > h1:first-child { margin: 0 0 24px; }
 .tutorial-detail { width: 100%; }
+
+.atlas-coordinate-tools { flex:none; padding:5px 12px; border-top:1px solid #b7ac95; background:#f6efe2; font-size:11px; }
+.atlas-coordinate-tools summary { cursor:pointer; }
+.atlas-coordinate-tools input[type=number] { width:72px; }
+.atlas-coordinate-tools .controls { gap:5px; }
+.atlas-readout { justify-content:space-between; min-height:28px; }

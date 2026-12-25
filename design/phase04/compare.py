@@ -3,6 +3,9 @@ The isolated test bridge supplies the existing synthetic records; native storage
 and the exact vector bridge remain covered by the integration checks.
 """
 import ast
+import base64
+import io
+import math
 import functools
 import http.server
 import json
@@ -45,10 +48,79 @@ def pair(tag,proto,prod,width,height):
     geometry=[bounds(proto),bounds(prod)]
     report[tag]={"bounds":delta.getbbox(),"width":width,"height":height,
         "geometry":geometry,"matching_geometry":[k for k in geometry[0] if geometry[0][k]==geometry[1][k]],
-        "fixture":"synthetic service records, not identical to prototype"}
+        "fixture":("approved sample content translated to real record shapes" if tag.startswith(("wiki-","atlas-","timeline-","calendar-")) else "real controls with isolated synthetic service records")}
+
+def fixture_override(name, proto, tiles):
+    # Test-only translation: the same approved fictional content enters the
+    # production renderer through service response contracts, never production files.
+    base = """
+const phase04Original=window.__TAURI__.core.invoke;
+window.__TAURI__.core.invoke=async(cmd,args)=>{
+    if(cmd==='workspace')return [{generation:1,path:'/worlds/Sere Basin',is_default:true,is_git:false,git:null,git_note:null},null];
+    __FIXTURE__
+    return phase04Original(cmd,args);
+};
+"""
+    if name == "wiki":
+        articles=proto.evaluate(r"""() => Object.fromEntries(Object.entries(articles).map(([id,a])=>{
+            const doc=new DOMParser().parseFromString(a.html,'text/html');
+            for(const link of doc.querySelectorAll('a[data-action]'))link.replaceWith(document.createTextNode('[['+link.textContent+']]'));
+            const content=[...doc.body.children].map(el=>el.tagName==='H2'?'## '+el.textContent:el.tagName==='BLOCKQUOTE'?'> '+el.textContent:el.textContent).join('\n\n');
+            return [id,{title:a.title,body:'# '+a.title+'\n\n*'+a.sub+'*\n\n'+content}];
+        }))""")
+        # Use the same article titles, aliases and actual Markdown text; the
+        # existing sanitizer/resolver still renders the result.
+        return base.replace("__FIXTURE__",f"""
+const entries={json.dumps(articles)};
+if(cmd==='list_articles')return Object.keys(entries);
+if(cmd==='article_catalog')return Object.entries(entries).map(([id,a])=>({{id,title:a.title,aliases:[],stable:null,excerpt:a.title}}));
+if(cmd==='open_article')return {{id:args.id,body:entries[args.id].body}};
+if(cmd==='backlinks')return args.id==='sere-basin'?['vesper','ash-ridge']:[];
+""")
+    if name == "atlas":
+        places=proto.evaluate("atlasPlaces")
+        coords=[[513,283],[242,230],[557,146],[654,345],[364,486]]
+        layers=[{"id":"territories","name":"Territories","visible":True},{"id":"settlements","name":"Settlements","visible":True},{"id":"roads","name":"Trade roads","visible":True}]
+        features={str(i):{"name":p,"layer":"settlements","style":{"stroke":"#897c68","fill":"#7d5ba6","width":2,"label":True,"icon":"circle","stroke_opacity":1,"opacity":1},"shape":{"kind":"marker","coordinates":str(i)}} for i,p in enumerate(places)}
+        record={"version":1,"id":"a"*32,"asset":"a"*32,"title":"Sere Basin","raster":{"width":1000,"height":720},"unit":"km","units_per_pixel":1.2,"eras":[{"id":"present","name":"432 BR","layers":layers,"vertices":dict(zip(features,coords)),"features":features,"next_id":len(features)+1}],"next_era":1}
+        return base.replace("__FIXTURE__",f"""
+const sample={json.dumps(record)};
+if(cmd==='atlas_maps')return [{{id:sample.id,title:sample.title,recovery:false,saved:true}}];
+if(cmd==='atlas_open')return {{map:sample,token:'reference',dirty:false,conflict:false,can_undo:false,can_redo:false}};
+if(cmd==='atlas_tile'){{const tiles={json.dumps(tiles)};return Uint8Array.from(atob(tiles[[args.z,args.x,args.y].join(':')]),s=>s.charCodeAt(0)).buffer;}}
+""")
+    if name in ("timeline","calendar"):
+        items=proto.evaluate("events")
+        lanes=proto.evaluate("laneNames")
+        months=proto.evaluate("months")
+        colors=["#8b9c78","#8b70a5","#bc897f","#b59c67"]
+        def exact(tick): return {"kind":"exact","date":{"kind":"moment","moment":{"axis":"basin","tick":str(tick)}}}
+        timeline=[{"id":f"event-{i}","title":e["name"],"description":e["detail"],"axis":"basin","track":lanes[e["lane"]],"category":e["kind"],"color":colors[e["lane"]],"occurrence":({"kind":"instant","at":exact(e["year"]*360)} if e["from"]==e["to"] else {"kind":"span","start":exact(e["from"]*360),"end":exact(e["to"]*360)})} for i,e in enumerate(items)]
+        if name=="calendar":
+            timeline.extend({"id":f"day-{day}","title":label,"axis":"basin","track":"Observances","occurrence":{"kind":"instant","at":exact(432*360+60+day-1)}} for day,label in [(7,"Market gathering"),(17,"River blessing"),(25,"Council day")])
+        calendar={"id":"basin","name":"Basin Reckoning","axis":"basin","year_zero":True,"rules":[{"id":"accord","anchor":str(432*360+60),"anchor_year":432,"anchor_day":61,"ticks_per_day":1,"weekdays":["Sun","Moon","Reed","Stone","River","Wind","Rest"],"anchor_weekday":(432*360+60)%7,"patterns":[[{"name":m,"kind":"month","days":30,"advances_week":True} for m in months]],"cycle":[0]}]}
+        document={"version":1,"calendars":[calendar],"events":timeline}
+        return base.replace("__FIXTURE__",f"if(cmd==='chronology_open')return {{document:{json.dumps(document)},token:'reference',dirty:false,conflict:false,can_undo:false,can_redo:false}};")
+    return base.replace("__FIXTURE__","")
+
+def map_tiles(browser):
+    page=browser.new_page(viewport={"width":1000,"height":720},device_scale_factor=1)
+    page.goto(ref_url+"/assets/basin-map.svg")
+    page.evaluate("document.documentElement.setAttribute('width','1000');document.documentElement.setAttribute('height','720')")
+    picture=Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+    page.close()
+    result={}
+    for z in range(3):
+        level=picture.resize((math.ceil(1000/2**z),math.ceil(720/2**z)),Image.Resampling.LANCZOS)
+        for y in range(math.ceil(level.height/256)):
+            for x in range(math.ceil(level.width/256)):
+                tile=level.crop((x*256,y*256,min((x+1)*256,level.width),min((y+1)*256,level.height)))
+                buf=io.BytesIO();tile.save(buf,format="PNG");result[f"{z}:{x}:{y}"]=base64.b64encode(buf.getvalue()).decode()
+    return result
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(args=["--disable-partial-raster"])
+    tiles=map_tiles(browser)
     for name in ["wiki","atlas","vector","timeline","calendar","workspace","settings","onboarding"]:
         for width,height in [(1440,900),(1120,760),(900,640)]:
             tag=f"{name}-{width}"
@@ -56,16 +128,16 @@ with sync_playwright() as pw:
             prod=browser.new_page(viewport={"width":width,"height":height},device_scale_factor=1)
             prod.on("pageerror",lambda e:errors.append(str(e)))
             transport=None
+            proto.goto(ref_url);proto.evaluate("(name)=>navigate(name)",name)
             if name=="vector":
                 transport=subprocess.Popen([root/"rust-app/target/debug/examples/vector_bridge"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
                 def request(command,args):
                     print(json.dumps([command,args]),file=transport.stdin,flush=True)
                     return json.loads(transport.stdout.readline())
                 prod.expose_function("native",request)
-                prod.add_init_script(bridge("vector_browser_smoke.py"))
+                prod.add_init_script(bridge("vector_browser_smoke.py")+fixture_override(name,proto,tiles))
             else:
-                prod.add_init_script(bridge("chronology_browser_smoke.py" if name in ["calendar","timeline","atlas"] else "atlas_browser_smoke.py"))
-            proto.goto(ref_url);proto.evaluate("(name)=>navigate(name)",name)
+                prod.add_init_script(bridge("chronology_browser_smoke.py" if name in ["calendar","timeline","atlas"] else "atlas_browser_smoke.py")+fixture_override(name,proto,tiles))
             prod.goto(app_url)
             try:
                 prod.locator(".modulebar button").first.wait_for()
@@ -79,7 +151,7 @@ with sync_playwright() as pw:
                     panel=prod.get_by_role("button",name="Toggle explorer",exact=True)
                     if narrow: panel.click()
                     if name=="wiki":
-                        prod.locator(".metadata-article-row button").first.click()
+                        prod.locator(".metadata-article-row button").filter(has_text="The Sere Basin").click()
                     elif name=="atlas":
                         prod.get_by_label("Map",exact=True).select_option("a"*32)
                         prod.locator(".atlas-svg").wait_for()
@@ -88,6 +160,13 @@ with sync_playwright() as pw:
                         prod.get_by_role("button",name="Practice · Canal districts",exact=True).click()
                         prod.locator(".vector-board").wait_for()
                     if narrow: panel.click()
+                if name=="timeline":
+                    prod.get_by_label("From tick",exact=True).fill(str(370*360))
+                    prod.get_by_label("To tick",exact=True).fill(str(510*360))
+                    prod.get_by_role("button",name="Go to range",exact=True).click()
+                    prod.locator(".timeline-event").filter(has_text="River Accord").click()
+                if name=="calendar":
+                    prod.locator(".calendar-grid .day:not(.blank)").filter(has_text="17").first.click()
                 prod.wait_for_timeout(500)
                 proto.wait_for_timeout(500)
                 pair(tag,proto,prod,width,height)

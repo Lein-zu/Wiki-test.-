@@ -165,7 +165,7 @@ pub(super) fn TutorialControls(
                 </Show>
                 <div class="tree" hidden=move||welcome.get()>{TOPICS.iter().enumerate().map(|(i,(title,_))|view!{<button class:active=move||topic.get()==i on:click=move |_|{dismiss_welcome();open.set(true);topic.set(i);}>{*title}</button>}).collect_view()}</div>}.into_any())
             right=Box::new(move||view!{
-                <Show when=move||welcome.get()><div class="section stack"><span class="eyebrow">"Your first steps"</span>{["Open a world","Create a manuscript","Inspect a place","Select an event"].into_iter().enumerate().map(|(i,label)|view!{<div class="row"><span class="step-circle" class:complete=move||step.get()>i>{i+1}</span><span>{label}</span></div>}).collect_view()}</div></Show>
+                <Show when=move||welcome.get()><div class="section stack"><span class="eyebrow">"Your first steps"</span>{["Open a world","Create a manuscript","Inspect a place","Select an event"].into_iter().enumerate().map(|(i,label)|view!{<div class="row"><span class="step-circle" class:complete=move||{step.get()>i}>{i+1}</span><span>{label}</span></div>}).collect_view()}</div></Show>
                 <div class="section stack"><span class="eyebrow">"Sample world"</span><p class="hint">"Exercises use fictional Sere Basin data in a separate workspace. Your own files are preserved."</p></div>}.into_any())>
             <div class="module-toolbar"><span class="crumb">"Onboarding / "<b>"Practice world"</b></span><div class="spacer"></div>
                 <button class="flat" hidden=move||!welcome.get() on:click=move |_|{dismiss_welcome();editor.auxiliary.set("");}><crate::presentation::Icon name="arrow"/>"Skip onboarding"</button></div>
