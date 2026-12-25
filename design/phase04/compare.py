@@ -7,6 +7,7 @@ import functools
 import http.server
 import json
 import threading
+import subprocess
 from pathlib import Path
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
@@ -33,16 +34,35 @@ with sync_playwright() as pw:
             proto=browser.new_page(viewport={"width":width,"height":height},device_scale_factor=1)
             prod=browser.new_page(viewport={"width":width,"height":height},device_scale_factor=1)
             prod.on("pageerror",lambda e:errors.append(str(e)))
-            prod.add_init_script(bridge("chronology_browser_smoke.py" if name in ["calendar","timeline","atlas"] else "atlas_browser_smoke.py"))
+            transport=None
+            if name=="vector":
+                transport=subprocess.Popen([root/"rust-app/target/debug/examples/vector_bridge"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+                def request(command,args):
+                    print(json.dumps([command,args]),file=transport.stdin,flush=True)
+                    return json.loads(transport.stdout.readline())
+                prod.expose_function("native",request)
+                prod.add_init_script(bridge("vector_browser_smoke.py"))
+            else:
+                prod.add_init_script(bridge("chronology_browser_smoke.py" if name in ["calendar","timeline","atlas"] else "atlas_browser_smoke.py"))
             proto.goto(ref_url);proto.evaluate("(name)=>navigate(name)",name)
             prod.goto(app_url)
             try:
                 prod.locator(".modulebar button").first.wait_for()
                 prod.get_by_role("button",name={"calendar":"Calendars"}.get(name,name.capitalize()),exact=True).click()
-                if width>1000 and name=="wiki":
-                    prod.locator(".metadata-article-row button").first.click()
-                if width>1000 and name=="atlas":
-                    prod.get_by_label("Map",exact=True).select_option("a"*32)
+                if name in ["wiki","atlas","vector"]:
+                    narrow=width<=1000
+                    panel=prod.get_by_role("button",name="Toggle explorer",exact=True)
+                    if narrow: panel.click()
+                    if name=="wiki":
+                        prod.locator(".metadata-article-row button").first.click()
+                    elif name=="atlas":
+                        prod.get_by_label("Map",exact=True).select_option("a"*32)
+                        prod.locator(".atlas-svg").wait_for()
+                    else:
+                        prod.get_by_text("Vector maps",exact=True).click()
+                        prod.get_by_role("button",name="Practice · Canal districts",exact=True).click()
+                        prod.locator(".vector-board").wait_for()
+                    if narrow: panel.click()
                 prod.wait_for_timeout(500)
                 proto.wait_for_timeout(500)
                 for side,pg in [("reference",proto),("production",prod)]:
@@ -59,6 +79,8 @@ with sync_playwright() as pw:
                 prod.screenshot(path=out/f"{tag}-production-error.png")
             finally:
                 proto.close();prod.close()
+                if transport:
+                    transport.stdin.close();transport.wait(timeout=10)
     browser.close()
 ref.shutdown();app.shutdown()
 (out/"phase04-report.json").write_text(json.dumps({"captures":report,"page_errors":errors},indent=2))

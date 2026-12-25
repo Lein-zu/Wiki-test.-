@@ -50,6 +50,7 @@ const PREFS: &str = "loreforge.presentation.v1";
 pub(crate) struct Layout {
     geometry: RwSignal<Geometry>,
     focus: RwSignal<bool>,
+    pub canvas_focus: RwSignal<bool>,
     reveal: RwSignal<Option<bool>>,
     key: RwSignal<String>,
     pub preferences: RwSignal<Preferences>,
@@ -59,6 +60,7 @@ impl Layout {
         let this = Self {
             geometry: RwSignal::new(Geometry::default()),
             focus: RwSignal::new(false),
+            canvas_focus: RwSignal::new(false),
             reveal: RwSignal::new(None),
             key: RwSignal::new(String::new()),
             preferences: RwSignal::new(read(PREFS)),
@@ -69,6 +71,7 @@ impl Layout {
             this.geometry.set(if !path.is_empty() && this.preferences.get_untracked().remember { read(&key) } else { Geometry::default() });
             this.key.set(if path.is_empty() { String::new() } else { key });
             this.focus.set(false);
+            this.canvas_focus.set(false);
             this.reveal.set(None);
         });
         Effect::new(move |_| write(PREFS, &this.preferences.get()));
@@ -154,7 +157,7 @@ fn Side(right: bool, title: &'static str, children: Children) -> impl IntoView {
 pub(crate) fn Frame(left_title: &'static str, right_title: &'static str, left: Children, right: Children, children: Children) -> impl IntoView {
     let layout=expect_context::<Layout>();
     view! {
-        <div class="workbench" class:left-closed=move || layout.closed(false)
+        <div class="workbench" class:left-closed=move || layout.closed(false) || (left_title=="Maps" && layout.canvas_focus.get())
              class:right-closed=move || layout.closed(true)
              class:reveal-left=move || layout.reveal.get()==Some(false)
              class:reveal-right=move || layout.reveal.get()==Some(true)

@@ -564,7 +564,7 @@ pub fn App() -> impl IntoView {
         let additional = editor.auxiliary.get();
         if !additional.is_empty() { additional }
         else if editor.atlas_active.get() {
-            if editor.vector_requested.get() || atlas.vector_opened() {"Vector"} else {"Atlas"}
+            if editor.vector_requested.get() {"Vector"} else {"Atlas"}
         } else if editor.chronology_active.get() {
             if editor.calendar_mode.get() {"Calendars"} else {"Timeline"}
         } else {"Wiki"}
@@ -749,7 +749,7 @@ fn WorkspaceScreen(editor: Editor) -> impl IntoView {
             <div class="stage archive-stage"><div class="archive-content">
                 <div class="archive-head"><div class="eyebrow">"Local archive"</div><h1>"Workspaces"</h1><p>"Your local worlds and manuscripts."</p></div>
                 <div class="archive-rule"></div>
-                <div class="folder-grid"><div class="workspace-folder active-folder"><div class="folder-object"><div class="folder-paper"></div><div class="folder-front"><Icon name="folder"/></div></div><div class="folder-info"><strong>{move || if editor.workspace.with(|w|w.is_sample) {"Sere Basin"}else{"Current workspace"}}</strong><p class="folder-path">{move ||editor.workspace.with(|w|w.path.clone())}</p></div></div></div>
+                <div class="folder-grid"><div class="workspace-folder active-folder"><div class="folder-object sage"><i></i><div class="folder-paper"></div><div class="folder-front"><Icon name="folder"/></div></div><div class="folder-info"><strong>{move || if editor.workspace.with(|w|w.is_sample) {"Sere Basin"}else{"Current workspace"}}</strong><p class="folder-path">{move ||editor.workspace.with(|w|w.path.clone())}</p></div></div></div>
                 <WorkspaceControls editor/>
             </div></div>
         </Frame>
@@ -767,6 +767,7 @@ fn SettingsScreen(layout:Layout) -> impl IntoView {
             <div class="stage settings-stage"><div class="settings-sheet"><div class="archive-head"><div class="eyebrow">"Preferences"</div><h1>{move||page.get()}</h1><p>"Personalize your desktop environment."</p></div>
                 <div class="preference-list">
                     <div hidden=move||page.get()!="Appearance">
+                        <div class="preference-row"><div><h3>"Surface palette"</h3><p>"Lavender workspace, ivory paper and sage auxiliary panels."</p></div><div class="palette-mini">{["#F2EBF3","#FCFAF7","#E8DFEB","#7D5BA6","#DEE7DF","#829B89","#486454"].into_iter().map(|c|view!{<span title=c style=format!("background:{c}")></span>}).collect_view()}</div></div>
                         <div class="preference-row"><div><h3>"Reading typeface"</h3><p>"Local editorial font."</p></div><select aria-label="Reading typeface" prop:value=move||layout.preferences.with(|p|p.paper.clone()) on:change=move|e|layout.preferences.update(|p|p.paper=event_target_value(&e))><option>"Georgia"</option><option>"Times New Roman"</option></select></div>
                         <div class="preference-row"><div><h3>"Interface density"</h3><p>"Compact desktop controls."</p></div><crate::presentation::kit::Switch label="Compact window" checked=Signal::derive(move||layout.preferences.with(|p|p.compact)) change=Callback::new(move|v|layout.preferences.update(|p|p.compact=v))/></div>
                     </div>
@@ -936,7 +937,23 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState,
     view! {
         <Frame left_title="Explorer" right_title="Inspector"
             left=Box::new(move ||view!{<WikiExplorer editor visible_articles/>}.into_any())
-            right=Box::new(move ||view!{<div class="section stack"><MetadataPanel editor atlas/>            <Show when=move || !editor.backlinks.with(Vec::is_empty)>
+            right=Box::new(move ||view!{<div class="section stack">            <label for="article-slug">"Article slug"</label>
+            <input id="article-slug" placeholder="article-slug"
+                prop:value=move || editor.draft.with(|draft| draft.id.clone())
+                disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
+                on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
+            <Show when=move || editor.draft.with(|draft| draft.expected.is_some())>
+                <form class="controls" on:submit=move |event| {
+                    event.prevent_default();
+                    editor.rename(rename_to.get_untracked());
+                    rename_to.set(String::new());
+                }>
+                    <input aria-label="New article slug" placeholder="New slug" prop:value=move || rename_to.get()
+                        disabled=move || editor.locked() on:input=move |event| rename_to.set(event_target_value(&event))/>
+                    <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
+                </form>
+            </Show>
+<MetadataPanel editor atlas/>            <Show when=move || !editor.backlinks.with(Vec::is_empty)>
                 <h2>"Backlinks"</h2>
                 <div class="controls">
                     <For each=move || editor.backlinks.get() key=|id| id.clone() children=move |id| {
@@ -966,34 +983,18 @@ fn ArticleEditor(editor: Editor, atlas: AtlasState, chronology: ChronologyState,
 </div>}.into_any())>
         <div class="module-toolbar">
             <span class="crumb">"Wiki / "<b>{move ||editor.draft.with(|d|if d.id.is_empty(){"New article".into()}else{d.id.clone()})}</b></span>
-            <div class="spacer"></div>
-            <div class="segmented"><button class:active=move || !editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(false)><Icon name="book"/>"Read"</button><button class:active=move || editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(true)><Icon name="edit"/>"Edit"</button></div>
-            <button class="primary" disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty()) on:click=move |_|editor.save()><Icon name="save"/>"Save"</button>
-        </div>
-        <div class="stage wiki-stage"><section class="editor paper manuscript" aria-label="Article editor"><div class="manuscript-inner">
-            <div class="bookmark-ribbon" aria-hidden="true"></div>
             <div class="controls manuscript-navigation">
                 <button disabled=move || editor.locked() || editor.back.with(Vec::is_empty)
                     on:click=move |_| editor.navigate(true)>"Back"</button>
                 <button disabled=move || editor.locked() || editor.forward.with(Vec::is_empty)
                     on:click=move |_| editor.navigate(false)>"Forward"</button>
             </div>
-            <label for="article-slug">"Article slug"</label>
-            <input id="article-slug" placeholder="article-slug"
-                prop:value=move || editor.draft.with(|draft| draft.id.clone())
-                disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
-                on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
-            <Show when=move || editor.draft.with(|draft| draft.expected.is_some())>
-                <form class="controls" on:submit=move |event| {
-                    event.prevent_default();
-                    editor.rename(rename_to.get_untracked());
-                    rename_to.set(String::new());
-                }>
-                    <input aria-label="New article slug" placeholder="New slug" prop:value=move || rename_to.get()
-                        disabled=move || editor.locked() on:input=move |event| rename_to.set(event_target_value(&event))/>
-                    <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
-                </form>
-            </Show>
+            <div class="spacer"></div>
+            <div class="segmented"><button class:active=move || !editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(false)><Icon name="book"/>"Read"</button><button class:active=move || editor.reading_edit.get() on:click=move |_|editor.reading_edit.set(true)><Icon name="edit"/>"Edit"</button></div>
+            <button class="primary" disabled=move || editor.busy.get() || editor.draft.with(|draft| !draft.dirty() || draft.id.is_empty()) on:click=move |_|editor.save()><Icon name="save"/>"Save"</button>
+        </div>
+        <div class="stage wiki-stage"><section class="editor paper manuscript" aria-label="Article editor"><div class="manuscript-inner">
+            <div class="bookmark-ribbon" aria-hidden="true"></div>
             <div class="panes">
                 <div hidden=move || !editor.reading_edit.get()>
                     <label for="article-body">"Markdown"</label>

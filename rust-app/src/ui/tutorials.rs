@@ -152,7 +152,7 @@ pub(super) fn TutorialControls(
             right=Box::new(||view!{<div class="section stack"><span class="eyebrow">"Sample world"</span><p class="hint">"Exercises use fictional Sere Basin data in a separate workspace. Your own files are preserved."</p></div>}.into_any())>
             <div class="module-toolbar"><span class="crumb">"Onboarding / "<b>"Practice world"</b></span></div>
             <div class="stage onboarding-stage"><section class="tutorials welcome-paper paper" aria-label="Loreforge tutorials">
-            <div class="onboard-art"><img src="assets/mark.svg" alt=""/><div class="mini-book"><span>"SERE"</span><span>"WORLD ATLAS"</span></div><div class="mini-compass"><crate::presentation::kit::Compass/></div></div>
+            <div class="onboard-art"><img src="assets/mark.svg" alt=""/><div class="mini-book"><span>"SERE"</span><span>"WORLD ATLAS"</span></div><div class="mini-map"><img src="assets/basin-map.svg" alt="Sere Basin map"/></div><div class="mini-compass"><crate::presentation::kit::Compass/></div></div>
             <div class="eyebrow">{move||format!("Step {} of {}",topic.get()+1,TOPICS.len())}</div>
             <h1>{move||TOPICS[topic.get()].0}</h1>
             <div class="controls">

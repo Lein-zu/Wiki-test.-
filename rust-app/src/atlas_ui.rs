@@ -276,8 +276,6 @@ impl AtlasState {
         });
     }
 
-    pub(crate) fn vector_opened(self) -> bool { self.vector.id().is_some() }
-
     pub(crate) fn enter(self) {
         if self.editor.locked() {
             return;
@@ -561,20 +559,20 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                     </form>
                     <vector::Launch state title/>
                 </div>
+                <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
+                    <DateSelector state=state.chronology/>
+                </Show>
 <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() && !state.historical()><MapSettings state/></Show>}.into_any())
                 right=Box::new(move ||view!{
                     <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get()>
                         <Show when=move || !state.historical()><FeatureInspector state/></Show>
                         <Show when=move || state.historical()><HistoricalInspector state/></Show>
                     </Show>
-                    <Show when=move || state.vector.id().is_some()><vector::Inspector state/></Show>
+                    <Show when=move || state.vector.id().is_some() && editor.vector_requested.get()><vector::Inspector state/></Show>
                 }.into_any())>
-                <div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get()||state.vector.id().is_some(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div>
-                <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
-                    <DateSelector state=state.chronology/>
-                </Show>
+                <div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div>
                 <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() fallback=move || view! {
-                    <Show when=move||state.vector.id().is_some() fallback=move||view!{
+                    <Show when=move||state.vector.id().is_some() && editor.vector_requested.get() fallback=move||view!{
                         <div class="stage"><div class="state-view"><div class="state-card"><div class="state-icon"><crate::presentation::Icon name="map"/></div><h2>{move ||if editor.busy.get(){"Loading maps…"}else{"No map selected"}}</h2><p>"Choose a saved map, import a PNG or start a vector drawing in the explorer."</p></div></div></div>
                     }><vector::Studio state/></Show>
                 }>
@@ -634,7 +632,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                     <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
                     <div class="stage atlas-stage"><section class="atlas-map map-sheet" aria-label="Map controls and viewport"><Viewport state/></section></div>
                 </Show>
-            </Frame>
+            </crate::presentation::Frame>
             </section>
         }
 }

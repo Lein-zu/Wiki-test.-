@@ -103,7 +103,6 @@ def exercise(page):
     def button(label):
         return page.get_by_role("button", name=label, exact=True)
 
-    button("Skip onboarding").click()
     button("Atlas").click()
     page.get_by_text("Vector maps", exact=True).click()
     button("Practice · Canal districts").click()

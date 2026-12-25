@@ -260,6 +260,7 @@ impl AtlasState {
             return Ok(msg);
         }
         if full {
+            self.editor.vector_requested.set(true);
             v.clear();
             self.open.set(None);
             self.sketch.set(None);
@@ -433,6 +434,7 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     let a = state;
     let v = a.vector;
     let layout = expect_context::<crate::presentation::Layout>();
+    on_cleanup(move || layout.canvas_focus.set(false));
     let blocked = move || {
         a.editor.busy.get()
             || a.historical()
@@ -448,7 +450,7 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     view! {
     <section class="vector-studio stage vector-stage" class:vector-focus=move||v.focus.get()>
     <div class="vector-row">
-    <button on:click=move|_|{v.focus.update(|x|*x = !*x);layout.concentration();}>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
+    <button on:click=move|_|{v.focus.update(|x|*x = !*x);layout.canvas_focus.set(v.focus.get_untracked());}>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
     <button aria-pressed=move||v.dock.get().to_string() on:click=move|_|v.dock.update(|x|*x = !*x)>"Inspector"</button>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
     <button on:click=move|_|a.zoom_vector(0.,None)>"Fit"</button>
@@ -462,8 +464,12 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
     <recovery::Restore a/>
+    <div class="vector-workspace">
     <div class="vector-row vector-instrument recessed" hidden=move||a.historical()>
-    {tools::TOOLS.into_iter().map(|t|view!{<button disabled=blocked aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)>{t}</button>}).collect_view()}
+    {tools::TOOLS.into_iter().map(|t| {
+        let icon=match t {"Select"=>"cursor","Pan"=>"hand","Nodes"=>"nodes","Insert"=>"plus","Erase node"=>"minus","Measure"=>"ruler","Text"=>"file","Symbol"=>"star","Cut"=>"trash","Polygon"|"Rectangle"|"Ellipse"=>"vector",_=>"edit"};
+        view!{<button disabled=blocked title=t aria-label=t aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)><crate::presentation::Icon name=icon/><span class="visually-hidden">{t}</span></button>}
+    }).collect_view()}
     </div>
     <div class="vector-row" hidden=move||v.knots.with(Vec::is_empty)||v.preview.with(Option::is_some)>
     <button disabled=blocked on:click=move|_|a.finish(false,false)>"Finish"</button>
@@ -485,7 +491,8 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     </div>
 
     </div>
-    <div role="status">{move||format!("{} · {} selected · {:.0}% · {}",if a.historical(){"Inspect date".into()}else{v.tool.get()},v.selection.with(Vec::len),a.camera.get().zoom*100.,v.message.get())}</div>
+    </div>
+    <div class="vector-bottom" role="status">{move||format!("{} · {} selected · {:.0}% · {}",if a.historical(){"Inspect date".into()}else{v.tool.get()},v.selection.with(Vec::len),a.camera.get().zoom*100.,v.message.get())}</div>
     </section>
     }
 }
