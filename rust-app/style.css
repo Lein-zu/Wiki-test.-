@@ -134,6 +134,8 @@
 .chronology-table table { border-collapse:collapse; width:100%; text-align:start; }
 .chronology-table td,.chronology-table th { padding:7px; border-bottom:1px solid var(--line); }
 .validation-drawer { flex:none; max-height:28vh; overflow:auto; padding:6px 12px; border-top:1px solid var(--line); }
+/* LF06-007: retain the approved subtle ink token at normal-text contrast. */
+.calendar-week { color:var(--subtle); }
 .calendar-grid .day { min-width:0; overflow:hidden; }
 .calendar-grid .cal-event { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .almanac .controls { padding:8px 0; }
