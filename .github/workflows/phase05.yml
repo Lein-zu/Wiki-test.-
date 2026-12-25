@@ -46,13 +46,26 @@ jobs:
           path: evidence/
 
   paired:
+    outputs:
+      native: ${{ steps.scope.outputs.native }}
     runs-on: ubuntu-22.04
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - id: scope
+        name: Select native verification for host, client or benchmark changes
+        env:
+          PREVIOUS: ${{ github.event.before }}
+        run: |
+          if [[ "$PREVIOUS" == "$(git rev-parse HEAD^)" ]] && git diff --quiet "$PREVIOUS" HEAD -- rust-app design/phase04/build.sh design/phase05/{build.sh,ready.js,windows.py}; then
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
         with:
           ref: f9326ea2a3401d18fa7d8c92b48496beb3a9a698
@@ -84,6 +97,7 @@ jobs:
 
   desktop:
     needs: paired
+    if: needs.paired.outputs.native == 'true'
     runs-on: windows-2022
     timeout-minutes: 45
     env:
