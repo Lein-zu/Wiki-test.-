@@ -107,3 +107,7 @@ These are documented visual departures or gaps, not claims that every associated
 | LF06-039 | Medium | Hover/pressed/transition/reveal states unverified | Coverage gap, targeted retest |
 
 **After 06B:** 10 confirmed 06A entries still open; one corrected in the ordinary browser. Nine new visible departures (seven confirmed and two conditional; eight Medium, one Low), plus one Medium verification gap. No critical visual defect or loss of data observed. Phase 06B does not approve Windows 11 Mica or close the installation/visual acceptance gate. Next unused ID **LF06-040**. Preserve all IDs when adding retest details.
+
+## Phase 06C regression status · 26 December 2026
+
+Functional suite evidence was collected against **06c12336e12184c840e7c0e46efe98c82fcf7126**. Runs 51864271984/71999/72048 passed their recorded CI jobs. This updates test status only. It does not close LF06-001–006, LF06-008–011, or any conditional risk from Phase 06A. The narrowed, ordinary Chromium rendering fix for LF06-007 remains verified as documented in Phase 06B. All existing finding severity and scope remain unchanged pending the specific repro cases in the audit plan.

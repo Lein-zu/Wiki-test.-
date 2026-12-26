@@ -1,16 +1,22 @@
 # Loreforge · Phase 06B handoff
 
-**Visual comparison complete for available rendered evidence · 25 December 2026 · experimental branch only**
+**Functional CI and visual evidence reviewed · 26 December 2026 · experimental branch only**
 
 | Field | Value |
 |---|---|
 | Branch | [Lein-zu/Wiki-test.- / design/prototype-sage](https://github.com/Lein-zu/Wiki-test.-/tree/design/prototype-sage) |
 | Technical audit entry | [a0eada708b80b14fc5a0c88c378c30561f170006](https://github.com/Lein-zu/Wiki-test.-/commit/a0eada708b80b14fc5a0c88c378c30561f170006) |
 | 06A documentation commit / 06B entry | [f659461db18aeb3491dfa9206ba129d8335aa68d](https://github.com/Lein-zu/Wiki-test.-/commit/f659461db18aeb3491dfa9206ba129d8335aa68d) |
-| Only application change | [06c12336e12184c840e7c0e46efe98c82fcf7126](https://github.com/Lein-zu/Wiki-test.-/commit/06c12336e12184c840e7c0e46efe98c82fcf7126), one production weekday CSS override |
+| Tested application commit | [06c12336e12184c840e7c0e46efe98c82fcf7126](https://github.com/Lein-zu/Wiki-test.-/commit/06c12336e12184c840e7c0e46efe98c82fcf7126), one production weekday CSS override from 06B |
 | Visual authority | [Master guide v2.0](https://docs.google.com/document/d/10nQac7ql4smlaP_EVzp34Ugh9ftJij84ec6vNV-xsmg/edit), [approved Sage prototype](../../design/prototype/index.html) unchanged |
-| Deliverables | [verification](VISUAL_VERIFICATION.md), [visual regressions](VISUAL_REGRESSIONS.md), [bug log](BUG_LOG.md), [screenshots](screenshots/README.md), [metrics](screenshots/metrics.json) |
+| Deliverables | [functional report](FUNCTIONAL_TEST_REPORT.md), [regression report](REGRESSION_REPORT.md), [CSV results](TEST_RESULTS.csv), [visual verification](VISUAL_VERIFICATION.md), [visual regressions](VISUAL_REGRESSIONS.md), [bug log](BUG_LOG.md), [screenshots](screenshots/README.md) |
 | Scope | Phase 06B only. No core/domain, persistence, renderer, dependencies, asset, workflow, prototype, installer or main changes. |
+
+## Phase 06C result
+
+The automated desktop workflow passed on Ubuntu 22.04 and Windows Server 2022. It ran repository wiki, Atlas, chronology and Git integration test targets, desktop IPC tests, lint and formatting, RustSec audit, chronology scale in debug/release, Linux Chromium browser smoke, and platform package/installer builds. Existing Phase 06B comparison and material workflows also passed. Detailed IDs and evidence are in [FUNCTIONAL_TEST_REPORT](FUNCTIONAL_TEST_REPORT.md), [REGRESSION_REPORT](REGRESSION_REPORT.md) and [TEST_RESULTS.csv](TEST_RESULTS.csv).
+
+This is a partial functional test result. Several user-visible workspace, edit/recovery, import/export, accessibility, offline, interrupted and random-sequence cases remain **not executed**; native Windows 11 flows remain **blocked**. The local environment did not have Rust or a usable local Chromium binary. No claim of end-to-end app acceptance is made. The test report records 8 ignored selected integration cases and the exact scope of the successful suites.
 
 ## Decision for next phase
 
