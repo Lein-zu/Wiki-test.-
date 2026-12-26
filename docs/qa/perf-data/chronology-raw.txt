@@ -1,0 +1,8 @@
+cargo test --locked -p loreforge-core --test chronology chronology_scale -- --ignored --nocapture
+10000 events, 1 docs, validation 53.331304ms, index 10.939471ms, 1000 queries 5.578146ms, 200 atlas dates 112.516345ms
+50000 events, 1 docs, validation 177.36936ms, index 58.260763ms, 1000 queries 5.978848ms, 200 atlas dates 112.689234ms
+100000 events, 2 docs, validation 318.571694ms, index 112.818968ms, 1000 queries 6.335498ms, 200 atlas dates 113.327263ms
+cargo test --locked --release -p loreforge-core --test chronology chronology_scale -- --ignored --nocapture
+10000 events, 1 docs, validation 10.059518ms, index 2.813088ms, 1000 queries 910.682us, 200 atlas dates 22.21598ms
+50000 events, 1 docs, validation 26.687201ms, index 12.461395ms, 1000 queries 1.073594ms, 200 atlas dates 21.176397ms
+100000 events, 2 docs, validation 51.150048ms, index 23.478095ms, 1000 queries 1.145541ms, 200 atlas dates 21.163928ms
