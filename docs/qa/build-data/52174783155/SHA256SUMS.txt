@@ -1,0 +1,1 @@
+24fac6371d92099f2b38ca07f6cd7afd1bf1b1f722d7a3d007becb76bc56f74c  Loreforge_0.2.0_x64-setup.exe

@@ -1,6 +1,6 @@
 # Phase 07 · Windows 11 laptop acceptance
 
-**Candidate only. No approval for use with original lore files, promotion to main or public distribution.** See [build report](BUILD_REPORT.md), [known issues](KNOWN_ISSUES.md), [readiness gates](RELEASE_READINESS.md) and executable [QA test plan](TEST_PLAN.md). Use the exact installer hash recorded in BUILD_REPORT. Mark each check Pass, Fail, Blocked or Not executed. Record issue ID, observed result, evidence and date. Do not use actual lore files for destructive checks.
+**Candidate only. No approval for use with original lore files, promotion to main or public distribution.** See [build report](BUILD_REPORT.md), [known issues](KNOWN_ISSUES.md), [readiness gates](RELEASE_READINESS.md) and executable [QA test plan](TEST_PLAN.md). Use the [verified installer archive](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52174783155/artifacts/18001099513) (run 52174783155), SHA-256 of extracted Loreforge_0.2.0_x64-setup.exe: `24fac6371d92099f2b38ca07f6cd7afd1bf1b1f722d7a3d007becb76bc56f74c`, 5,697,076 bytes. Candidate source `c503d19dd2c57ff32c77e0882c8f66eb8ff55b4e`. Mark each check Pass, Fail, Blocked or Not executed. Record issue ID, observed result, evidence and date. Do not use actual lore files for destructive checks.
 
 ## Prepare
 

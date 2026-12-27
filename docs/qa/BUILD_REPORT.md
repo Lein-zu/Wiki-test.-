@@ -1,6 +1,6 @@
 # Phase 07 · Experimental Windows 11 x64 build
 
-27 December 2026 · **HOLD general release; candidate packaging validation in progress.**
+27 December 2026 · **Experimental installer built, smoke-tested and published; HOLD general release pending laptop acceptance.**
 
 ## Source and prerequisites
 
@@ -32,9 +32,9 @@ The candidate keeps the product identifier, package version, application CSP, Mi
 
 The [manifest verifier](../../tools/phase07/package.py) checks all local asset bytes, required license, WASM/JS, x64 PE payload, version/architecture in setup filename, locked configuration and installer SHA-256. It stages the installer, SHA256SUMS.txt and build-manifest.json. [Windows smoke](../../tools/phase07/windows_smoke.py) only runs on disposable hosted workers. It seeds a synthetic app-managed and external workspace, installs silently, attaches to a loopback-only disposable WebView2 profile, checks the production UI, blocks external web requests during reload and real native IPC, saves/reopens a Markdown article, closes via WM_CLOSE, uninstalls, repeats installation and verifies retained bytes. It refuses preexisting app-data directories. Failure prevents upload of the release artifact; evidence uploads separately. It does not prove full OS-offline startup, uninstallation of arbitrary previous releases, native Windows 11 Mica or actual user's document integrity.
 
-## Current build state
+## Initial build state (historical)
 
-At report preparation the initial job had passed runner setup, checkout and candidate/toolchain checks and was installing pinned release tools. No installer filename, bytes, hash, smoke outcome or artifact is claimed before the runner completes. The final result and any retry will be appended after verification.
+At report preparation the initial job had passed runner setup, checkout and candidate/toolchain checks and was installing pinned release tools. No installer filename, bytes, hash, smoke outcome or artifact is claimed before the runner completes. The verified final result is recorded below.
 
 ## Faster reproducible packaging route
 
@@ -55,3 +55,33 @@ Second build source [eac5bb950c4868c8ed27a3c0402105926b98313b](https://github.co
 - The archived [payload comparison](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52173767831/artifacts/18001157584) is preserved in `build-data/52173767831/payload-integrity.json`. The earlier failed attempt's raw files are in `build-data/52172869167/`. No install or startup test ran in 52173767831.
 - Corrected contract: [payload_contract.py](../../tools/phase07/payload_contract.py) models exactly the documented first-marker patch, demands full byte equality to that expectation and rejects any other byte difference. Local positive and four negative controls passed; the original byte-equality guard remains for the installed file versus extracted package payload. No application fix, code signing change, security bypass or executable alteration is made.
 - Candidate [c503d19dd2c57ff32c77e0882c8f66eb8ff55b4e](https://github.com/Lein-zu/Wiki-test.-/commit/c503d19dd2c57ff32c77e0882c8f66eb8ff55b4e), [run 52174783155](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52174783155) executes corrected validation before any smoke or publication. Keep LF07-001 open until this exact end-to-end check passes.
+
+## Final decision — verified experimental installer
+
+**Phase 07 packaging and hosted smoke PASS.** [Run 52174783155, attempt 1](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52174783155/job/161338081837) completed every gate on Windows Server 2022 x64 (10.0.20348, runner image win22 20261213.394.1). Rust 1.100.1, Cargo 1.100.1, Trunk 0.21.14, Tauri CLI 2.13.1. The application source remains the tested Phase 06E implementation; packaging source is `c503d19dd2c57ff32c77e0882c8f66eb8ff55b4e`. No merge into main.
+
+| Final build item | Verified value |
+|---|---|
+| Installer download | [Loreforge experimental Windows x64 artifact ZIP](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52174783155/artifacts/18001099513) (GitHub sign-in may be required, expires 26 January 2027) |
+| Filename | Loreforge_0.2.0_x64-setup.exe |
+| Installer bytes | 5,697,076 (5.43 MiB / 5.70 MB) |
+| Installer SHA-256 | `24fac6371d92099f2b38ca07f6cd7afd1bf1b1f722d7a3d007becb76bc56f74c` |
+| ZIP SHA-256 | `add3d3edcfe001aa844c2111472c07787b75c877391398aedfb534cacd487164` |
+| Cargo.lock SHA-256 | `97153979c093b355641b96debc8dc93e3ccbd54e838b8ece21a5a5d909ad71b6` |
+| Installed executable | 18,969,600 bytes; `72e29755296d2e49221ae28fa7bf9e069ee5250fd36b2b3892d19202e1e88814` |
+| Raw smoke/screenshots | [Evidence artifact 18002466789](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52174783155/artifacts/18002466789) |
+
+Downloaded both published ZIPs independently. Their SHA-256 values match GitHub's artifact digests. Extracted the setup executable, checked all 5,697,076 bytes and SHA-256 against SHA256SUMS.txt and both copies of build-manifest.json. The manifest and raw retained test records are in [build-data/52174783155](build-data/52174783155/). The separately published evidence contains screenshots of both installed launches.
+
+LF07-001 **verified resolved as a test-harness defect**: 7-Zip extracted the same length as the release binary. Upstream marker offset 15,261,682 accounted for the entire patch; the expected patched hash and actual extracted hash matched. Every other byte was identical. Both installed executables had exactly the extracted payload hash. All four negative contract controls passed. The redundant original source-build run 52172340171 independently built but failed the old raw-hash smoke assertion; it published no installer. Neither earlier failed setup is selected.
+
+| Test | Verified actual |
+|---|---|
+| 07-INSTALL-1/2 | Pass. Silent current-user NSIS install twice, exact embedded executable SHA-256 both times, preexisting files preserved. |
+| 07-START-IPC-1/2 | Pass. Real installed Tauri/WebView2 window, Edge/WebView2 131, six webview children in each traced process tree, opaque fallback, expected local assets. Actual native workspace search, Markdown save and reopened article. Both runs had zero page errors and no external requests during the page-level deny/reload check. |
+| 07-SHUTDOWN-1/2 | Pass. Normal WM_CLOSE, exit code zero each time, preserved all three synthetic files. |
+| 07-UNINSTALL-1/2 | Pass. Main executable removed both times, all three synthetic authored files verified byte-identical, including pre-existing default and external workspace sentinels and the newly saved Markdown file. Reinstallation reopened the saved article. |
+
+Eight explicit smoke records passed; all CI job steps passed. The 12,828 ms and 1,532 ms harness measurements include CDP attachment, reload and IPC checks, not pure startup performance. Page-level external network denial is not full machine-offline or missing-runtime installation verification. The test did not exercise optional removal of app data or arbitrary older-version upgrades. Both native sessions used opaque fallback, so physical Windows 11 Mica remains unverified. The unsigned NSIS artifact requires no Microsoft Store; installing on a PC without WebView2 may need a connection. No user workspace was used.
+
+**Stop point:** the packaged artifact is permitted only for the user's isolated manual checklist. General release remains HOLD. Do not promote or merge until explicit laptop acceptance.

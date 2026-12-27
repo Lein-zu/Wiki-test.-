@@ -1,0 +1,80 @@
+{
+  "source_commit": "c503d19dd2c57ff32c77e0882c8f66eb8ff55b4e",
+  "os": "Windows-2022Server-10.0.20348-SP0",
+  "fixture": "disposable default and external workspace sentinels",
+  "steps": [
+    {
+      "case": "07-INSTALL-1",
+      "status": "pass",
+      "installed_executable_sha256": "72e29755296d2e49221ae28fa7bf9e069ee5250fd36b2b3892d19202e1e88814",
+      "preserved_files": 2
+    },
+    {
+      "case": "07-START-IPC-1",
+      "status": "pass",
+      "mode": "opaque",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+      "processes": [
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe"
+      ],
+      "startup_and_reload_ms": 12828,
+      "external_web_requests": [],
+      "page_errors": [],
+      "workspace_files": 3
+    },
+    {
+      "case": "07-SHUTDOWN-1",
+      "status": "pass",
+      "exit_code": 0,
+      "preserved_files": 3
+    },
+    {
+      "case": "07-UNINSTALL-1",
+      "status": "pass",
+      "removed_binary": true,
+      "preserved_files": 3
+    },
+    {
+      "case": "07-INSTALL-2",
+      "status": "pass",
+      "installed_executable_sha256": "72e29755296d2e49221ae28fa7bf9e069ee5250fd36b2b3892d19202e1e88814",
+      "preserved_files": 3
+    },
+    {
+      "case": "07-START-IPC-2",
+      "status": "pass",
+      "mode": "opaque",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+      "processes": [
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe"
+      ],
+      "startup_and_reload_ms": 1532,
+      "external_web_requests": [],
+      "page_errors": [],
+      "workspace_files": 3
+    },
+    {
+      "case": "07-SHUTDOWN-2",
+      "status": "pass",
+      "exit_code": 0,
+      "preserved_files": 3
+    },
+    {
+      "case": "07-UNINSTALL-2",
+      "status": "pass",
+      "removed_binary": true,
+      "preserved_files": 3
+    }
+  ],
+  "status": "pass"
+}
