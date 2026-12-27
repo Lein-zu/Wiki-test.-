@@ -59,9 +59,23 @@ def wait_until(predicate, timeout, message):
 exe = install_dir / "loreforge.exe"
 def install(cycle):
     subprocess.run([str(installer), "/S", f"/D={install_dir}"], check=True, timeout=180)
-    wait_until(exe.is_file, 30, "Installed executable missing")
-    actual = hashlib.file_digest(exe.open("rb"), "sha256").hexdigest()
-    assert actual == manifest["executable_sha256"], "Installed executable differs from build"
+    observations = []
+    def payload_ready():
+        try:
+            size = exe.stat().st_size
+            with exe.open("rb") as stream:
+                actual = hashlib.file_digest(stream, "sha256").hexdigest()
+            entry = {"bytes": size, "sha256": actual}
+        except OSError as exc:
+            entry = {"error": str(exc)}
+        if not observations or entry != observations[-1]:
+            observations.append(entry)
+            (out / f"installed-payload-{cycle}.json").write_text(json.dumps(observations, indent=2), encoding="utf-8")
+        return entry.get("sha256") == manifest["executable_sha256"] and entry.get("bytes") == manifest["executable_bytes"]
+    # Some NSIS bootstrap paths return before extraction finishes. Do not
+    # confuse a transient partial file with a divergent final executable.
+    wait_until(payload_ready, 30, "Installed executable never matched independently extracted NSIS payload")
+    actual = observations[-1]["sha256"]
     preserved()
     record(f"07-INSTALL-{cycle}", installed_executable_sha256=actual,
            preserved_files=len(known))

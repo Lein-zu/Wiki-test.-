@@ -54,7 +54,7 @@ jobs:
           $trunkExpected = ((Get-Content "$trunkZip.sha256" -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
           $trunkActual = (Get-FileHash $trunkZip -Algorithm SHA256).Hash.ToLowerInvariant()
           $tauriActual = (Get-FileHash $tauriZip -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($trunkExpected -notmatch '^[a-f0-9]{64}$' -or $trunkExpected -ne $trunkActual) { throw 'Trunk archive checksum mismatch' }
+          if ($trunkExpected -ne 'cd6ac15b9daff0365e5695036791ef2ce3c63f61c014f5a8c532363266e4569c' -or $trunkExpected -ne $trunkActual) { throw 'Trunk archive checksum mismatch' }
           if ($tauriActual -ne 'b4ecddd30c3150e0c9ca829a2b65d8c56e03adfb94bb9bb2437cafb2c0b32f3c') { throw 'Tauri archive checksum mismatch' }
           Expand-Archive $trunkZip (Join-Path $toolDir 'trunk')
           Expand-Archive $tauriZip (Join-Path $toolDir 'tauri')

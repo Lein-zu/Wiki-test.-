@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -56,6 +57,33 @@ check_pe64(target / "loreforge.exe")
 installers = list((target / "bundle/nsis").glob("*.exe"))
 assert len(installers) == 1, installers
 installer = installers[0]
+# The recipe identifies the exact binary sent to makensis. Archive extraction
+# independently checks the embedded bytes, before any installation.
+recipes = list((target / "nsis").rglob("installer.nsi"))
+assert len(recipes) == 1, recipes
+recipe = recipes[0].read_text(encoding="utf-8-sig")
+match = re.search(r'^!define MAINBINARYSRCPATH "([^"]+)"', recipe, re.MULTILINE)
+assert match, "NSIS main binary source missing"
+payload_source = Path(match.group(1))
+assert payload_source.is_file(), str(payload_source)
+check_pe64(payload_source)
+archive_root = Path(os.environ["RUNNER_TEMP"]) / "phase07-extracted-payload"
+archive_root.mkdir(exist_ok=False)
+sevenzip = shutil.which("7z") or str(Path(os.environ["ProgramFiles"]) / "7-Zip" / "7z.exe")
+subprocess.run([sevenzip, "x", "-y", f"-o{archive_root}", str(installer)], check=True)
+embedded = list(archive_root.rglob("loreforge.exe"))
+assert len(embedded) == 1, embedded
+check_pe64(embedded[0])
+payload_info = dict(compiled_path=str(target / "loreforge.exe"),
+                    compiled_bytes=(target / "loreforge.exe").stat().st_size,
+                    compiled_sha256=sha(target / "loreforge.exe"),
+                    nsis_source=str(payload_source), nsis_source_bytes=payload_source.stat().st_size,
+                    nsis_source_sha256=sha(payload_source),
+                    embedded_bytes=embedded[0].stat().st_size, embedded_sha256=sha(embedded[0]))
+(evidence / "payload-integrity.json").write_text(json.dumps(payload_info, indent=2), encoding="utf-8")
+print(json.dumps(payload_info, indent=2), flush=True)
+assert payload_info["embedded_sha256"] == payload_info["nsis_source_sha256"], "NSIS payload differs from recipe input"
+assert payload_info["compiled_sha256"] == payload_info["nsis_source_sha256"], "NSIS recipe input differs from compiled binary"
 assert "x64" in installer.name.lower(), installer.name
 # NSIS may use a 32-bit bootstrapper to install the validated x64 binary.
 version = config["version"]
@@ -74,7 +102,8 @@ info = dict(source_commit=source, branch=os.environ["GITHUB_REF_NAME"],
             identifier=config["identifier"], version=version, target="x86_64-pc-windows-msvc",
             lock_sha256=sha(Path("rust-app/Cargo.lock")), installer=dest.name,
             bytes=dest.stat().st_size, sha256=digest,
-            executable_sha256=sha(target / "loreforge.exe"),
+            executable_sha256=payload_info["embedded_sha256"], executable_bytes=payload_info["embedded_bytes"],
+            payload_integrity=payload_info,
             assets=assets, trunk_archive_sha256=os.environ.get("TRUNK_ARCHIVE_SHA256"),
             tauri_archive_sha256=os.environ.get("TAURI_ARCHIVE_SHA256"), webview_install_mode="downloadBootstrapper (if runtime missing)",
             install_mode="currentUser", signing="unsigned (no signing credentials supplied)")
