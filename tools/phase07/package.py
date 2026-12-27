@@ -9,6 +9,8 @@ import shutil
 import struct
 import subprocess
 
+from payload_contract import verify
+
 ROOT = Path(__file__).resolve().parents[2]
 os.chdir(ROOT)
 assert os.environ["GITHUB_REF"] == "refs/heads/design/prototype-sage"
@@ -82,8 +84,14 @@ payload_info = dict(compiled_path=str(target / "loreforge.exe"),
                     embedded_bytes=embedded[0].stat().st_size, embedded_sha256=sha(embedded[0]))
 (evidence / "payload-integrity.json").write_text(json.dumps(payload_info, indent=2), encoding="utf-8")
 print(json.dumps(payload_info, indent=2), flush=True)
-assert payload_info["embedded_sha256"] == payload_info["nsis_source_sha256"], "NSIS payload differs from recipe input"
-assert payload_info["compiled_sha256"] == payload_info["nsis_source_sha256"], "NSIS recipe input differs from compiled binary"
+assert payload_info["compiled_sha256"] == payload_info["nsis_source_sha256"], "NSIS recipe input differs from restored compiled binary"
+# Upstream Tauri 2.13.1 temporarily changes precisely one bundle marker when
+# creating NSIS, then restores the original executable. Independently require
+# byte-for-byte equality to the compiled image with only that known patch.
+payload_info.update(verify(payload_source.read_bytes(), embedded[0].read_bytes()))
+assert payload_info["expected_payload_sha256"] == payload_info["embedded_sha256"]
+(evidence / "payload-integrity.json").write_text(json.dumps(payload_info, indent=2), encoding="utf-8")
+print(json.dumps(payload_info, indent=2), flush=True)
 assert "x64" in installer.name.lower(), installer.name
 # NSIS may use a 32-bit bootstrapper to install the validated x64 binary.
 version = config["version"]
