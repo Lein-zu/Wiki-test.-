@@ -2,7 +2,7 @@ name: Phase 04 production presentation
 on:
   push:
     branches: [design/prototype-sage]
-    paths: ['rust-app/**','design/phase04/**','.github/workflows/phase04.yml']
+    paths: ['rust-app/**','design/phase03/lab/kit.rs','design/phase03/lab/icons.rs','design/phase04/**','.github/workflows/phase04.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 tools/check_release_tree.py
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --target wasm32-unknown-unknown
       - uses: actions/cache@v4
         with:

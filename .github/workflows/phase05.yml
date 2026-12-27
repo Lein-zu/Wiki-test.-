@@ -2,7 +2,7 @@ name: Phase 05 materials
 on:
   push:
     branches: [design/prototype-sage]
-    paths: ['design/phase05/*.js','design/phase05/*.html','design/phase05/*.ps1','design/phase05/*.py','design/phase05/*.sh','rust-app/**','.github/workflows/phase05.yml']
+    paths: ['design/phase05/*.js','design/phase05/*.html','design/phase05/*.ps1','design/phase05/*.py','design/phase05/*.sh','rust-app/**','design/phase03/lab/kit.rs','design/phase03/lab/icons.rs','.github/workflows/phase05.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,7 +61,7 @@ jobs:
         env:
           PREVIOUS: ${{ github.event.before }}
         run: |
-          if [[ "$PREVIOUS" == "$(git rev-parse HEAD^)" ]] && git diff --quiet "$PREVIOUS" HEAD -- rust-app design/phase04/build.sh design/phase05/{build.sh,ready.js,windows.py}; then
+          if [[ "$PREVIOUS" == "$(git rev-parse HEAD^)" ]] && git diff --quiet "$PREVIOUS" HEAD -- rust-app design/phase03/lab/ design/phase04/build.sh design/phase05/{build.sh,ready.js,windows.py}; then
             echo "native=false" >> "$GITHUB_OUTPUT"
           else
             echo "native=true" >> "$GITHUB_OUTPUT"

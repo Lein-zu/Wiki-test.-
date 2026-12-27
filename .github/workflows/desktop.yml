@@ -2,9 +2,9 @@ name: Loreforge desktop
 
 on:
   push:
-    paths: ['rust-app/**', '.github/workflows/desktop.yml']
+    paths: ['rust-app/**','design/phase03/lab/kit.rs','design/phase03/lab/icons.rs', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['rust-app/**', '.github/workflows/desktop.yml']
+    paths: ['rust-app/**','design/phase03/lab/kit.rs','design/phase03/lab/icons.rs', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:
@@ -88,21 +88,24 @@ jobs:
         run: cargo test --locked -p loreforge
 
       - name: Install desktop build tools
+        if: github.ref != 'refs/heads/design/prototype-sage' || github.event_name == 'workflow_dispatch'
         run: |
           cargo install trunk --version 0.21.14 --locked
           cargo install tauri-cli --version 2.13.1 --locked
 
       - name: Build installer
+        if: github.ref != 'refs/heads/design/prototype-sage' || github.event_name == 'workflow_dispatch'
         run: cargo tauri build --bundles ${{ matrix.bundle }} -- --locked
 
       - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/design/prototype-sage' || github.event_name == 'workflow_dispatch'
         with:
           name: loreforge-${{ matrix.runner }}
           path: rust-app/${{ matrix.artifact }}
           if-no-files-found: error
 
       - name: Exercise release WebAssembly in Chromium
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && (github.ref != 'refs/heads/design/prototype-sage' || github.event_name == 'workflow_dispatch')
         run: |
           python3 -m pip install playwright
           python3 -m playwright install chromium
