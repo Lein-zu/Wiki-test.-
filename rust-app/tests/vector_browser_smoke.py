@@ -118,17 +118,23 @@ def bitmap_release(page):
         }
         view.change.text=JSON.stringify(doc);
         const delivered=new Set();
+        const raster=document.createElement('canvas');
+        raster.width=raster.height=32;
+        raster.getContext('2d').fillRect(0,0,32,32);
+        const bytes=Uint8Array.from(atob(raster.toDataURL('image/png').split(',')[1]),
+                                    c=>c.charCodeAt(0));
+        const decode=window.createImageBitmap.bind(window);
         window.closedTiles=0;
         window.__TAURI__.core.invoke=async(c,a)=>{
             if(c==="atlas_vector")return view;
             if(c==="atlas_tile"){
                 if(a.asset==="late")await new Promise(resolve=>window.deliverTile=resolve);
-                return [0];
+                return bytes.slice().buffer;
             }
             return original(c,a);
         };
-        window.createImageBitmap=async()=>{
-            const tile=new OffscreenCanvas(32,32).transferToImageBitmap();
+        window.createImageBitmap=async blob=>{
+            const tile=await decode(blob);
             delivered.add(tile);
             window.createdTiles=delivered.size;
             return tile;
