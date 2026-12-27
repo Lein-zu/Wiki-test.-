@@ -330,6 +330,13 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
         })
     });
     let calendar_selection = RwSignal::new(String::new());
+    let calendar_cursor = RwSignal::new(None::<Moment>);
+    let generation = Memo::new(move |_| state.editor.workspace.with(|w| w.generation));
+    Effect::new(move |_| {
+        generation.track();
+        calendar_selection.set(String::new());
+        calendar_cursor.set(None);
+    });
     let selected_date = Signal::derive(move || {
         state.open.with(|open| {
             let date = state.date.get()?;
@@ -441,7 +448,7 @@ pub(crate) fn ChronologyPanel(state: ChronologyState, atlas: AtlasState) -> impl
                     <Timeline state/>
                     </div>
                 </div>
-                <Show when=move||state.editor.calendar_mode.get()><almanac::Almanac state calendar=calendar_selection/></Show>
+                <Show when=move||state.editor.calendar_mode.get()><almanac::Almanac state calendar=calendar_selection cursor=calendar_cursor/></Show>
 
             </Show>
             </crate::presentation::Frame>

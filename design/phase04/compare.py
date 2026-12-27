@@ -3,6 +3,8 @@ The isolated bridge translates approved reference records into the real service
 contracts; vector geometry is created through a disposable native workspace.
 """
 import ast
+import acceptance
+import stabilization
 import base64
 import io
 import math
@@ -244,6 +246,7 @@ with sync_playwright() as pw:
                         proto.keyboard.press("Control+k");prod.keyboard.press("Control+k")
                         pair(tag+"-commands",proto,prod,width,height)
                         proto.keyboard.press("Escape");prod.keyboard.press("Escape")
+                    stabilization.exercise(prod, name, out)
             except Exception as e:
                 report[tag]={"error":str(e)}
                 prod.screenshot(path=out/f"{tag}-production-error.png")
@@ -255,4 +258,4 @@ with sync_playwright() as pw:
     browser.close()
 ref.shutdown();app.shutdown()
 (out/"phase04-report.json").write_text(json.dumps({"captures":report,"page_errors":errors},indent=2))
-assert not errors and not any("error" in x for x in report.values()), report
+acceptance.verify(report, errors)

@@ -1,0 +1,93 @@
+"""Run only AFTER capturing matched production and prototype states."""
+from playwright.sync_api import expect
+
+
+def exercise(page, name, out):
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    if name == "wiki":
+        for label in ("File", "Edit", "View", "Help"):
+            trigger = button(label)
+            trigger.focus()
+            trigger.press("Enter")
+            close = button("Close menu")
+            expect(close).to_be_focused()
+            last = page.locator(".command-list button:visible:enabled").last
+            page.keyboard.press("Shift+Tab")
+            expect(last).to_be_focused()
+            page.keyboard.press("Tab")
+            expect(close).to_be_focused()
+            page.keyboard.press("Escape")
+            expect(trigger).to_be_focused()
+        field = page.locator("#article-search")
+        field.focus()
+        page.keyboard.press("Control+k")
+        search = page.get_by_label("Search commands", exact=True)
+        expect(search).to_be_focused()
+        search.fill("zz_no_action_976")
+        search.press("Enter")
+        expect(page.locator(".no-commands")).to_be_visible()
+        expect(page.locator(".titlebar button").first).to_have_attribute("aria-pressed", "false")
+        page.keyboard.press("Escape")
+        expect(field).to_be_focused()
+        for side, low, high, direction in (("explorer", 200, 260, 1), ("inspector", 240, 300, -1)):
+            grip = page.locator('.resize[aria-label="Resize ' + side + '"]:visible')
+            expect(grip).to_have_count(1)
+            expect(grip).to_have_attribute("aria-valuemin", str(low))
+            expect(grip).to_have_attribute("aria-valuemax", str(high))
+            initial = int(grip.get_attribute("aria-valuenow"))
+            grip.press("ArrowRight")
+            expect(grip).to_have_attribute("aria-valuenow", str(initial + direction * 10))
+            grip.press("ArrowLeft")
+            element = grip.element_handle()
+            button("Toggle " + side).click()
+            assert element.get_attribute("tabindex") == "-1"
+            element.dispatch_event("keydown", {"key": "ArrowRight"})
+            assert int(element.get_attribute("aria-valuenow")) == initial
+            button("Toggle " + side).click()
+        button("Toggle compact window").click()
+        button("Toggle explorer").click()
+        expect(page.locator("#article-search")).to_be_visible()
+        assert element.get_attribute("aria-disabled") == "true"
+        page.screenshot(path=out/"wiki-reveal.png")
+        button("Toggle explorer").click()
+        button("Toggle compact window").click()
+        print("LF06-004/005/006 command filtering, modal ownership and splitters passed")
+    elif name == "calendar":
+        heading = page.locator(".almanac h1")
+        first = heading.inner_text()
+        expect(page.locator(".calendar-grid button[aria-pressed=true]")).to_have_count(1)
+        page.locator(".almanac").get_by_role("button", name="Next", exact=True).click()
+        expect(heading).not_to_have_text(first)
+        second = heading.inner_text()
+        day = page.locator(".calendar-grid button.day").nth(3)
+        day.click()
+        expect(day).to_have_attribute("aria-pressed", "true")
+        button("Timeline").click()
+        expect(heading).to_have_count(0)
+        button("Calendars").click()
+        expect(heading).to_have_text(second)
+        expect(day).to_have_attribute("aria-pressed", "true")
+        print("LF06-008/011 calendar cursor and selected day passed")
+    elif name == "settings":
+        sample = button("Example")
+        sample.hover()
+        page.screenshot(path=out/"settings-hover.png")
+        page.mouse.down()
+        page.screenshot(path=out/"settings-pressed.png")
+        page.mouse.up()
+        expect(sample).to_have_attribute("aria-pressed", "true")
+        example = page.get_by_label("Example field", exact=True)
+        example.fill("Temporary")
+        expect(example).to_have_value("Temporary")
+        expect(page.locator(".right .section").filter(has_text="Native materials")).to_be_visible()
+        print("LF06-038 interactive specimens passed")
+    elif name == "timeline":
+        title = page.locator(".timeline-event.selected span").first
+        expect(title).to_be_visible()
+        assert title.evaluate("e=>e.offsetHeight>=20 && e.scrollWidth<=e.clientWidth+1")
+    elif name == "vector":
+        expect(page.locator(".module-toolbar:visible")).to_have_count(1)
+        expect(page.locator(".vector-toolbar")).to_be_visible()
+        expect(page.locator(".vector-board")).to_be_visible()

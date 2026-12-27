@@ -57,6 +57,7 @@ pub(crate) struct Editor {
     pub(crate) atlas_active: RwSignal<bool>,
     pub(crate) chronology_active: RwSignal<bool>,
     pub(crate) chronology_at_risk: RwSignal<bool>,
+    pub(crate) preview_pending: RwSignal<bool>,
     pub(crate) sketch_at_risk: RwSignal<bool>,
     pub(crate) atlas_epoch: RwSignal<u32>,
     private_confirmed: RwSignal<bool>,
@@ -87,6 +88,7 @@ impl Editor {
             chronology_active: RwSignal::new(false),
             chronology_at_risk: RwSignal::new(false),
             sketch_at_risk: RwSignal::new(false),
+            preview_pending: RwSignal::new(false),
             atlas_epoch: RwSignal::new(0),
             private_confirmed: RwSignal::new(false),
             auxiliary: RwSignal::new(""),
@@ -98,6 +100,7 @@ impl Editor {
 
     pub(crate) fn locked(self) -> bool {
         self.busy.get()
+            || self.preview_pending.get()
             || self.sketch_at_risk.get()
             || self.chronology_at_risk.get()
             || self.draft.with(Draft::dirty)
@@ -532,6 +535,41 @@ fn initialize_workspace(editor: Editor) {
     });
 }
 
+// Re-evaluate the active list on every Tab. Filtering and busy state can
+// remove the last command without remounting the dialog.
+fn cycle_menu(event: web_sys::KeyboardEvent) {
+    if event.key() != "Tab" {
+        return;
+    }
+    let Some(dialog) = event
+        .current_target()
+        .and_then(|node| node.dyn_into::<Element>().ok())
+    else {
+        return;
+    };
+    let Ok(nodes) = dialog.query_selector_all("button:not([hidden]):enabled, input:enabled") else {
+        return;
+    };
+    let current = document().active_element();
+    let order = (0..nodes.length())
+        .filter_map(|i| nodes.item(i)?.dyn_into::<web_sys::HtmlElement>().ok())
+        .collect::<Vec<_>>();
+    if order.is_empty() {
+        return;
+    }
+    let i = order
+        .iter()
+        .position(|el| current.as_ref() == Some(el.as_ref()));
+    let n = order.len();
+    let next = if event.shift_key() {
+        (i.unwrap_or(0) + n - 1) % n
+    } else {
+        i.map_or(0, |i| (i + 1) % n)
+    };
+    event.prevent_default();
+    let _ = order[next].focus();
+}
+
 #[component]
 pub fn App() -> impl IntoView {
     let editor = Editor::new();
@@ -598,6 +636,7 @@ pub fn App() -> impl IntoView {
         }
         "Wiki" => {
             if editor.busy.get_untracked()
+                || editor.preview_pending.get_untracked()
                 || editor.sketch_at_risk.get_untracked()
                 || editor.chronology_at_risk.get_untracked()
             {
@@ -642,16 +681,39 @@ pub fn App() -> impl IntoView {
     };
     let query = RwSignal::new(String::new());
     let command_input = NodeRef::<leptos::html::Input>::new();
-    Effect::new(move |_| {
-        if menu.get() == "Commands" {
+    let dismiss = NodeRef::<leptos::html::Button>::new();
+    let trigger = StoredValue::new_local(None::<web_sys::HtmlElement>);
+    let open_menu = move |name: &'static str| {
+        if menu.get_untracked().is_empty() {
+            trigger.set_value(document().active_element().and_then(|e| e.dyn_into().ok()));
+        }
+        query.set(String::new());
+        menu.set(name);
+    };
+    Effect::new(move |_| match menu.get() {
+        "" => {
+            if let Some(node) = trigger.get_value() {
+                trigger.set_value(None);
+                let _ = node.focus();
+            }
+        }
+        "Commands" => {
             if let Some(node) = command_input.get() {
+                let _ = node.focus();
+            }
+        }
+        _ => {
+            if let Some(node) = dismiss.get() {
                 let _ = node.focus();
             }
         }
     });
     let enabled = move |name: &str| {
         if name == "Wiki" {
-            !editor.busy.get() && !editor.sketch_at_risk.get() && !editor.chronology_at_risk.get()
+            !editor.busy.get()
+                && !editor.preview_pending.get()
+                && !editor.sketch_at_risk.get()
+                && !editor.chronology_at_risk.get()
         } else {
             !editor.locked()
         }
@@ -663,7 +725,7 @@ pub fn App() -> impl IntoView {
             style=move || if layout.preferences.with(|p|p.paper=="Times New Roman") {"--editor:'Times New Roman',serif"} else {""}
             on:keydown=move |ev:web_sys::KeyboardEvent| {
                 if (ev.ctrl_key()||ev.meta_key()) && ev.key().eq_ignore_ascii_case("k") {
-                    ev.prevent_default();query.set(String::new());menu.set("Commands");
+                    ev.prevent_default();open_menu("Commands");
                 } else if ev.key()=="Escape" && !menu.get_untracked().is_empty() {ev.stop_propagation();menu.set("");}
             }>
             <div class="desktop-content" inert=move || !menu.get().is_empty()>
@@ -679,9 +741,9 @@ pub fn App() -> impl IntoView {
             </header>
             <div class="menubar">
                 <div class="menus">{["File","Edit","View","Help"].into_iter().map(|m|view!{
-                    <button class="flat" aria-expanded=move || (menu.get()==m).to_string() on:click=move |_|menu.update(|v|*v=if *v==m{""}else{m})>{m}</button>
+                    <button class="flat" aria-expanded=move || (menu.get()==m).to_string() on:click=move |_|open_menu(m)>{m}</button>
                 }).collect_view()}</div>
-                <button class="command-key" on:click=move |_| {query.set(String::new());menu.set("Commands");}><Icon name="search"/>"Search, commands…"<kbd>"Ctrl K"</kbd></button>
+                <button class="command-key" on:click=move |_| {open_menu("Commands");}><Icon name="search"/>"Search, commands…"<kbd>"Ctrl K"</kbd></button>
             </div>
             <nav class="modulebar" aria-label="Modules">
                 {MODULES.into_iter().map(|(name,icon)|view!{
@@ -711,9 +773,9 @@ pub fn App() -> impl IntoView {
             </div>
             <Show when=move || !menu.with(|m|m.is_empty())>
                 <div class="scrim production-command" on:click=move |_|menu.set("")>
-                    <section class="dialog" role="dialog" aria-modal="true" aria-label=move || menu.get()
+                    <section class="dialog" on:keydown=cycle_menu role="dialog" aria-modal="true" aria-label=move || menu.get()
                         on:click=move |e|e.stop_propagation()>
-                        <header><h2>{move || menu.get()}</h2><button class="flat icon" aria-label="Close menu" on:click=close_menu><Icon name="x"/></button></header>
+                        <header><h2>{move || menu.get()}</h2><button node_ref=dismiss class="flat icon" aria-label="Close menu" on:click=close_menu><Icon name="x"/></button></header>
                         <Show when=move || menu.get()=="Commands">
                             <div class="search-box"><Icon name="search"/><input node_ref=command_input aria-label="Search commands" placeholder="Search commands or modules" prop:value=move || query.get()
                                 on:input=move |e|query.set(event_target_value(&e))
@@ -737,7 +799,8 @@ pub fn App() -> impl IntoView {
                                 disabled=move||editor.locked() on:click=move |ev|{close_menu(ev);nav("Wiki");editor.reset_draft();}><Icon name="plus"/>"New manuscript"</button>
                             <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.back.with(Vec::is_empty) on:click=move |ev|{close_menu(ev);editor.navigate(true);}><Icon name="undo"/>"Back"</button>
                             <button hidden=move||menu.get()!="Edit" disabled=move||route()!="Wiki"||editor.locked()||editor.forward.with(Vec::is_empty) on:click=move |ev|{close_menu(ev);editor.navigate(false);}><Icon name="redo"/>"Forward"</button>
-                            <button hidden=move || !matches!(menu.get(),"View"|"Commands") on:click=move |ev|{close_menu(ev);layout.concentration();}><Icon name="focus"/>"Toggle concentration"</button>
+                            <button hidden=move || !matches!(menu.get(),"View"|"Commands") || (menu.get()=="Commands" && !"toggle concentration".contains(&query.get().to_lowercase())) on:click=move |ev|{close_menu(ev);layout.concentration();}><Icon name="focus"/>"Toggle concentration"</button>
+                            <p class="no-commands" role="status">"No matching commands"</p>
                         </div>
                     </section>
                 </div>
@@ -765,7 +828,7 @@ fn WikiExplorer(editor: Editor, visible_articles: Memo<Vec<String>>) -> impl Int
                 </form>
                 <button class="primary new" disabled=move || editor.locked()
                     on:click=move |_| editor.reset_draft()>"New article"</button>
-                <MetadataBrowser editor visible=visible_articles/>
+                <span class="eyebrow">"Articles"</span>
                 <nav class="tree" aria-label="Articles">
                     <For each=move || visible_articles.get() key=|id| id.clone() children=move |id| {
                         let key = id.clone();
@@ -787,6 +850,7 @@ fn WikiExplorer(editor: Editor, visible_articles: Memo<Vec<String>>) -> impl Int
                         }
                     }/>
                 </nav>
+                <MetadataBrowser editor visible=visible_articles/>
         </div>
     }
 }
@@ -858,10 +922,22 @@ fn WorkspaceScreen(editor: Editor) -> impl IntoView {
 #[component]
 fn SettingsScreen(layout: Layout) -> impl IntoView {
     let page = RwSignal::new("Appearance");
+    let sample = RwSignal::new(false);
     view! {
         <Frame left_title="Preferences" right_title="Design preview"
             left=Box::new(move ||view!{<div class="tree">{[("Appearance","layers"),("Workspace","folder"),("Accessibility","eye"),("About","info")].into_iter().map(|(label,icon)|view!{<button class:active=move||page.get()==label on:click=move |_|page.set(label)><Icon name=icon/>{label}</button>}).collect_view()}</div>}.into_any())
-            right=Box::new(||view!{<div class="section stack"><span class="eyebrow">"Material sample"</span><div class="sample-material material-raised">"Raised controls"</div><div class="sample-material material-recessed">"Recessed fields"</div><div class="sample-material paper"><span class="editor-font">"Paper & editorial type"</span></div></div>}.into_any())>
+            right=Box::new(move ||view!{
+                <div class="section"><span class="eyebrow">"Material sample"</span>
+                    <div class="sample-material material-raised"><span>"Raised controls"</span>
+                        <button aria-pressed=move||sample.get().to_string() on:click=move|_|sample.update(|v|*v = !*v)><Icon name="check"/>"Example"</button>
+                    </div>
+                    <div class="sample-material material-recessed"><span>"Recessed field"</span><input value="Manuscript" aria-label="Example field"/></div>
+                    <div class="sample-material paper"><span class="editor-font">"Paper & editorial type"</span><p class="hint">"A quieter writing surface."</p></div>
+                </div>
+                <div class="section stack"><span class="eyebrow">"Native materials"</span>
+                    <p class="hint">"Mica and Liquid Glass depend on system support. Choose Opaque surfaces in Accessibility to turn both off."</p>
+                </div>
+            }.into_any())>
             <div class="module-toolbar"><span class="crumb">"Settings / "<b>{move ||page.get()}</b></span><div class="spacer"></div><button on:click=move |_|layout.reset()><Icon name="rotate"/>"Reset preferences"</button></div>
             <div class="stage settings-stage"><div class="settings-sheet"><div class="archive-head"><div class="eyebrow">"Preferences"</div><h1>{move||page.get()}</h1><p>"Personalize your desktop environment."</p></div>
                 <div class="preference-list">
@@ -1049,6 +1125,7 @@ fn ArticleEditor(
                     disabled=move || editor.busy.get() || editor.draft.with(|draft| draft.expected.is_some())
                     on:input=move |event| editor.draft.update(|draft| draft.id = event_target_value(&event))/>
                 <Show when=move || editor.draft.with(|draft| draft.expected.is_some())>
+                    <details class="metadata-controls"><summary>"Rename / move article"</summary>
                     <form class="controls" on:submit=move |event| {
                         event.prevent_default();
                         editor.rename(rename_to.get_untracked());
@@ -1057,7 +1134,7 @@ fn ArticleEditor(
                         <input aria-label="New article slug" placeholder="New slug" prop:value=move || rename_to.get()
                             disabled=move || editor.locked() on:input=move |event| rename_to.set(event_target_value(&event))/>
                         <button disabled=move || editor.locked() || !rename_to.with(|s| loreforge_core::valid_id(s))>"Rename / move article"</button>
-                    </form>
+                    </form></details>
                 </Show>
     <MetadataPanel editor atlas/>            <Show when=move || !editor.backlinks.with(Vec::is_empty)>
                     <h2>"Backlinks"</h2>

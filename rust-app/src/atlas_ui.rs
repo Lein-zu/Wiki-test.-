@@ -78,6 +78,7 @@ impl AtlasState {
     pub(crate) fn new(editor: Editor, chronology: ChronologyState) -> Self {
         let open: RwSignal<Option<Arc<OpenMap>>> = RwSignal::new(None);
         let vector = vector::State::new();
+        Effect::new(move |_| editor.preview_pending.set(vector.preview_pending()));
         let map_id = Memo::new(move |_| {
             open.with(|m| m.as_ref().map(|m| m.map.id.clone()))
                 .or_else(|| vector.id())
@@ -364,13 +365,13 @@ impl AtlasState {
     }
 
     fn open_id(self, id: String, focus: Option<FeatureLink>) {
+        if self.editor.locked() {
+            return;
+        }
         if id.is_empty() {
             self.open.set(None);
             self.vector.clear();
             self.sketch.set(None);
-            return;
-        }
-        if self.editor.locked() {
             return;
         }
         self.editor.run(async move {
@@ -525,7 +526,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                     right_heading=Some(Signal::derive(move||if editor.vector_requested.get(){"Geometry inspector"}else{"Feature inspector"}))
                     left=Box::new(move ||view!{                <div class="section stack">
                         <label class="field">"Map"
-                            <select aria-label="Map" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
+                            <select aria-label="Map" disabled=move || editor.locked()
                                 prop:value=move || state.open.with(|map| map.as_ref().map(|m| m.map.id.clone()).or_else(||state.vector.id()).unwrap_or_default())
                                 on:change=move |ev| {
                                     delete.set(false);
@@ -558,7 +559,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                         }>
                             <label>"Map name" <input prop:value=move || title.get() maxlength="100"
                                 on:input=move |ev| title.set(event_target_value(&ev))/></label>
-                            <button disabled=move || editor.busy.get() || editor.sketch_at_risk.get() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
+                            <button disabled=move || editor.locked() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
                         </form>
                         <vector::Launch state title/>
                     </div>
@@ -579,7 +580,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                         </Show>
                         <Show when=move || state.vector.id().is_some() && editor.vector_requested.get()><vector::Inspector state/></Show>
                     }.into_any())>
-                    <Show when=move||editor.vector_requested.get()||state.open.with(Option::is_none)><div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div></Show>
+                    <Show when=move||if editor.vector_requested.get(){state.vector.id().is_none()}else{state.open.with(Option::is_none)}><div class="module-toolbar"><span class="crumb">{move||if editor.vector_requested.get(){"Vector"}else{"Atlas"}}" / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone())).unwrap_or_else(||"Maps".into())}</b></span></div></Show>
                     <Show when=move || state.open.with(Option::is_some) && !editor.vector_requested.get() fallback=move || view! {
                         <Show when=move||state.vector.id().is_some() && editor.vector_requested.get() fallback=move||view!{
                             <div class="stage"><div class="state-view"><div class="state-card"><div class="state-icon"><crate::presentation::Icon name="map"/></div><h2>{move ||if editor.busy.get(){"Loading maps…"}else{"No map selected"}}</h2><p>"Choose a saved map, import a PNG or start a vector drawing in the explorer."</p></div></div></div>
@@ -588,7 +589,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                         <div class="module-toolbar">
                             <span class="crumb">"Atlas / "<b>{move||state.open.with(|m|m.as_ref().map(|m|m.map.title.clone()).unwrap_or_default())}</b></span><div class="spacer"></div>
                             <label>"Era"
-                                <select aria-label="Era" disabled=move || editor.busy.get() || editor.sketch_at_risk.get()
+                                <select aria-label="Era" disabled=move || editor.locked()
                                     on:change=move |ev| state.switch_era(event_target_value(&ev))>
                                     {move || state.open.with(|map| map.as_ref().map(|map| map.map.eras.iter().map(|era| {
                                         view! { <option value=era.id.clone() disabled=!state.era_visible(&map.map.id, &era.id) prop:selected=era.id == state.era.get()>{era.name.clone()}</option> }

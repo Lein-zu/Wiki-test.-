@@ -121,14 +121,11 @@ fn page(
     })
 }
 #[component]
-pub(super) fn Almanac(state: ChronologyState, calendar: RwSignal<String>) -> impl IntoView {
-    let cursor = RwSignal::new(None::<Moment>);
-    let generation = Signal::derive(move || state.editor.workspace.with(|w| w.generation));
-    Effect::new(move |_| {
-        generation.get();
-        calendar.set(String::new());
-        cursor.set(None);
-    });
+pub(super) fn Almanac(
+    state: ChronologyState,
+    calendar: RwSignal<String>,
+    cursor: RwSignal<Option<Moment>>,
+) -> impl IntoView {
     let event_index = Memo::new(move |_| {
         state.open.with(|o| {
             let open = o.as_ref()?;
@@ -164,14 +161,15 @@ pub(super) fn Almanac(state: ChronologyState, calendar: RwSignal<String>) -> imp
             <div class="almanac-head"><div><div class="eyebrow">{move||displayed.with(|p|p.as_ref().map(|p|format!("{} · Year {}",p.name,p.year)).unwrap_or_else(|_|"World calendar".into()))}</div>
                 <h1>{move||displayed.with(|p|p.as_ref().map(|p|p.segment.clone()).unwrap_or_else(|_|"Calendars".into()))}</h1>
                 <p>{move||displayed.with(|p|p.as_ref().map(|p|format!("{} days on this page",p.days.len())).unwrap_or_default())}</p>
-            </div><div class="almanac-seal"><crate::presentation::Icon name="star"/></div></div>
-            <div class="controls">
-                <label class="field">"Calendar"<select aria-label="Calendar" on:change=move|e|{calendar.set(event_target_value(&e));cursor.set(None);}>
-                    {move||state.open.with(|o|o.as_ref().map(|o|o.document.calendars.iter().map(|c|view!{<option value=c.id.clone()>{c.name.clone()}</option>}).collect_view()))}
+            </div>
+            <div class="controls month-nav">
+                <label class="field"><span class="visually-hidden">"Calendar"</span><select aria-label="Calendar" on:change=move|e|{calendar.set(event_target_value(&e));cursor.set(None);}>
+                    {move||state.open.with(|o|o.as_ref().map(|o|o.document.calendars.iter().map(|c|view!{<option value=c.id.clone() prop:selected=c.id==calendar.get()>{c.name.clone()}</option>}).collect_view()))}
                 </select></label>
                 <button disabled=move||displayed.with(|p|p.as_ref().map_or(true,|p|p.before.is_none())) on:click=move |_|cursor.set(displayed.with_untracked(|p|p.as_ref().ok().and_then(|p|p.before.clone())))>"Previous"</button>
                 <button disabled=move||displayed.with(|p|p.as_ref().map_or(true,|p|p.after.is_none())) on:click=move |_|cursor.set(displayed.with_untracked(|p|p.as_ref().ok().and_then(|p|p.after.clone())))>"Next"</button>
             </div>
+            <div class="almanac-seal"><crate::presentation::Icon name="star"/></div></div>
             {move||match displayed.get(){
                 Err(error)=>view!{<div class="state-view"><div class="state-card"><h2>{error}</h2></div></div>}.into_any(),
                 Ok(p)=>{
@@ -187,8 +185,9 @@ pub(super) fn Almanac(state: ChronologyState, calendar: RwSignal<String>) -> imp
                             {(0..blank).map(|_|view!{<div class="day blank" aria-hidden="true"></div>}).collect_view()}
                             {p.days.into_iter().map(|day|{
                                 let selected=day.moment.clone();
+                                let pressed=selected.clone();
                                 let moment=day.moment;
-                                view!{<button class="day" class:chosen=move||state.date.with(|v|v.as_ref()==Some(&selected))
+                                view!{<button class="day" aria-pressed=move||state.date.with(|v|(v.as_ref()==Some(&pressed)).to_string()) class:chosen=move||state.date.with(|v|v.as_ref()==Some(&selected))
                                     disabled=move||state.editor.sketch_at_risk.get()
                                     on:click=move |_|state.inspect(moment.clone())><strong>{day.label}</strong>{(!named_week).then(||view!{<small>{day.weekday}</small>})}{day.events.into_iter().map(|(_,title)|view!{<span class="cal-event">{title}</span>}).collect_view()}</button>}
                             }).collect_view()}

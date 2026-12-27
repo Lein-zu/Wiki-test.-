@@ -47,6 +47,9 @@ pub(super) struct State {
     offer: RwSignal<Option<v::SketchData>>,
 }
 impl State {
+    pub(super) fn preview_pending(self) -> bool {
+        self.preview.with(Option::is_some)
+    }
     pub(super) fn can_date(self) -> bool {
         (self.knots.with(Vec::is_empty) || self.pencil_drag()) && self.preview.with(Option::is_none)
     }
@@ -524,8 +527,8 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
         }
     });
     view! {
-    <section class="vector-studio stage vector-stage" class:vector-focus=move||v.focus.get()>
-    <div class="vector-row">
+    <div class="module-toolbar vector-toolbar">
+    <span class="crumb">"Vector / "<b>{move||v.saved.with(|d|d.as_ref().map(|d|d.doc.title.clone()))}</b></span><div class="spacer"></div>
     <button on:click=move|_|{v.focus.update(|x|*x = !*x);}>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
     <button aria-pressed=move||v.dock.get().to_string() on:click=move|_|v.dock.update(|x|*x = !*x)>"Inspector"</button>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
@@ -539,6 +542,7 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <button disabled=blocked on:click=move|_|a.history_vector("save")>"Save Atlas"</button>
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
+    <section class="vector-studio stage vector-stage" class:vector-focus=move||v.focus.get()>
     <recovery::Restore a/>
     <div class="vector-workspace">
     <div class="vector-row vector-instrument recessed" hidden=move||a.historical()>

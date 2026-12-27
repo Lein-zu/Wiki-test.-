@@ -190,6 +190,12 @@ fn Side(
     };
     let icon = if right { "panel-right" } else { "panel-left" };
     let direction = if right { -1 } else { 1 };
+    let (min, max) = if right { (240, 300) } else { (200, 260) };
+    let adjustable = move || {
+        layout.visible(right, canvas)
+            && !layout.preferences.with(|p| p.compact)
+            && !layout.narrow.get()
+    };
     view! {
         <aside class=if right {"side right"} else {"side left"}>
             <div class="side-head"><strong>{move||heading.map(|h|h.get()).unwrap_or(title)}</strong>
@@ -199,20 +205,24 @@ fn Side(
             </div>
             <div class="side-content">{children()}</div>
             <div class="resize" role="separator" aria-orientation="vertical"
-                aria-label=if right {"Resize inspector"} else {"Resize explorer"} tabindex="0"
+                aria-label=if right {"Resize inspector"} else {"Resize explorer"}
+                tabindex=move||if adjustable(){"0"}else{"-1"} aria-disabled=move||(!adjustable()).to_string()
+                aria-valuemin=min.to_string() aria-valuemax=max.to_string()
+                aria-valuenow=move||{layout.geometry.track();layout.width(right).clamp(min,max).to_string()}
                 on:keydown=move |e: web_sys::KeyboardEvent| {
+                    if !adjustable() {return; }
                     let step = match e.key().as_str() {"ArrowRight"=>10,"ArrowLeft"=>-10,_=>return};
                     e.prevent_default();
-                    if !layout.compact() { layout.resize(right,layout.width(right)+direction*step);layout.save(); }
+                    layout.resize(right,layout.width(right)+direction*step);layout.save();
                 }
                 on:pointerdown=move |e: web_sys::PointerEvent| {
-                    if e.button()!=0 || !e.is_primary() || layout.compact() || layout.closed(right) {return;}
+                    if e.button()!=0 || !e.is_primary() || !adjustable() {return;}
                     if let Some(el)=e.current_target().and_then(|t|t.dyn_into::<Element>().ok()) {
                         if el.set_pointer_capture(e.pointer_id()).is_ok() {drag.set(Some((e.pointer_id(),e.client_x(),layout.width(right))));}
                     }
                 }
                 on:pointermove=move |e: web_sys::PointerEvent| {
-                    if let Some((id,x,w))=drag.get_untracked() {if id==e.pointer_id(){layout.resize(right,w+direction*(e.client_x()-x));}}
+                    if let Some((id,x,w))=drag.get_untracked() {if id==e.pointer_id() && adjustable(){layout.resize(right,w+direction*(e.client_x()-x));}}
                 }
                 on:lostpointercapture=move |_| {drag.set(None);layout.save();}
                 on:pointerup=move |_| {drag.set(None);layout.save();}

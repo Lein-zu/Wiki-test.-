@@ -281,7 +281,7 @@ pub(super) fn Timeline(state: ChronologyState) -> impl IntoView {
                         <div class="timeline-lane">
                             {guaranteed.map(|style| view! { <div class="timeline-guaranteed" style=style aria-hidden="true"></div> })}
                             {cursor.map(|style| view! { <div class="timeline-cursor" style=style aria-hidden="true"></div> })}
-                            <button class="timeline-event" class:uncertain=!exact class:instant=marker
+                            <button class="timeline-event" class:uncertain=!exact class:instant=marker class:trailing=(left > 70.0)
                                 class:selected=move || state.selected.with(|s| s == &selected)
                                 style=style title=title aria-label=label
                                 on:click=move |_| state.select(id.clone(), false)>
