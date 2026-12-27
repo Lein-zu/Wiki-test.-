@@ -1,0 +1,234 @@
+{
+  "pairs": {
+    "normal": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "block-1": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "block-2": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "block-3": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "block-4": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "expanded": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "menu": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 451,
+      "layout_equal": true
+    },
+    "dialog": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 454,
+      "layout_equal": true
+    },
+    "palette": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 519,
+      "layout_equal": true
+    },
+    "empty-preview": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 193,
+      "layout_equal": true
+    },
+    "loading-preview": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 196,
+      "layout_equal": true
+    },
+    "error-preview": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 193,
+      "layout_equal": true
+    },
+    "normal-preview": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "collapsed": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "1120": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "900": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "1440": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    },
+    "edit-reduced": {
+      "changed": 0,
+      "bounds": null,
+      "elements": 439,
+      "layout_equal": true
+    }
+  },
+  "bytes": {
+    "host.js": 5624,
+    "tokens.css": 1059,
+    "index.html": 567,
+    "phase03_bg.wasm.d.ts": 2624,
+    "phase03.d.ts": 4550,
+    "components.css": 17298,
+    "materials.css": 1376,
+    "animations.css": 1635,
+    "phase03.js": 31379,
+    "phase03_bg.wasm": 1810621,
+    "assets/basin-map.svg": 30943,
+    "assets/mark.svg": 372,
+    "assets/paper-grain.svg": 251,
+    "modules/modules.css": 22948
+  },
+  "chromium": "136.0.7103.25",
+  "prototype_first_ms": 116.9,
+  "leptos_first_ms": 81.2,
+  "prototype": {
+    "js_heap_bytes": 7128532,
+    "reload_ms": [
+      61.5,
+      46.5,
+      45.6,
+      48.8,
+      48.7,
+      48.7,
+      48.7
+    ],
+    "median_ms": 48.7,
+    "switch_raf_ms": [
+      14.4,
+      16.5,
+      16.7,
+      16.8,
+      16.6,
+      16.8,
+      16.8,
+      16.6,
+      16.6,
+      16.7,
+      16.7,
+      16.6,
+      16.6,
+      16.6,
+      16.8,
+      16.6,
+      16.6,
+      16.8,
+      16.6,
+      16.6,
+      17.3,
+      16.4,
+      16.7,
+      16.7,
+      16.6,
+      16.8,
+      16.8,
+      16.5,
+      16.7,
+      16.8
+    ],
+    "p50": 16.65,
+    "p95": 16.8,
+    "elements": 463,
+    "rss_kib": 359608,
+    "processes_sampled": 4,
+    "cpu_seconds_5s": 0.01
+  },
+  "leptos": {
+    "js_heap_bytes": 8488968,
+    "reload_ms": [
+      57.2,
+      47.3,
+      47.7,
+      48.5,
+      48.6,
+      48.9,
+      47.5
+    ],
+    "median_ms": 48.5,
+    "switch_raf_ms": [
+      13.1,
+      16.6,
+      16.7,
+      16.9,
+      16.6,
+      16.7,
+      16.8,
+      16.6,
+      16.7,
+      16.6,
+      16.6,
+      16.8,
+      16.7,
+      16.5,
+      16.7,
+      16.7,
+      16.6,
+      16.8,
+      16.7,
+      16.8,
+      16.7,
+      16.7,
+      16.8,
+      16.8,
+      16.7,
+      16.7,
+      16.7,
+      16.7,
+      16.6,
+      16.6
+    ],
+    "p50": 16.7,
+    "p95": 16.8,
+    "elements": 453,
+    "rss_kib": 374332,
+    "processes_sampled": 4,
+    "cpu_seconds_5s": 0.0
+  },
+  "errors": []
+}
