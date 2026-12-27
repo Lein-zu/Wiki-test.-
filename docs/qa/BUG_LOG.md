@@ -1,4 +1,6 @@
-# Loreforge · Phase 06A–06B bug log
+# Loreforge · Phase 06 bug log
+
+[Current Phase 06E dispositions](#phase-06e-disposition) supersede the historical states below. [Evidence and root causes](REMEDIATION_REPORT.md) · [Release gates](RELEASE_READINESS.md)
 
 **Loreforge · design/prototype-sage · 2026-12-25**
 
@@ -115,3 +117,54 @@ Functional suite evidence was collected against **06c12336e12184c840e7c0e46efe98
 ## Phase 06D · Performance and endurance status · 26 December 2026
 
 Commit tested: `06c12336e12184c840e7c0e46efe98c82fcf7126`. Run 51864271984 passed the dedicated chronology scale workload in debug and release at 10k, 50k, 100k. Six observations, one run each, recorded in `docs/qa/perf-data/chronology.csv`; raw measurement lines and extraction script are preserved. This found no threshold breach in that core workload through 100k. It did not run 30k vector, device startup, UI load/save, resource slope, endurance, WebView2 resource accounting or Windows 11. It establishes no new bug resolution and no absence of leaks. All earlier issue IDs remain at their existing state. Use LF06-040 onward only for independently evidenced findings, not unmeasured concerns.
+
+## Phase 06E disposition
+
+27 December 2026 · `design/prototype-sage` · application `5c6deedcab3b98f9d6e547a9c6526623c9dc4d69` · final regression revision `b16a5f53c12d0b3cac7fa19f29d045c5e8656086`. **Hold release.** Each row supersedes its earlier status only in the scope described. A partial correction, conditional issue or open risk remains in the backlog. All original severities are retained. See the [remediation and evidence map](REMEDIATION_REPORT.md) for files, tests, run links, failures and retests, and [manual acceptance](RELEASE_READINESS.md) for outstanding gates.
+
+| ID | Severity | Current status and evidence |
+|---|---|---|
+| LF06-040 | Critical | Resolved on the experimental ref. Complete tree and QA history restored with a forward commit. Manifest checked before publication. CI now exercises the recovered sources. |
+| LF06-001 | High | Verified in Chromium with Rust bridge. Undo to zero, redo, back one point, branching and committed history pass. |
+| LF06-002 | High | Verified for the Ctrl-margin case and core extent checks. Full V2 capture, edge, zoom and high-DPI combinations remain open. |
+| LF06-003 | High | Verified for transient pre-read and pre-replace errors. Same-map retry unlocks navigation. Persistent failure or lost acknowledgement still requires reconciliation. |
+| LF06-012 | High | Delayed read guarded and retested. Early pen input cannot replace the recoverable sketch. Retain native slow-storage check. |
+| LF06-013 | High | Mitigated. Fresh request, stale-ticket rejection and missing IPC fallback tested. Keep open for dirty native close, delayed delivery and Keep working. |
+| LF06-014 | High | Mitigated. Interrupted publish and destination-change tests preserve the original. External writer after final check, power loss and platform-specific durability open. |
+| LF06-020 | High | Partial. Rollback failure test passes. Windows 11 DWM and actual background restoration require hardware verification. |
+| LF06-004 | Medium | Verified in Chromium. No-match Enter leaves the palette and concentration state unchanged. |
+| LF06-005 | Medium | Verified in Chromium for File, Edit, View, Help and Commands. Check native focus and assistive technology separately. |
+| LF06-006 | Medium | Verified keyboard widths, collapsed guards and compact accessibility state. Pointer and touch at scaled desktop sizes remain in U2. |
+| LF06-007 | Medium | Retain verified ordinary-browser contrast from 06B. Native scale and forced-color acceptance pending. |
+| LF06-008 | Medium | Page persistence verified in Chromium across Timeline and Calendars. Retest a non-default selection in a multi-calendar workspace. |
+| LF06-009 | Medium | Resolved at workflow configuration level. Verified kit and icons in every desktop, presentation and material path list. No synthetic kit-only change pushed. |
+| LF06-010 | Medium | Resolved for shared geometry. Full 33-state matrix passes. Three negative controls fail as required. Inner appearance remains a separate human decision. |
+| LF06-011 | Medium | Selected day exposes pressed state through navigation. Verified in DOM. Narrator announcement pending. |
+| LF06-015 | Medium | Verified automatic selection and picker behavior for tested paths, holes and open contours. Check overlapping shapes with real input. |
+| LF06-016 | Medium | Blur cancellation verified. Forced native capture loss, pen and Alt+Tab remain open. |
+| LF06-017 | Medium | Preview locks navigation and map replacement until disposition. Verified with Cancel and Apply. Bounded native receipt retention remains open. |
+| LF06-018 | Medium | Focus state now derives from the studio flag. Rendered inspector exit and explorer recovery passed in suite 52095052467; native keyboard behavior remains open. |
+| LF06-019 | Medium | Open. Core workspace isolation and scoped Git tests pass. Verify both Workspace entry paths and the file set presented to users. |
+| LF06-021 | Medium | Per-surface encoding coalesced. Browser resize test and hosted optical probes cover bounded cases. GPU and unsupported runtime matrix open. |
+| LF06-022 | Medium | Explicit cleanup added for evicted, late and retained tiles. Delayed bitmap teardown check passed in 52095052467. Native graphics memory and inactive module retention still need profiling. |
+| LF06-023 | Medium | Open. Dense pointer benchmark exercises visual preview. Native core 30k/300k/12 fixture passed in run 52094833466, including Apply, undo, redo and byte-identical save/restart. Interactive WebView2 cost and laptop performance remain unqualified. |
+| LF06-024 | Medium | Open. No confirmed queue freeze isolated. Measure blocked I/O, large Markdown and dropped submissions before changing scheduling. |
+| LF06-025 | Medium | Open. Git validation tests cover controlled local fixtures. A total subprocess deadline and safe process-tree cancellation remain unverified. |
+| LF06-026 | Low | Partial. Settings indicates failed persistence and preserves unreadable preferences on initial mount. Test WebView2 profile denial and restoration. |
+| LF06-027 | Medium | Open. Bulk preflight and stale-index recovery tests pass. Failure after a partial successful prefix still needs injected I/O evidence. |
+| LF06-028 | Low | Monitor. RustSec job status does not remove maintenance advisories or future-compatibility warnings. |
+| LF06-029 | Medium | Partial. Consolidated timeline offsets and gated shell geometry. Broader cascade drift and visual acceptance remain open. |
+| LF06-030 | Medium | Partial. Article list promoted and rename grouped. Category tree and inspector hierarchy still differ. |
+| LF06-031 | Medium | Partial. Selected feature, layer checkboxes and compact instrument bar verified. Remaining symbols and full place/scale hierarchy need review. |
+| LF06-032 | Medium | Conditional. Match camera, symbol and scale before judging marker seals, labels and fit. |
+| LF06-033 | Medium | Partial. Unified toolbar and left-side layer/object controls. Confirm narrow-width scrolling and all geometry inspector actions. |
+| LF06-034 | Medium | Conditional. Match tool, snap grid, selection and authored paint. Do not overwrite document defaults to imitate a different fixture. |
+| LF06-035 | Medium | Partial. Event captions and selected state improved. Long overlapping records, directional alignment and date context still need review. |
+| LF06-036 | Medium | Partial. Filters compacted. The chart still begins below the reference and track order differs. |
+| LF06-037 | Medium | Partial. Month navigation shares the header. Inspector and observance alignment remain open. |
+| LF06-038 | Low | Verified in Chromium. Restored interactive raised and recessed specimens and paper/native material explanation. |
+| LF06-039 | Medium | Partial coverage. Hover, pressed and compact reveal captured. Interrupted transitions and real platform behavior remain open. |
+| LF06-041 | Medium | Introduced during 06E. Repeat menu activation left the scrim mounted, breaking the paired materials benchmark. Resolved in bounded tests. Restored the trigger toggle; paired materials run 52094364922 and independent two-click regression 52095052467 passed. |
+| LF06-042 | Low | Resolved. Nine historical CSV records omitted a status field, shifting their evidence. Restored the explicit historical result from each row's actual text. The schema guard rejects the original malformed record. |
+
+Reserve **LF06-043** for the next independent finding. No risk is closed by an unrelated suite pass.
