@@ -375,7 +375,7 @@ pub(super) fn Dock(a: AtlasState) -> impl IntoView {
     <button disabled=move||page.get()+1>=count.get().div_ceil(200) on:click=move|_|page.update(|p|*p+=1)>"Next objects"</button>
     </div>
     {check("Auto labels",v.labels)}
-    <fieldset disabled=move||!v.knots.with(Vec::is_empty)||a.historical()||a.editor.busy.get()||v.preview.with(Option::is_some)||v.offer.with(Option::is_some)>
+    <fieldset disabled=move||!v.ready.get()||!v.knots.with(Vec::is_empty)||a.historical()||a.editor.busy.get()||v.preview.with(Option::is_some)||v.offer.with(Option::is_some)>
     {check("Snap to geometry",v.snap)}{number("Snap grid (0 off)",v.grid)}
     <Layers a/>
     {field("Name / text",v.name)}

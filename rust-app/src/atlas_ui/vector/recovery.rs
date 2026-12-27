@@ -4,8 +4,11 @@ use wasm_bindgen_futures::spawn_local;
 #[component]
 pub(super) fn Restore(a: AtlasState) -> impl IntoView {
     let v = a.vector;
-    let identity = Memo::new(move |_| v.id().map(|id| (id, a.era.get())));
-    let ready = RwSignal::new(false);
+    let identity = Memo::new(move |_| v.id().map(|id| (id, a.era.get(), v.session.get())));
+    let ready = v.ready;
+    let retry_read = RwSignal::new(0_u32);
+    let read_failed = RwSignal::new(false);
+    let write_failed = RwSignal::new(false);
     let pending = RwSignal::new(false);
     let last = RwSignal::new(v::SketchState {
         digest: None,
@@ -13,10 +16,13 @@ pub(super) fn Restore(a: AtlasState) -> impl IntoView {
     });
     let risk = a.editor.sketch_at_risk;
     Effect::new(move |_| {
+        retry_read.track();
         let key = identity.get();
+        read_failed.set(false);
+        write_failed.set(false);
         ready.set(false);
         v.offer.set(None);
-        let Some((map, era)) = key.clone() else {
+        let Some((map, era, _)) = key.clone() else {
             return;
         };
         spawn_local(async move {
@@ -27,16 +33,18 @@ pub(super) fn Restore(a: AtlasState) -> impl IntoView {
                     json!({"map":map,"era":era,"action":v::SketchAction::Read}),
                 )
                 .await;
-            if ready.is_disposed() || identity.get_untracked() != key {
+            if read_failed.is_disposed() || identity.get_untracked() != key {
                 return;
             }
             match result {
                 Ok(state) => {
                     v.offer.set(state.data.clone());
                     last.set(state);
+                    risk.set(false);
                     ready.set(true)
                 }
                 Err(m) => {
+                    read_failed.set(true);
                     v.message.set(format!("Cannot recover sketch: {m}"));
                     risk.set(true)
                 }
@@ -51,7 +59,7 @@ pub(super) fn Restore(a: AtlasState) -> impl IntoView {
         {
             return;
         }
-        let Some((map, era)) = identity.get() else {
+        let Some((map, era, session)) = identity.get() else {
             return;
         };
         let Some(d) = v.saved.get() else { return };
@@ -80,6 +88,7 @@ pub(super) fn Restore(a: AtlasState) -> impl IntoView {
         };
         risk.set(true);
         pending.set(true);
+        let key = Some((map.clone(), era.clone(), session));
         spawn_local(async move {
             let res = a
                 .editor
@@ -91,12 +100,17 @@ pub(super) fn Restore(a: AtlasState) -> impl IntoView {
             if pending.is_disposed() {
                 return;
             }
+            if identity.get_untracked() != key {
+                pending.set(false);
+                return;
+            }
             match res {
                 Ok(mut out) => {
                     out.data = data;
                     last.set(out)
                 }
                 Err(msg) => {
+                    write_failed.set(true);
                     ready.set(false);
                     v.message.set(format!("Sketch protection failed: {msg}"))
                 }
@@ -112,6 +126,17 @@ pub(super) fn Restore(a: AtlasState) -> impl IntoView {
     }>"Resume sketch"</button>
     <button on:click=move|_|if confirm("Delete the recovered sketch?"){v.offer.set(None)}>"Discard sketch"</button>
     </div>
-    <span hidden=move||!risk.get()>{move||if pending.get(){"Protecting sketch…"}else{"Sketch unsaved. Finish before leaving."}}</span>
+    <span role="status" hidden=move||!risk.get()>{move||if pending.get(){"Protecting sketch…"}else{"Sketch protection interrupted."}}</span>
+    <button hidden=move||!read_failed.get()&&!write_failed.get() on:click=move|_|{
+        v.message.set(String::new());
+        if write_failed.get_untracked() {
+            // Retry the same conditional write. Reading again would replace the
+            // expected digest and could overwrite a concurrent writer.
+            write_failed.set(false);
+            ready.set(true);
+        } else {
+            retry_read.update(|seq|*seq=seq.wrapping_add(1));
+        }
+    }>"Retry sketch protection"</button>
     }
 }

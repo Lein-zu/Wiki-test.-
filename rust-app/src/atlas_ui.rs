@@ -632,7 +632,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                                     }>"Confirm map removal"</button>
                             </Show>
                         </div>
-                        <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Sketch recovery failed. Apply this sketch before leaving the map or closing the window."</p>
+                        <p role="alert" hidden=move || !editor.sketch_at_risk.get()>"Wait for sketch protection or retry it before leaving the map."</p>
                         <div class="stage atlas-stage"><section class="atlas-map map-sheet" aria-label="Map controls and viewport"><Viewport state/></section></div>
                     </Show>
                 </crate::presentation::Frame>

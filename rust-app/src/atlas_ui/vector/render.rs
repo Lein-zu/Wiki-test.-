@@ -26,6 +26,13 @@ struct Cache {
     pending: usize,
     used: BTreeSet<Key>,
 }
+impl Drop for Cache {
+    fn drop(&mut self) {
+        for tile in self.tiles.values().flatten() {
+            tile.close();
+        }
+    }
+}
 #[derive(Clone, Copy)]
 struct Frame {
     data: StoredValue<Cache, LocalStorage>,
@@ -77,6 +84,9 @@ impl Frame {
         spawn_local(async move {
             let image = tile(generation, key.clone()).await;
             if self.tick.is_disposed() {
+                if let Some(image) = image {
+                    image.close();
+                }
                 return;
             }
             if image.is_none() {
@@ -88,7 +98,11 @@ impl Frame {
             self.data.update_value(|c| {
                 c.pending -= 1;
                 if let Some(t) = c.tiles.get_mut(&key) {
-                    *t = image
+                    if let Some(old) = std::mem::replace(t, image) {
+                        old.close();
+                    }
+                } else if let Some(image) = image {
+                    image.close();
                 }
             });
             self.tick.update(|n| *n += 1)
@@ -381,6 +395,12 @@ fn handles(c: &Ctx, n: &Knot, k: f64) {
 fn context(el: &HtmlCanvasElement) -> Option<Ctx> {
     el.get_context("2d").ok()??.dyn_into().ok()
 }
+fn clip_map(ctx: &Ctx, size: Raster) {
+    ctx.save();
+    ctx.begin_path();
+    ctx.rect(0., 0., size.width.into(), size.height.into());
+    ctx.clip();
+}
 fn render(frame: Frame, canvas: &HtmlCanvasElement, d: &Document, e: &Sheet, idx: &scene::Index) {
     let a = frame.a;
     let v = a.vector;
@@ -398,6 +418,7 @@ fn render(frame: Frame, canvas: &HtmlCanvasElement, d: &Document, e: &Sheet, idx
     let f = cam.zoom * ratio;
     let _ = ctx.set_transform(f, 0., 0., f, -cam.x * f, -cam.y * f);
     ctx.clear_rect(cam.x, cam.y, cam.w / cam.zoom, cam.h / cam.zoom);
+    clip_map(&ctx, d.doc.extent);
     ctx.set_fill_style_str("#f8f6ed");
     ctx.fill_rect(
         0.,
@@ -497,6 +518,7 @@ fn render(frame: Frame, canvas: &HtmlCanvasElement, d: &Document, e: &Sheet, idx
     if cached().is_none() {
         draw(&ctx, 128. * k)
     }
+    ctx.restore();
 }
 fn gesture(a: AtlasState, canvas: &HtmlCanvasElement) {
     let v = a.vector;
@@ -516,6 +538,10 @@ fn gesture(a: AtlasState, canvas: &HtmlCanvasElement) {
     let _ = ctx.reset_transform();
     ctx.clear_rect(0., 0., w.into(), h.into());
     let _ = ctx.set_transform(f, 0., 0., f, -cam.x * f, -cam.y * f);
+    let Some(size) = v.saved.with(|s| s.as_ref().map(|d| d.doc.extent)) else {
+        return;
+    };
+    clip_map(&ctx, size);
     ctx.set_stroke_style_str("#0879b4");
     ctx.set_line_width(2. * k);
     v.knots.with(|ks| {
@@ -547,12 +573,16 @@ fn gesture(a: AtlasState, canvas: &HtmlCanvasElement) {
             }
         }
     }
+    ctx.restore();
 }
 #[component]
 pub(super) fn Board(a: AtlasState) -> impl IntoView {
     let node = NodeRef::<leptos::html::Canvas>::new();
     let overlay = NodeRef::<leptos::html::Canvas>::new();
     Effect::new(move |_| {
+        if !a.editor.atlas_active.get() {
+            return;
+        }
         if let Some(el) = overlay.get() {
             gesture(a, &el)
         }
@@ -572,7 +602,8 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
             };
             let w = el.client_width() as f64;
             let h = el.client_height() as f64;
-            if w > 0. && h > 0. {
+            let old = a.camera.get_untracked();
+            if w > 0. && h > 0. && (old.w != w || old.h != h) {
                 a.camera.update(|c| {
                     let p = c.world([c.w / 2., c.h / 2.]);
                     c.w = w;
@@ -634,6 +665,9 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
         }
     });
     Effect::new(move |_| {
+        if !a.editor.atlas_active.get() {
+            return;
+        }
         frame.tick.track();
         if let (Some(el), Some(d), Some((key, era, idx))) =
             (node.get(), a.vector.active(), index.get())
@@ -655,9 +689,9 @@ pub(super) fn Board(a: AtlasState) -> impl IntoView {
         }
     };
     view! {<div class="vector-canvas"><canvas node_ref=node tabindex="0" class="vector-board" aria-label="Vector map. V selects, N edits nodes, P draws, Enter finishes, Escape cancels."
-    on:pointerdown=pointer("down") on:pointermove=pointer("move") on:pointerup=pointer("up") on:pointercancel=pointer("cancel")
+    on:pointerdown=pointer("down") on:pointermove=pointer("move") on:pointerup=pointer("up") on:pointercancel=pointer("cancel") on:lostpointercapture=pointer("cancel")
     on:keydown=move|ev|tools::shortcut(a,ev) on:keyup=move|ev|if ev.key()==" "{a.vector.space.set(false)}
-    on:blur=move|_|a.vector.space.set(false)
+    on:blur=move|_|a.vector.abort_drag()
     on:wheel=move|ev|{ev.prevent_default();a.zoom_vector((-ev.delta_y()*0.002).clamp(-1.,1.).exp(),Some([ev.offset_x().into(),ev.offset_y().into()]))}
     ></canvas><canvas node_ref=overlay aria-hidden="true" class="vector-gesture"></canvas></div>}
 }

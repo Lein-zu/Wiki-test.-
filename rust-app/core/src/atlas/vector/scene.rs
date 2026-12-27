@@ -143,6 +143,16 @@ pub fn ring_hit(r: &[Point], p: Point, radius: f64, closed: bool) -> bool {
         .any(|(&a, &b)| dist(p, path::nearest(a, b, p)) <= radius)
 }
 pub fn hit(sheet: &Sheet, id: &str, p: Point, radius: f64) -> bool {
+    hit_test(sheet, id, p, radius, false)
+}
+
+/// The editor also lets users grab an unfilled closed outline by its
+/// interior. Open strokes still require a stroke hit and holes stay empty.
+pub fn pick(sheet: &Sheet, id: &str, p: Point, radius: f64) -> bool {
+    hit_test(sheet, id, p, radius, true)
+}
+
+fn hit_test(sheet: &Sheet, id: &str, p: Point, radius: f64, select: bool) -> bool {
     let item = &sheet.items[id];
     let pts = |r: &Vec<String>| r.iter().map(|k| sheet.vertices[k]).collect::<Vec<_>>();
     match &item.geometry {
@@ -175,7 +185,7 @@ pub fn hit(sheet: &Sheet, id: &str, p: Point, radius: f64) -> bool {
                         return true;
                     }
                     // SVG closes open contours for filling. Count signed half-open crossings.
-                    if filled {
+                    if filled || (select && c.closed) {
                         for (a, b) in r.iter().zip(r.iter().cycle().skip(1)) {
                             if (a[1] > p[1]) != (b[1] > p[1])
                                 && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]

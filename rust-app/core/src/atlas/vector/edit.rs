@@ -399,7 +399,21 @@ impl Sheet {
         }
         Ok(created)
     }
-    fn apply(&mut self, cmd: Command) -> Result<Vec<String>> {
+    fn apply(&mut self, cmd: Command, extent: Raster) -> Result<Vec<String>> {
+        // Older v2 files and SVG imports can have controls outside the sheet.
+        // Keep those readable. Only constrain newly authored geometry and edits.
+        let check_path = |contours: &[Contour]| -> Result<()> {
+            for knot in contours.iter().flat_map(|c| &c.knots) {
+                if [Some(knot.p), knot.incoming, knot.outgoing]
+                    .into_iter()
+                    .flatten()
+                    .any(|p| !extent.contains(p))
+                {
+                    return Err("Path or control point outside map bounds".into());
+                }
+            }
+            Ok(())
+        };
         let mut created = vec![];
         let rows = self.order()?;
         let locks: Set<String> = rows
@@ -533,6 +547,9 @@ impl Sheet {
                 if matches!(art, Art::Raster { .. }) {
                     return Err("Use native PNG import".into());
                 }
+                if let Art::Path { contours, .. } = &art {
+                    check_path(contours)?;
+                }
                 let key = self.style_key(ink);
                 created.push(self.insert_item(&layer, Item::art(name, art, Some(key)))?);
             }
@@ -607,6 +624,7 @@ impl Sheet {
                 else {
                     return Err("Choose a path".into());
                 };
+                check_path(&contours)?;
                 *cur = contours;
             }
             Transform {
@@ -649,6 +667,7 @@ impl Sheet {
                                     apply(p)
                                 }
                             }
+                            check_path(contours)?;
                         }
                         Geometry::Art(Art::Raster { matrix: m, .. }) => {
                             *m = path::compose(matrix, *m)
@@ -773,7 +792,7 @@ impl MapV2 {
             cmd => {
                 let orig = &self.eras[index];
                 let e = &mut next.eras[index];
-                created = e.apply(cmd)?;
+                created = e.apply(cmd, self.extent)?;
                 if orig.items.values().any(|i| i.locked)
                     || orig
                         .layers

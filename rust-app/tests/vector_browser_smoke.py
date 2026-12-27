@@ -12,6 +12,10 @@ from playwright.sync_api import expect, sync_playwright
 root = Path(__file__).resolve().parents[1]
 bridge = r"""
 window.__TAURI__ = {core:{invoke:async (cmd,args)=>{
+    if(cmd==="atlas_vector_sketch" && window.interruptSketch) {
+        window.interruptSketch=false;
+        throw "Injected sketch failure";
+    }
     switch(cmd) {
     case "workspace":return [{generation:1,path:"/test",is_default:true,is_git:false,git:null,git_note:null},null];
     case "metadata_index":return JSON.stringify({registry:{version:1,tags:{},templates:{}},expected:null,issue:null,articles:[],calendars:[]});
@@ -148,7 +152,46 @@ def exercise(page):
     button("Save Atlas").click()
     expect(page.locator(".vector-studio strong").first).to_have_text("Saved")
     button("Exit focus").click()
+    # LF06-003/012. Fail before the native read, then before the first replace.
+    page.evaluate("window.interruptSketch=true")
     button("New vector map").click()
+    retry = button("Retry sketch protection")
+    expect(retry).to_be_visible()
+    expect(button("Pen")).to_be_disabled()
+    expect(page.get_by_label("Map", exact=True)).to_be_disabled()
+    retry.click()
+    button("Polygon").click()
+    box = board.bounding_box()
+    w, h = box["width"], box["height"]
+    cx, cy = w / 2, h / 2
+    # LF06-002. A fitted 2048x1536 sheet has either side or top margins.
+    assert abs(w - h * 4 / 3) > 12
+    margin = {"x": 2, "y": cy} if w > h * 4 / 3 else {"x": cx, "y": 2}
+    board.click(position=margin, modifiers=["Control"])
+    expect(button("Finish")).to_be_hidden()
+    page.evaluate("window.interruptSketch=true")
+    board.click(position={"x": cx, "y": cy})
+    expect(retry).to_be_visible()
+    expect(button("Undo")).to_be_disabled()
+    expect(page.get_by_label("Map", exact=True)).to_be_disabled()
+    retry.click()
+    expect(page.get_by_label("Map", exact=True)).to_be_enabled()
+    # LF06-001. Cross the empty sketch boundary, redo, then branch.
+    board.press("Control+z")
+    expect(button("Finish")).to_be_hidden()
+    board.press("Control+y")
+    expect(button("Finish")).to_be_visible()
+    board.click(position={"x": cx + 40, "y": cy})
+    button("Back one point").click()
+    expect(button("Redo")).to_be_enabled()
+    board.press("Control+Shift+z")
+    expect(button("Redo")).to_be_disabled()
+    button("Undo").click()
+    board.click(position={"x": cx - 30, "y": cy})
+    expect(button("Redo")).to_be_disabled()
+    button("Cancel sketch").click()
+    expect(page.get_by_label("Map", exact=True)).to_be_enabled()
+    print("LF06-001/002/003/012 sketch history, margins and retry passed")
     expect(page.get_by_label("Name / text")).to_have_value("Study")
     button("Pen").click()
     board.click(position={"x": 220, "y": 210})
