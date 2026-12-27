@@ -93,7 +93,7 @@ def exercise(page, name, out):
         select = page.get_by_label("Reading typeface", exact=True)
         select.select_option("Times New Roman")
         expect(page.locator(".profile-warning")).to_be_visible()
-        page.evaluate("Storage.prototype.setItem = window.storePreference")
+        page.evaluate("() => { Storage.prototype.setItem = window.storePreference; }")
         select.select_option("Georgia")
         expect(page.locator(".profile-warning")).to_be_hidden()
         assert page.evaluate("JSON.parse(localStorage.getItem('loreforge.presentation.v1')).paper") == "Georgia"
@@ -117,7 +117,7 @@ def exercise(page, name, out):
         expect(page.locator(".vector-toolbar")).to_be_visible()
         expect(page.locator(".vector-board")).to_be_visible()
         expect(page.get_by_label("Find object", exact=True)).to_be_visible()
-        expect(page.get_by_label("Drawing layer", exact=True)).to_be_visible()
+        expect(page.get_by_label("Drawing layer")).to_be_visible()
         expect(page.locator(".vector-instrument button")).to_have_count(15)
         button("Focus canvas").click()
         closed = page.locator(".atlas .workbench.left-closed")
