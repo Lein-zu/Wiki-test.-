@@ -16,6 +16,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/check_release_tree.py
+      - run: python3 design/phase04/acceptance.py
+      - run: node rust-app/tests/close_probe.cjs
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --target wasm32-unknown-unknown
       - uses: actions/cache@v4
         with:

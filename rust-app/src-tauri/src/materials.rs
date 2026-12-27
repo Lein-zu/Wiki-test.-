@@ -12,18 +12,19 @@ trait Surface {
 // webview must cover the client area before removing its underlying material.
 #[cfg(any(windows, test))]
 fn apply(surface: &impl Surface, allowed: bool) -> (&'static str, bool) {
-    if allowed && surface.backdrop(true) && surface.transparent(true) {
+    let installed = allowed && surface.backdrop(true);
+    if installed && surface.transparent(true) {
         return ("mica", true);
     }
     let opaque = surface.transparent(false);
-    surface.backdrop(false);
-    if !allowed {
+    let cleared = surface.backdrop(false);
+    if !opaque || (installed && !cleared) {
+        ("unavailable", false)
+    } else if !allowed {
         ("disabled", false)
-    } else if opaque {
+    } else {
         // Live DOM displacement is independent of DWM's system backdrop API.
         ("opaque", true)
-    } else {
-        ("unavailable", false)
     }
 }
 
@@ -58,13 +59,28 @@ mod tests {
             self.calls
                 .borrow_mut()
                 .push(if mica { "mica" } else { "off" });
-            self.fail != "dwm"
+            self.fail != "dwm" && (mica || self.fail != "rollback")
         }
         fn transparent(&self, transparent: bool) -> bool {
             let call = if transparent { "clear" } else { "solid" };
             self.calls.borrow_mut().push(call);
-            self.fail != call
+            self.fail != call && (call != "clear" || self.fail != "rollback")
         }
+    }
+
+    #[test]
+    fn failed_rollback_does_not_claim_a_safe_surface() {
+        let host = Mock {
+            fail: "solid",
+            ..Default::default()
+        };
+        assert_eq!(apply(&host, false), ("unavailable", false));
+        let host = Mock {
+            fail: "rollback",
+            ..Default::default()
+        };
+        assert_eq!(apply(&host, true), ("unavailable", false));
+        assert_eq!(host.calls.take(), ["mica", "clear", "solid", "off"]);
     }
 
     #[test]

@@ -241,3 +241,16 @@
 .timeline-event:focus-visible span { outline:2px solid currentColor; outline-offset:2px; }
 @media(max-width:1100px) { .timeline-event span { max-width:108px; } }
 @media(max-width:650px) { .timeline-event span { max-width:70px; } }
+
+.atlas-instruments { display:flex; align-items:center; flex-wrap:wrap; flex:none;
+    background:#f6efe2; border-top:1px solid #b7ac95; }
+.atlas-instruments > * { border-top:0; }
+.atlas-instruments .atlas-coordinate-tools[open] { flex-basis:100%; }
+.atlas-instruments .atlas-readout { flex:1 1 285px; }
+.atlas-selection { padding:10px; border-radius:8px; background:var(--sage-mist);
+    box-shadow:var(--raised-sm); overflow-wrap:anywhere; }
+.side-content .atlas-layers { padding:0; margin:0; }
+.layer-entry > label { display:flex; gap:6px; align-items:center; overflow-wrap:anywhere; }
+.layer-entry summary { font-size:11px; color:var(--subtle); }
+select[aria-label="Find object"] { height:auto; width:100%; padding:4px; }
+select[aria-label="Find object"] option { padding:5px; border-radius:5px; }

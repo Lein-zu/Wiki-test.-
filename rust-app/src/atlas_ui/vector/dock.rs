@@ -347,7 +347,7 @@ fn Settings(a: AtlasState) -> impl IntoView {
     }
 }
 #[component]
-pub(super) fn Dock(a: AtlasState) -> impl IntoView {
+pub(super) fn Objects(a: AtlasState) -> impl IntoView {
     let page = RwSignal::new(0usize);
     let count = RwSignal::new(0usize);
     Effect::new(move |_| {
@@ -361,8 +361,14 @@ pub(super) fn Dock(a: AtlasState) -> impl IntoView {
     });
     let v = a.vector;
     view! {
+    <div class="section stack">
+    <span class="eyebrow">"Layers"</span>
+    <fieldset disabled=move||!v.ready.get()||!v.knots.with(Vec::is_empty)||a.historical()||a.editor.busy.get()||v.preview.with(Option::is_some)||v.offer.with(Option::is_some)>
+        <Layers a/>
+    </fieldset>
+    <span class="eyebrow">"Objects"</span>
     {field("Filter objects",v.query)}
-    <select aria-label="Find object" on:change=move|ev|{let id=event_target_value(&ev);v.select(if id.is_empty(){vec![]}else{vec![id]},a)}>
+    <select size="6" disabled=move||!v.ready.get()||v.knots.with(|points|!points.is_empty())||v.preview.with(Option::is_some)||v.offer.with(Option::is_some) aria-label="Find object" on:change=move|ev|{let id=event_target_value(&ev);v.select(if id.is_empty(){vec![]}else{vec![id]},a)}>
     <option value="">"Clear selection"</option>
     {move||{
     let d=v.active()?;let e=d.doc.sheet(&a.era.get()).ok()?;let q=v.query.get().to_lowercase();
@@ -375,9 +381,16 @@ pub(super) fn Dock(a: AtlasState) -> impl IntoView {
     <button disabled=move||page.get()+1>=count.get().div_ceil(200) on:click=move|_|page.update(|p|*p+=1)>"Next objects"</button>
     </div>
     {check("Auto labels",v.labels)}
+    </div>
+    }
+}
+#[component]
+pub(super) fn Dock(a: AtlasState) -> impl IntoView {
+    let v = a.vector;
+    view! {
+    <span class="eyebrow">"Selection"</span>
     <fieldset disabled=move||!v.ready.get()||!v.knots.with(Vec::is_empty)||a.historical()||a.editor.busy.get()||v.preview.with(Option::is_some)||v.offer.with(Option::is_some)>
     {check("Snap to geometry",v.snap)}{number("Snap grid (0 off)",v.grid)}
-    <Layers a/>
     {field("Name / text",v.name)}
     <Coordinates a/>
     <Geography a/>

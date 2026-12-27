@@ -542,6 +542,7 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                             </select>
                         </label>
                         <button disabled=move || editor.busy.get() on:click=move |_| state.refresh()>"Reload map list"</button>
+                        <details><summary>"Import a map"</summary>
                         <form class="stack" on:submit=move |ev| {
                             ev.prevent_default();
                             #[derive(Serialize)]
@@ -560,9 +561,10 @@ pub(crate) fn AtlasPanel(state: AtlasState) -> impl IntoView {
                             <label>"Map name" <input prop:value=move || title.get() maxlength="100"
                                 on:input=move |ev| title.set(event_target_value(&ev))/></label>
                             <button disabled=move || editor.locked() || title.with(|name| name.trim().is_empty())>"Import PNG"</button>
-                        </form>
+                        </form></details>
                         <vector::Launch state title/>
                     </div>
+                    <Show when=move||state.vector.id().is_some() && editor.vector_requested.get()><vector::Explorer state/></Show>
                     <Show when=move || (!state.sketch.with(Option::is_some) && state.vector.can_date()) || state.historical()>
                         <DateSelector state=state.chronology/>
                     </Show>

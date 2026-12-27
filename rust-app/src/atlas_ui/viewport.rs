@@ -824,6 +824,7 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
             </svg>
             <div class="compass-overlay"><crate::presentation::kit::Compass/></div>
         </div>
+        <div class="atlas-instruments">
         <details class="atlas-coordinate-tools" open=move || state.sketch.with(Option::is_some)||!matches!(state.measurement.get(),Measurement::Off)>
             <summary>"Coordinates and labels"</summary>
             <label><input type="checkbox" prop:checked=move || labels.get()
@@ -861,6 +862,7 @@ pub(super) fn Viewport(state: AtlasState) -> impl IntoView {
                     format!("Distance ≈ {:.3} {}", dist(a, b) * m.map.units_per_pixel, m.map.unit)
                 })),
             }}</span>
+        </div>
         </div>
     }
 }

@@ -12,6 +12,10 @@ from playwright.sync_api import expect, sync_playwright
 root = Path(__file__).resolve().parents[1]
 bridge = r"""
 window.__TAURI__ = {core:{invoke:async (cmd,args)=>{
+    if(cmd==="atlas_vector_sketch" && window.holdSketch) {
+        window.holdSketch=false;
+        await new Promise(resolve=>window.releaseSketch=resolve);
+    }
     if(cmd==="atlas_vector_sketch" && window.interruptSketch) {
         window.interruptSketch=false;
         throw "Injected sketch failure";
@@ -116,9 +120,11 @@ def exercise(page):
     expect(page.get_by_label("Name / text")).to_have_value("West")
     board.press("ArrowRight")
     expect(button("Wiki")).to_be_disabled()
+    expect(page.locator("#app")).to_have_attribute("data-close-pending", "true")
     expect(page.get_by_label("Map", exact=True)).to_be_disabled()
     button("Cancel preview").click()
     expect(button("Wiki")).to_be_enabled()
+    expect(page.locator("#app")).to_have_attribute("data-close-pending", "false")
     button("Insert").click()
     size = board.bounding_box()
     board.click(position={"x": size["width"] / 2, "y": size["height"] / 2})
@@ -217,7 +223,14 @@ def exercise(page):
     picker.select_option(practice)
     expect(page.get_by_label("Vector era")).to_have_value("present")
     expect(page.get_by_label("Drawing layer")).to_have_value("base")
+    page.evaluate("window.holdSketch=true")
     picker.select_option(blank)
+    page.wait_for_function("typeof window.releaseSketch==='function'")
+    expect(button("Pen")).to_be_disabled()
+    board.press("p")
+    board.click(position={"x": 220, "y": 210})
+    expect(button("Finish")).to_be_hidden()
+    page.evaluate("window.releaseSketch()")
     button("Resume sketch").click()
     button("Finish").click()
     expect(button("Undo")).to_be_enabled()

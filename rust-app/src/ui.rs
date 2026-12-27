@@ -584,22 +584,6 @@ pub fn App() -> impl IntoView {
             })
         })
     });
-    let pending = Memo::new(move |_| editor.locked());
-    Effect::new(move |_| {
-        let pending = pending.get();
-        spawn_local(async move {
-            if let Err(error) = api::call::<()>(
-                "editor_pending",
-                std::collections::BTreeMap::from([("pending", pending)]),
-            )
-            .await
-            {
-                editor.message.set(format!(
-                    "Could not update the window close warning: {error}"
-                ));
-            }
-        });
-    });
     initialize_workspace(editor);
     if tutorials::first_visit() {
         editor.auxiliary.set("Onboarding");
@@ -719,7 +703,7 @@ pub fn App() -> impl IntoView {
         }
     };
     view! {
-        <div id="app" class:compact=move || layout.preferences.with(|p|p.compact)
+        <div id="app" data-close-pending=move ||editor.locked().to_string() class:compact=move || layout.preferences.with(|p|p.compact)
             class:opaque-materials=move || layout.preferences.with(|p|p.opaque)
             class:reduce-motion=move || layout.preferences.with(|p|p.motion)
             style=move || if layout.preferences.with(|p|p.paper=="Times New Roman") {"--editor:'Times New Roman',serif"} else {""}

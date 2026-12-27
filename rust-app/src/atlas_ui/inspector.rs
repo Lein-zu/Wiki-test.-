@@ -33,6 +33,54 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
     });
     view! {
         <section class="atlas-inspector" aria-label="Geographical features">
+            <Show when=move||state.sketch.with(Option::is_none)>
+                {move || state.open.with(|map| {
+                    let map = map.as_ref()?;
+                    let era = state.epoch_era(map, &state.era.get());
+                    let id = state.selected.get();
+                    let feature = era.features.get(&id)?;
+                    let stats = measure(&feature.shape, &era.vertices, map.map.units_per_pixel);
+                    let label = Kind::of(&feature.shape).name();
+                    let unit = &map.map.unit;
+                    let details = match Kind::of(&feature.shape) {
+                        Kind::Marker => {
+                            let [x, y] = era.vertices[feature.shape.vertices().next().expect("marker vertex")];
+                            format!("X {x:.2} · Y {y:.2}")
+                        }
+                        Kind::Line => format!("Length ≈ {:.3} {unit}", stats.length),
+                        Kind::Territory => format!("Area ≈ {:.3} {unit}² · Perimeter ≈ {:.3} {unit}", stats.area, stats.length),
+                    };
+                    let hidden = !era.layers.iter().any(|l| l.visible && l.id == feature.layer);
+                    let name = feature.name.clone();
+                    let article = feature.article.clone();
+                    let edit_id = id.clone();
+                    let era_id = era.id.clone();
+                    Some(view! {
+                        <section class="atlas-selection" aria-label="Selected feature">
+                            <h3>{name}</h3>
+                            <p>{label}" · "{details}</p>
+                            <p hidden=!hidden>"This layer is hidden. Enable it in map settings to see this feature."</p>
+                            <div class="controls">
+                                <button disabled=move || editor.busy.get() on:click=move |_| state.sketch_begin(Kind::Marker, Some(edit_id.clone()))>"Edit feature"</button>
+                                {article.map(|id| view! {
+                                    <button disabled=move || editor.locked() on:click=move |_| {
+                                        let id = id.clone();
+                                        editor.run(async move {
+                                            editor.open_stable(&id).await?;
+                                            Ok(String::new())
+                                        });
+                                    }>"Open linked article"</button>
+                                })}
+                                <button disabled=move || editor.busy.get() on:click=move |_| removing.update(|v| *v = !*v)>"Delete feature…"</button>
+                                <button hidden=move || !removing.get() disabled=move || editor.busy.get() on:click=move |_| {
+                                    removing.set(false);
+                                    state.edit(Edit::DeleteFeature { era: era_id.clone(), id: id.clone() });
+                                }>"Confirm feature deletion"</button>
+                            </div>
+                        </section>
+                    })
+                })}
+            </Show>
             <h2>"Features"</h2>
             <div class="atlas-fields">
                 <label>"Search by name"
@@ -88,52 +136,6 @@ pub(super) fn FeatureInspector(state: AtlasState) -> impl IntoView {
                     Topology::Move(Some(_)) => "Choose the new position for this vertex.",
                     Topology::Split => "Choose a point on an edge to split it in every feature that shares it.",
                 }}</p>
-                {move || state.open.with(|map| {
-                    let map = map.as_ref()?;
-                    let era = state.epoch_era(map, &state.era.get());
-                    let id = state.selected.get();
-                    let feature = era.features.get(&id)?;
-                    let stats = measure(&feature.shape, &era.vertices, map.map.units_per_pixel);
-                    let label = Kind::of(&feature.shape).name();
-                    let unit = &map.map.unit;
-                    let details = match Kind::of(&feature.shape) {
-                        Kind::Marker => {
-                            let [x, y] = era.vertices[feature.shape.vertices().next().expect("marker vertex")];
-                            format!("X {x:.2} · Y {y:.2}")
-                        }
-                        Kind::Line => format!("Length ≈ {:.3} {unit}", stats.length),
-                        Kind::Territory => format!("Area ≈ {:.3} {unit}² · Perimeter ≈ {:.3} {unit}", stats.area, stats.length),
-                    };
-                    let hidden = !era.layers.iter().any(|l| l.visible && l.id == feature.layer);
-                    let name = feature.name.clone();
-                    let article = feature.article.clone();
-                    let edit_id = id.clone();
-                    let era_id = era.id.clone();
-                    Some(view! {
-                        <section class="atlas-selection" aria-label="Selected feature">
-                            <h3>{name}</h3>
-                            <p>{label}" · "{details}</p>
-                            <p hidden=!hidden>"This layer is hidden. Enable it in map settings to see this feature."</p>
-                            <div class="controls">
-                                <button disabled=move || editor.busy.get() on:click=move |_| state.sketch_begin(Kind::Marker, Some(edit_id.clone()))>"Edit feature"</button>
-                                {article.map(|id| view! {
-                                    <button disabled=move || editor.locked() on:click=move |_| {
-                                        let id = id.clone();
-                                        editor.run(async move {
-                                            editor.open_stable(&id).await?;
-                                            Ok(String::new())
-                                        });
-                                    }>"Open linked article"</button>
-                                })}
-                                <button disabled=move || editor.busy.get() on:click=move |_| removing.update(|v| *v = !*v)>"Delete feature…"</button>
-                                <button hidden=move || !removing.get() disabled=move || editor.busy.get() on:click=move |_| {
-                                    removing.set(false);
-                                    state.edit(Edit::DeleteFeature { era: era_id.clone(), id: id.clone() });
-                                }>"Confirm feature deletion"</button>
-                            </div>
-                        </section>
-                    })
-                })}
             }>
                 <SketchForm state/>
             </Show>
@@ -312,6 +314,65 @@ pub(super) fn MapSettings(state: AtlasState) -> impl IntoView {
         delete_era.set(false);
     });
     view! {
+        <section class="section stack">
+            <h3>"Layers"</h3>
+            <form class="controls" on:submit=move |ev| {
+                ev.prevent_default();
+                state.edit(Edit::AddLayer { era: state.era.get_untracked(), name: layer_name.get_untracked() });
+            }>
+                <label>"Layer name" <input disabled=disabled required prop:value=move || layer_name.get()
+                    on:input=move |ev| layer_name.set(event_target_value(&ev))/></label>
+                <button disabled=disabled>"Add layer"</button>
+            </form>
+            <ul class="atlas-layers">
+                {move || state.open.with(|map| map.as_ref().map(|map| {
+                    let era = state.epoch_era(map, &state.era.get());
+                    era.layers.iter().enumerate().rev().map(|(index, layer)| {
+                        let era = era.id.clone();
+                        let layer = layer.clone();
+                        let id = layer.id.clone();
+                        let visible = layer.visible;
+                        let top = index + 1 == state.epoch_era(map, &era).layers.len();
+                        let initial_name = layer.name.clone();
+                        let rename = RwSignal::new(initial_name.clone());
+                        let for_visibility = layer.clone();
+                        let for_rename = layer.clone();
+                        let visibility_era = era.clone();
+                        let rename_era = era.clone();
+                        let lower_era = era.clone();
+                        let upper_era = era.clone();
+                        let lower = id.clone();
+                        let upper = id.clone();
+                        view! {
+                            <li class="layer-entry">
+                                <label><input type="checkbox" prop:checked=visible disabled=disabled
+                                    on:change=move |ev| {
+                                        let mut layer = for_visibility.clone();
+                                        layer.visible = event_target_checked(&ev);
+                                        state.edit(Edit::SetLayer { era: visibility_era.clone(), layer });
+                                    }/>{initial_name.clone()}</label>
+                                <details><summary>"Layer options"</summary><div class="controls">
+                                <label>"Layer name" <input disabled=disabled prop:value=move || rename.get()
+                                    on:input=move |ev| rename.set(event_target_value(&ev))/></label>
+                                <button disabled=disabled on:click=move |_| {
+                                    let mut layer = for_rename.clone();
+                                    layer.name = rename.get_untracked();
+                                    state.edit(Edit::SetLayer { era: rename_era.clone(), layer });
+                                }>"Rename"</button>
+                                <button disabled=move || disabled() || top on:click=move |_| state.edit(Edit::ShiftLayer {
+                                    era: upper_era.clone(), id: upper.clone(), up: true,
+                                })>"Raise"</button>
+                                <button disabled=move || disabled() || index == 0 on:click=move |_| state.edit(Edit::ShiftLayer {
+                                    era: lower_era.clone(), id: lower.clone(), up: false,
+                                })>"Lower"</button>
+                                <button disabled=disabled on:click=move |_| state.edit(Edit::DeleteLayer { era: era.clone(), id: id.clone() })>"Remove empty layer"</button>
+                                </div></details>
+                            </li>
+                        }
+                    }).collect_view()
+                }))}
+            </ul>
+        </section>
         <details class="atlas-settings">
             <summary>"Map settings, eras and layers"</summary>
             <form class="controls" on:submit=move |ev| {
@@ -342,61 +403,7 @@ pub(super) fn MapSettings(state: AtlasState) -> impl IntoView {
                 <button hidden=move || !delete_era.get() disabled=disabled
                     on:click=move |_| state.edit(Edit::DeleteEra { era: state.era.get_untracked() })>"Confirm era deletion"</button>
             </div>
-            <h3>"Layers"</h3>
-            <form class="controls" on:submit=move |ev| {
-                ev.prevent_default();
-                state.edit(Edit::AddLayer { era: state.era.get_untracked(), name: layer_name.get_untracked() });
-            }>
-                <label>"Layer name" <input disabled=disabled required prop:value=move || layer_name.get()
-                    on:input=move |ev| layer_name.set(event_target_value(&ev))/></label>
-                <button disabled=disabled>"Add layer"</button>
-            </form>
-            <ul class="atlas-layers">
-                {move || state.open.with(|map| map.as_ref().map(|map| {
-                    let era = state.epoch_era(map, &state.era.get());
-                    era.layers.iter().enumerate().rev().map(|(index, layer)| {
-                        let era = era.id.clone();
-                        let layer = layer.clone();
-                        let id = layer.id.clone();
-                        let visible = layer.visible;
-                        let top = index + 1 == state.epoch_era(map, &era).layers.len();
-                        let initial_name = layer.name.clone();
-                        let rename = RwSignal::new(initial_name.clone());
-                        let for_visibility = layer.clone();
-                        let for_rename = layer.clone();
-                        let visibility_era = era.clone();
-                        let rename_era = era.clone();
-                        let lower_era = era.clone();
-                        let upper_era = era.clone();
-                        let lower = id.clone();
-                        let upper = id.clone();
-                        view! {
-                            <li class="controls">
-                                <label><input type="checkbox" prop:checked=visible disabled=disabled
-                                    on:change=move |ev| {
-                                        let mut layer = for_visibility.clone();
-                                        layer.visible = event_target_checked(&ev);
-                                        state.edit(Edit::SetLayer { era: visibility_era.clone(), layer });
-                                    }/>"Visible"</label>
-                                <label>"Layer name" <input disabled=disabled prop:value=move || rename.get()
-                                    on:input=move |ev| rename.set(event_target_value(&ev))/></label>
-                                <button disabled=disabled on:click=move |_| {
-                                    let mut layer = for_rename.clone();
-                                    layer.name = rename.get_untracked();
-                                    state.edit(Edit::SetLayer { era: rename_era.clone(), layer });
-                                }>"Rename"</button>
-                                <button disabled=move || disabled() || top on:click=move |_| state.edit(Edit::ShiftLayer {
-                                    era: upper_era.clone(), id: upper.clone(), up: true,
-                                })>"Raise"</button>
-                                <button disabled=move || disabled() || index == 0 on:click=move |_| state.edit(Edit::ShiftLayer {
-                                    era: lower_era.clone(), id: lower.clone(), up: false,
-                                })>"Lower"</button>
-                                <button disabled=disabled on:click=move |_| state.edit(Edit::DeleteLayer { era: era.clone(), id: id.clone() })>"Remove empty layer"</button>
-                            </li>
-                        }
-                    }).collect_view()
-                }))}
-            </ul>
+
         </details>
     }
 }

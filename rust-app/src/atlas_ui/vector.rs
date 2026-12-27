@@ -485,6 +485,7 @@ pub(super) fn Launch(state: AtlasState, title: RwSignal<String>) -> impl IntoVie
     let locked = move || state.editor.locked() || state.historical();
     view! {
     <details><summary>"Vector maps"</summary>
+    <label>"Vector map name" <input prop:value=move||title.get() maxlength="100" on:input=move|e|title.set(event_target_value(&e))/></label>
     <label>"Width" <input type="number" min="1" prop:value=move||w.get() on:input=move|e|w.set(event_target_value(&e).parse().unwrap_or(0))/></label>
     <label>"Height" <input type="number" min="1" prop:value=move||h.get() on:input=move|e|h.set(event_target_value(&e).parse().unwrap_or(0))/></label>
     <button disabled=locked on:click=move|_|{let mut name=title.get_untracked();if name.trim().is_empty(){name="Untitled map".into()}state.invoke_vector(Request::New{title:name,extent:Raster{width:w.get_untracked(),height:h.get_untracked()}})}>"New vector map"</button>
@@ -500,6 +501,10 @@ pub(super) fn Launch(state: AtlasState, title: RwSignal<String>) -> impl IntoVie
     }>"Upgrade this saved map…"</button>
     </Show></details>
     }
+}
+#[component]
+pub(super) fn Explorer(state: AtlasState) -> impl IntoView {
+    view! { <dock::Objects a=state/> }
 }
 #[component]
 pub(super) fn Inspector(state: AtlasState) -> impl IntoView {

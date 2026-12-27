@@ -354,11 +354,13 @@ impl Store {
         // Publish the destination without clobbering, then remove the original.
         // If the second operation fails, keep both files rather than lose data.
         write_atomic(&destination, body.as_bytes(), true, verify)?;
-        if let Err(e) = verify().and_then(|()| fs::remove_file(&source).map_err(error)) {
-            return Err(format!("Destination written but original retained. Review both files and resolve the duplicate before continuing: {e}"));
+        finish_move(&dir, &source, &destination, &body, verify)?;
+        let mut message = format!("Moved {from} to {to}; old links remain valid.");
+        if let Err(e) = sync_directory(&dir) {
+            message.push_str(&format!(" Check both names after restart: {e}"));
         }
         Ok(Outcome {
-            message: format!("Moved {from} to {to}; old links remain valid."),
+            message,
             index_warning: None,
         })
     }
@@ -504,6 +506,7 @@ impl Store {
                 }
             }
         }
+        let mut message = "Saved to Markdown.".to_owned();
         if previous.as_ref() != Some(&article.body) {
             write_atomic(&path, article.body.as_bytes(), previous.is_none(), || {
                 self.verify_root()?;
@@ -512,6 +515,9 @@ impl Store {
                 }
                 check_expected(&read_article(&path)?, &expected)
             })?;
+            if let Err(e) = sync_directory(&dir) {
+                message.push_str(&format!(" Could not confirm directory durability: {e}"));
+            }
         }
 
         let index_warning = self
@@ -520,7 +526,7 @@ impl Store {
             .map(|e| format!("Markdown saved. Index needs refresh: {e}"));
         self.index_dirty |= index_warning.is_some();
         Ok(Outcome {
-            message: "Saved to Markdown.".into(),
+            message,
             index_warning,
         })
     }
@@ -766,6 +772,41 @@ fn check_expected(previous: &Option<String>, expected: &Option<String>) -> Resul
     }
 }
 
+// Keep the old name until the published copy has survived a directory
+// barrier and both files are still the ones we intended to move.
+fn finish_move(
+    dir: &Path,
+    source: &Path,
+    destination: &Path,
+    body: &str,
+    verify_source: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let remove = || {
+        sync_directory(dir)?;
+        if read_article(destination)?.as_deref() != Some(body) {
+            return Err("The destination changed during the move.".to_owned());
+        }
+        verify_source()?;
+        fs::remove_file(source).map_err(error)
+    };
+    remove().map_err(|e| format!("Original retained. Review both files before continuing: {e}"))
+}
+
+fn sync_directory(dir: &Path) -> Result<(), String> {
+    // Opening a directory for sync is not portable to Windows.
+    #[cfg(unix)]
+    {
+        fs::File::open(dir)
+            .and_then(|file| file.sync_all())
+            .map_err(error)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
 pub(crate) fn write_atomic(
     path: &Path,
     contents: &[u8],
@@ -800,4 +841,42 @@ pub(crate) fn write_atomic(
 
 pub(crate) fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+#[cfg(test)]
+mod publication_tests {
+    use super::*;
+
+    #[test]
+    fn interrupted_publish_does_not_replace_an_external_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("article.md");
+        fs::write(&file, "original").unwrap();
+        let result = write_atomic(&file, b"candidate", false, || {
+            fs::write(&file, "external").unwrap();
+            check_expected(&read_article(&file)?, &Some("original".into()))
+        });
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "external");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn changed_or_missing_destination_preserves_the_only_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let source = root.join("source.md");
+        let dest = root.join("destination.md");
+        fs::write(&source, "original").unwrap();
+        let finish = || finish_move(root, &source, &dest, "copy", || Ok(()));
+        assert!(finish().is_err());
+        fs::write(&dest, "external").unwrap();
+        assert!(finish().is_err());
+        assert_eq!(fs::read_to_string(&source).unwrap(), "original");
+        assert_eq!(fs::read_to_string(&dest).unwrap(), "external");
+        fs::write(&dest, "copy").unwrap();
+        finish().unwrap();
+        assert!(!source.exists());
+        assert_eq!(fs::read_to_string(&dest).unwrap(), "copy");
+    }
 }

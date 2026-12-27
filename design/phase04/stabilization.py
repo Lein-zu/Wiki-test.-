@@ -8,7 +8,7 @@ def exercise(page, name, out):
 
     if name == "wiki":
         for label in ("File", "Edit", "View", "Help"):
-            trigger = button(label)
+            trigger = page.locator(".menus").get_by_role("button", name=label, exact=True)
             trigger.focus()
             trigger.press("Enter")
             close = button("Close menu")
@@ -83,6 +83,16 @@ def exercise(page, name, out):
         expect(example).to_have_value("Temporary")
         expect(page.locator(".right .section").filter(has_text="Native materials")).to_be_visible()
         print("LF06-038 interactive specimens passed")
+    elif name == "atlas":
+        expect(page.locator(".atlas-selection")).to_be_visible()
+        expect(page.locator(".atlas-layers input[type=checkbox]").first).to_be_visible()
+        tools = page.locator(".atlas-coordinate-tools")
+        h = page.locator(".atlas-viewport").bounding_box()["height"]
+        tools.locator("summary").click()
+        expect(button("Go to coordinates")).to_be_visible()
+        tools.locator("summary").click()
+        assert page.locator(".atlas-viewport").bounding_box()["height"] == h
+        print("LF06-031 map selection, layer visibility and instrument collapse passed")
     elif name == "timeline":
         title = page.locator(".timeline-event.selected span").first
         expect(title).to_be_visible()
