@@ -35,3 +35,9 @@ The [manifest verifier](../../tools/phase07/package.py) checks all local asset b
 ## Current build state
 
 At report preparation the initial job had passed runner setup, checkout and candidate/toolchain checks and was installing pinned release tools. No installer filename, bytes, hash, smoke outcome or artifact is claimed before the runner completes. The final result and any retry will be appended after verification.
+
+## Faster reproducible packaging route
+
+Historical desktop job 160346205649 spent 8m55s compiling Trunk and 9m53s compiling Tauri CLI before packaging. To reduce waiting time, a second attempt uses the same official pinned CLI versions from their upstream Windows x64 archives: Trunk v0.21.14 with the published matching SHA-256 sidecar, Tauri CLI v2.13.1 with pinned archive SHA-256 `b4ecddd30c3150e0c9ca829a2b65d8c56e03adfb94bb9bb2437cafb2c0b32f3c`. Both actual hashes and reported versions are required in the candidate manifest. The application still builds from the committed lockfile. The first run is independent, not selected for delivery while the faster packaging route is being evaluated. No cancellation capability was provided by the repository connector.
+
+Second build source [eac5bb950c4868c8ed27a3c0402105926b98313b](https://github.com/Lein-zu/Wiki-test.-/commit/eac5bb950c4868c8ed27a3c0402105926b98313b) · [run 52172869167](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52172869167). Recursive source-manifest comparison against 5c6deed confirmed all 158 production Rust-app and shared kit blobs are identical (excluding test-only paths). Documentation-only updates on the branch do not change that source revision.
