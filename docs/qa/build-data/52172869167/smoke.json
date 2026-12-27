@@ -1,0 +1,8 @@
+{
+  "source_commit": "eac5bb950c4868c8ed27a3c0402105926b98313b",
+  "os": "Windows-2022Server-10.0.20348-SP0",
+  "fixture": "disposable default and external workspace sentinels",
+  "steps": [],
+  "status": "fail",
+  "error": "AssertionError('Installed executable differs from build')"
+}
