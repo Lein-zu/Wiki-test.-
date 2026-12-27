@@ -1,0 +1,48 @@
+name: Phase 06 vector regression
+on:
+  push:
+    branches: [design/prototype-sage]
+    paths:
+      - '.github/workflows/phase06-vector.yml'
+      - 'tools/check_release_tree.py'
+      - 'docs/qa/TEST_RESULTS.csv'
+      - 'rust-app/core/src/atlas/vector/**'
+      - 'rust-app/core/src/atlas/storage/session/**'
+      - 'rust-app/core/tests/vector.rs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  vector:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      PROFILE_N: '30000'
+      REPS: '5'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tools/check_release_tree.py
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Check the twelve-layer map and replay persisted vertex moves
+        working-directory: rust-app
+        run: |
+          set -euo pipefail
+          {
+            git rev-parse HEAD
+            rustc -Vv
+            uname -smr
+            lscpu
+            free -m
+            for case in dense_semantic_roads desktop_route; do
+              cargo test --locked --release -p loreforge-core --test vector "$case" -- --exact --ignored --nocapture --test-threads=1
+            done
+          } 2>&1 | tee ../vector-release.log
+          test "$(grep -c '^test result: ok. 1 passed' ../vector-release.log)" = 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vector-release
+          path: vector-release.log

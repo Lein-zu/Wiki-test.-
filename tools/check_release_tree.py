@@ -1,5 +1,23 @@
-"""LF06-009/040. Run at repository root before publishing an experimental ref."""
+"""LF06-009/040/042. Run at repository root before publishing an experimental ref."""
+import csv
 from pathlib import Path
+
+
+def results(path):
+    with path.open(encoding="utf-8", newline="") as stream:
+        header, *rows = csv.reader(stream)
+    if len(header) != 9 or header[-2:] != ["status", "evidence"]:
+        raise SystemExit("Unexpected TEST_RESULTS schema")
+    seen = set()
+    for line, row in enumerate(rows, 2):
+        if len(row) != len(header) or row[-2] not in {"Pass", "Fail", "Blocked", "Not executed"}:
+            raise SystemExit(f"Missing or invalid QA status at line {line}")
+        if not row[-1].strip() or not row[0] or row[0] in seen:
+            raise SystemExit(f"Missing evidence or non-unique test ID at line {line}")
+        seen.add(row[0])
+    if not {f"06C-{n:03}" for n in range(1, 28)} <= seen:
+        raise SystemExit("Incomplete 06C record")
+
 
 def check():
     for name in ("AGENTS.md", "index.html", "rust-app/Cargo.toml", "rust-app/Cargo.lock",
@@ -19,6 +37,7 @@ def check():
                         raise SystemExit(f"{name} misses {f}.rs")
         if "paths:" not in workflow:
             raise SystemExit("Check workflow trigger policy for " + name)
+    results(Path("docs/qa/TEST_RESULTS.csv"))
     print("Release inputs, QA history and shared kit triggers present")
 
 if __name__ == "__main__":
