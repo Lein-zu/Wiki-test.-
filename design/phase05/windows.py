@@ -101,7 +101,19 @@ def measure(pw, key, index):
         print(key,index,{k: v for k,v in info.items() if k not in ('processes','intervals')},flush=True)
         stats['samples'][key].append(info)
         (out/'desktop.json').write_text(json.dumps(stats,indent=2))
+        if key == "after":
+            page.locator('#app[data-close-pending="false"]').wait_for(state="attached")
         browser.close()
+        if key == "after":
+            # Require a normal close on a clean test workspace. Cleanup below
+            # must never silently turn a timed out shutdown into a passing run.
+            assert app.poll() is None, "desktop quit before the close request"
+            subprocess.run(['powershell','-NoProfile','-Command',
+                f'if (!(Get-Process -Id {app.pid}).CloseMainWindow()) {{ exit 1 }}'],check=True)
+            assert app.wait(timeout=8) == 0, "clean close failed"
+            info["clean_close"] = True
+            print("LF06-013 clean WM_CLOSE passed", index, flush=True)
+            (out/'desktop.json').write_text(json.dumps(stats,indent=2))
     finally:
         if app.poll() is None:
             # WM_CLOSE, preserving normal Tauri shutdown. Force only our disposable test process on timeout.

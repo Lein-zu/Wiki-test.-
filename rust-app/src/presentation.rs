@@ -43,16 +43,17 @@ impl Default for Preferences {
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
 }
-fn read<T: serde::de::DeserializeOwned + Default>(key: &str) -> T {
-    storage()
-        .and_then(|s| s.get_item(key).ok().flatten())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
-}
-fn write<T: Serialize>(key: &str, value: &T) {
-    if let (Some(s), Ok(json)) = (storage(), serde_json::to_string(value)) {
-        let _ = s.set_item(key, &json);
+fn read<T: serde::de::DeserializeOwned + Default>(key: &str) -> Option<T> {
+    match storage()?.get_item(key).ok()? {
+        Some(raw) => serde_json::from_str(&raw).ok(),
+        None => Some(T::default()),
     }
+}
+fn write<T: Serialize>(key: &str, value: &T) -> bool {
+    if let (Some(s), Ok(json)) = (storage(), serde_json::to_string(value)) {
+        return s.set_item(key, &json).is_ok();
+    }
+    false
 }
 const PREFS: &str = "loreforge.presentation.v1";
 
@@ -65,9 +66,12 @@ pub(crate) struct Layout {
     reveal: RwSignal<Option<bool>>,
     key: RwSignal<String>,
     pub preferences: RwSignal<Preferences>,
+    pub profile_error: RwSignal<bool>,
+    pub layout_error: RwSignal<bool>,
 }
 impl Layout {
     pub fn new(path: Signal<String>) -> Self {
+        let prefs = read::<Preferences>(PREFS);
         let this = Self {
             geometry: RwSignal::new(Geometry::default()),
             focus: RwSignal::new(false),
@@ -75,25 +79,33 @@ impl Layout {
             narrow: RwSignal::new(Self::narrow_window()),
             reveal: RwSignal::new(None),
             key: RwSignal::new(String::new()),
-            preferences: RwSignal::new(read(PREFS)),
+            profile_error: RwSignal::new(prefs.is_none()),
+            layout_error: RwSignal::new(false),
+            preferences: RwSignal::new(prefs.unwrap_or_default()),
         };
         Effect::new(move |_| {
             let path = path.get();
             let key = format!("loreforge.layout.v1/{path}");
-            this.geometry.set(
-                if !path.is_empty() && this.preferences.get_untracked().remember {
-                    read(&key)
-                } else {
-                    Geometry::default()
-                },
-            );
+            let geometry = if !path.is_empty() && this.preferences.get_untracked().remember {
+                read(&key)
+            } else {
+                Some(Geometry::default())
+            };
+            this.layout_error.set(geometry.is_none());
+            this.geometry.set(geometry.unwrap_or_default());
             this.key
                 .set(if path.is_empty() { String::new() } else { key });
             this.focus.set(false);
             this.canvas_focus.set(false);
             this.reveal.set(None);
         });
-        Effect::new(move |_| write(PREFS, &this.preferences.get()));
+        // A failed initial read must not silently replace the stored profile.
+        Effect::new(move |previous: Option<()>| {
+            let current = this.preferences.get();
+            if previous.is_some() {
+                this.profile_error.set(!write(PREFS, &current));
+            }
+        });
         let resize = leptos::prelude::window_event_listener(leptos::ev::resize, move |_| {
             this.narrow.set(Self::narrow_window())
         });
@@ -128,7 +140,8 @@ impl Layout {
     fn save(self) {
         let key = self.key.get_untracked();
         if !key.is_empty() && self.preferences.get_untracked().remember {
-            write(&key, &self.geometry.get_untracked());
+            self.layout_error
+                .set(!write(&key, &self.geometry.get_untracked()));
         }
     }
     fn toggle(self, right: bool) {

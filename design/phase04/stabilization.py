@@ -7,6 +7,9 @@ def exercise(page, name, out):
         return page.get_by_role("button", name=label, exact=True)
 
     if name == "wiki":
+        # The existing materials benchmark activates the same trigger twice.
+        page.evaluate("""()=>{const b=document.querySelector('.menus button');b.click();b.click()}""")
+        expect(page.locator(".production-command")).to_have_count(0)
         for label in ("File", "Edit", "View", "Help"):
             trigger = page.locator(".menus").get_by_role("button", name=label, exact=True)
             trigger.focus()
@@ -83,6 +86,18 @@ def exercise(page, name, out):
         expect(example).to_have_value("Temporary")
         expect(page.locator(".right .section").filter(has_text="Native materials")).to_be_visible()
         print("LF06-038 interactive specimens passed")
+        page.evaluate("""() => {
+            window.storePreference = Storage.prototype.setItem;
+            Storage.prototype.setItem = function() { throw new DOMException('test','QuotaExceededError'); };
+        }""")
+        select = page.get_by_label("Reading typeface", exact=True)
+        select.select_option("Times New Roman")
+        expect(page.locator(".profile-warning")).to_be_visible()
+        page.evaluate("Storage.prototype.setItem = window.storePreference")
+        select.select_option("Georgia")
+        expect(page.locator(".profile-warning")).to_be_hidden()
+        assert page.evaluate("JSON.parse(localStorage.getItem('loreforge.presentation.v1')).paper") == "Georgia"
+        print("LF06-026 quota failure and next successful write passed")
     elif name == "atlas":
         expect(page.locator(".atlas-selection")).to_be_visible()
         expect(page.locator(".atlas-layers input[type=checkbox]").first).to_be_visible()
@@ -101,3 +116,13 @@ def exercise(page, name, out):
         expect(page.locator(".module-toolbar:visible")).to_have_count(1)
         expect(page.locator(".vector-toolbar")).to_be_visible()
         expect(page.locator(".vector-board")).to_be_visible()
+        expect(page.get_by_label("Find object", exact=True)).to_be_visible()
+        expect(page.get_by_label("Drawing layer", exact=True)).to_be_visible()
+        expect(page.locator(".vector-instrument button")).to_have_count(15)
+        button("Focus canvas").click()
+        closed = page.locator(".atlas .workbench.left-closed")
+        expect(closed).to_have_count(1)
+        page.get_by_text("Map, scale and history", exact=True).click()
+        button("Era validity").click()
+        expect(closed).to_have_count(0)
+        print("LF06-018/033 focus released and 15 tools with layers and objects present")

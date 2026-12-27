@@ -725,7 +725,7 @@ pub fn App() -> impl IntoView {
             </header>
             <div class="menubar">
                 <div class="menus">{["File","Edit","View","Help"].into_iter().map(|m|view!{
-                    <button class="flat" aria-expanded=move || (menu.get()==m).to_string() on:click=move |_|open_menu(m)>{m}</button>
+                    <button class="flat" aria-expanded=move || (menu.get()==m).to_string() on:click=move |_|if menu.get_untracked()==m {menu.set("")} else {open_menu(m)}>{m}</button>
                 }).collect_view()}</div>
                 <button class="command-key" on:click=move |_| {open_menu("Commands");}><Icon name="search"/>"Search, commands…"<kbd>"Ctrl K"</kbd></button>
             </div>
@@ -924,6 +924,9 @@ fn SettingsScreen(layout: Layout) -> impl IntoView {
             }.into_any())>
             <div class="module-toolbar"><span class="crumb">"Settings / "<b>{move ||page.get()}</b></span><div class="spacer"></div><button on:click=move |_|layout.reset()><Icon name="rotate"/>"Reset preferences"</button></div>
             <div class="stage settings-stage"><div class="settings-sheet"><div class="archive-head"><div class="eyebrow">"Preferences"</div><h1>{move||page.get()}</h1><p>"Personalize your desktop environment."</p></div>
+                <p class="profile-warning" role="alert" hidden=move||!layout.profile_error.get()&&!layout.layout_error.get()>
+                    "Local preferences or panel layout could not be read or saved. Changes may last only for this session."
+                </p>
                 <div class="preference-list">
                     <div hidden=move||page.get()!="Appearance">
                         <div class="preference-row"><div><h3>"Surface palette"</h3><p>"Lavender workspace, ivory paper and sage auxiliary panels."</p></div><div class="palette-mini">{["#F2EBF3","#FCFAF7","#E8DFEB","#7D5BA6","#DEE7DF","#829B89","#486454"].into_iter().map(|c|view!{<span title=c style=format!("background:{c}")></span>}).collect_view()}</div></div>

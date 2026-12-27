@@ -3,6 +3,9 @@
 import {renderLensMap} from './lens-map.js';
 
 let serial = 0;
+// A resize may release a lens while its canvas encoder still owns pixel memory.
+// Coalesce subsequent sizes per surface until that encode settles.
+const encoding = new WeakMap();
 function svg(tag, attrs) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -64,7 +67,13 @@ export function attachLens(target, width, height, cache = new Map()) {
   image.onerror = destroy;
   async function activate() {
     const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0;
-    const blob = await encodedMap(cache, width, height, radius);
+    const previous = encoding.get(target);
+    if (previous) await previous;
+    if (released || !target.isConnected) return destroy();
+    const current = encodedMap(cache, width, height, radius);
+    encoding.set(target, current);
+    const blob = await current;
+    if (encoding.get(target) === current) encoding.delete(target);
     if (released || !blob || !target.isConnected) return destroy();
     url = URL.createObjectURL(blob);
     // feImage itself need not deliver a load event in Blink.

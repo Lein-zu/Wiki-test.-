@@ -307,6 +307,39 @@ def lifecycle(browser):
     quiet()
     report['repeated_menu_encodes']=page.evaluate('mapEncodes')-encodes
     assert report['repeated_menu_encodes']==0
+    # LF06-021. Hold one encoder and issue 40 replacements against that
+    # surface. Superseded sizes should not allocate new canvases or URLs.
+    report["resize_encodes"] = page.evaluate("""async () => {
+        const {attachLens} = await import('./assets/phase05/lens.js');
+        const target = document.createElement('div'), cache = new Map();
+        document.body.append(target);
+        const original = HTMLCanvasElement.prototype.toBlob;
+        const calls = [];
+        let release;
+        HTMLCanvasElement.prototype.toBlob = function(done, ...args) {
+            calls.push(this.width);
+            if (calls.length === 1) release = () => original.call(this, done, ...args);
+            else original.call(this, done, ...args);
+        };
+        let dispose;
+        try {
+            for (let i=0; i<=40; i++) {
+                dispose?.();
+                dispose=attachLens(target, 100+i, 48, cache);
+            }
+            const blocked = calls.length;
+            release();
+            for(let i=0; !target.dataset.lens && i<120; i++)
+                await new Promise(requestAnimationFrame);
+            return [blocked,calls.length,Boolean(target.dataset.lens)];
+        } finally {
+            dispose?.();
+            HTMLCanvasElement.prototype.toBlob=original;
+            target.remove();
+        }
+    }""")
+    assert report["resize_encodes"] == [1,2,True], report["resize_encodes"]
+    quiet()
     report['lifecycle']='passed'
 
 try:

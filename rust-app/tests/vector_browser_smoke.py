@@ -102,6 +102,53 @@ workload = r"""async () => {
 }"""
 
 
+def bitmap_release(page):
+    """LF06-022. Two distinct references, one completes after unmount."""
+    page.evaluate("""() => {
+        const original=window.__TAURI__.core.invoke;
+        const view=structuredClone(window.practice), doc=JSON.parse(view.change.text);
+        const era=doc.eras[0];
+        era.items={};era.vertices={};era.groups={};
+        era.layers={base:{name:"Tiles",visible:true,locked:false,children:[]}};
+        era.roots=["base"];
+        for(const id of ["now","late"]){
+            era.items[id]={name:id,visible:true,locked:false,opacity:1,style:null,semantic:null,
+                geometry:{kind:"raster",asset:id,size:{width:32,height:32},matrix:[1,0,0,1,20,20]}};
+            era.layers.base.children.push({kind:"item",id});
+        }
+        view.change.text=JSON.stringify(doc);
+        const delivered=new Set();
+        window.closedTiles=0;
+        window.__TAURI__.core.invoke=async(c,a)=>{
+            if(c==="atlas_vector")return view;
+            if(c==="atlas_tile"){
+                if(a.asset==="late")await new Promise(resolve=>window.deliverTile=resolve);
+                return [0];
+            }
+            return original(c,a);
+        };
+        window.createImageBitmap=async()=>{
+            const tile=new OffscreenCanvas(32,32).transferToImageBitmap();
+            delivered.add(tile);
+            window.createdTiles=delivered.size;
+            return tile;
+        };
+        const close=ImageBitmap.prototype.close;
+        ImageBitmap.prototype.close=function(){
+            if(delivered.has(this))window.closedTiles++;
+            return close.call(this);
+        };
+    }""")
+    page.get_by_role("button", name="Practice · Canal districts", exact=True).click()
+    page.wait_for_function("window.createdTiles===1 && !!window.deliverTile")
+    page.get_by_label("Map", exact=True).select_option("")
+    expect(page.locator(".vector-board")).to_have_count(0)
+    page.wait_for_function("window.closedTiles===1")
+    page.evaluate("window.deliverTile()")
+    page.wait_for_function("window.createdTiles===2 && window.closedTiles===2")
+    print("LF06-022 cached and late bitmap closed")
+
+
 def exercise(page):
     errors = []
     page.on("pageerror", lambda err: (errors.append(str(err)), print(err.stack)))
@@ -273,6 +320,7 @@ def exercise(page):
             except (OSError, StopIteration):
                 continue
             print(process["type"], pss, "CPU seconds", process["cpuTime"])
+    bitmap_release(page)
     assert not errors, errors
     print("Atlas vector smoke passed")
 
