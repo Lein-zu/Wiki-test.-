@@ -75,7 +75,8 @@ info = dict(source_commit=source, branch=os.environ["GITHUB_REF_NAME"],
             lock_sha256=sha(Path("rust-app/Cargo.lock")), installer=dest.name,
             bytes=dest.stat().st_size, sha256=digest,
             executable_sha256=sha(target / "loreforge.exe"),
-            assets=assets, webview_install_mode="downloadBootstrapper (if runtime missing)",
+            assets=assets, trunk_archive_sha256=os.environ.get("TRUNK_ARCHIVE_SHA256"),
+            tauri_archive_sha256=os.environ.get("TAURI_ARCHIVE_SHA256"), webview_install_mode="downloadBootstrapper (if runtime missing)",
             install_mode="currentUser", signing="unsigned (no signing credentials supplied)")
 (package / "build-manifest.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 (evidence / "build-manifest.json").write_text(json.dumps(info, indent=2), encoding="utf-8")

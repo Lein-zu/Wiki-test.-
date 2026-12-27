@@ -39,27 +39,36 @@ jobs:
             ~/.cargo/registry
             target/release
           key: materials-native-v1-${{ hashFiles('rust-app/Cargo.lock') }}
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/trunk.exe
-            ~/.cargo/bin/cargo-tauri.exe
-          key: phase07-tools-win-x64-trunk-0.21.14-tauri-2.13.1-rust-1.100.1
-      - name: Install pinned release tooling
+      - name: Install checksum-verified pinned official release tools
         shell: pwsh
         run: |
-          if (-not (Test-Path "$HOME/.cargo/bin/trunk.exe")) {
-            cargo install trunk --version 0.21.14 --locked --target-dir "$env:RUNNER_TEMP/cli-target"
-            if ($LASTEXITCODE -ne 0) { throw 'Trunk installation failed' }
-          }
-          if (-not (Test-Path "$HOME/.cargo/bin/cargo-tauri.exe")) {
-            cargo install tauri-cli --version 2.13.1 --locked --target-dir "$env:RUNNER_TEMP/cli-target"
-            if ($LASTEXITCODE -ne 0) { throw 'Tauri CLI installation failed' }
+          $toolDir = Join-Path $env:RUNNER_TEMP 'phase07-tool-downloads'
+          New-Item -ItemType Directory $toolDir | Out-Null
+          $trunkUrl = 'https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-pc-windows-msvc.zip'
+          $tauriUrl = 'https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-pc-windows-msvc.zip'
+          $trunkZip = Join-Path $toolDir 'trunk.zip'
+          $tauriZip = Join-Path $toolDir 'tauri.zip'
+          Invoke-WebRequest $trunkUrl -OutFile $trunkZip
+          Invoke-WebRequest "${trunkUrl}.sha256" -OutFile "$trunkZip.sha256"
+          Invoke-WebRequest $tauriUrl -OutFile $tauriZip
+          $trunkExpected = ((Get-Content "$trunkZip.sha256" -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $trunkActual = (Get-FileHash $trunkZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $tauriActual = (Get-FileHash $tauriZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($trunkExpected -notmatch '^[a-f0-9]{64}$' -or $trunkExpected -ne $trunkActual) { throw 'Trunk archive checksum mismatch' }
+          if ($tauriActual -ne 'b4ecddd30c3150e0c9ca829a2b65d8c56e03adfb94bb9bb2437cafb2c0b32f3c') { throw 'Tauri archive checksum mismatch' }
+          Expand-Archive $trunkZip (Join-Path $toolDir 'trunk')
+          Expand-Archive $tauriZip (Join-Path $toolDir 'tauri')
+          foreach ($tool in @('trunk.exe','cargo-tauri.exe')) {
+            $binaries = @(Get-ChildItem $toolDir -Recurse -File -Filter $tool)
+            if ($binaries.Length -ne 1) { throw "Missing or ambiguous $tool" }
+            Copy-Item $binaries[0].FullName "$HOME/.cargo/bin/$tool" -Force
           }
           $trunkVersion = trunk --version
           $tauriVersion = cargo tauri --version
           if ($trunkVersion -notmatch '0\.21\.14' -or $tauriVersion -notmatch '2\.13\.1') { throw 'CLI version mismatch' }
           Write-Host $trunkVersion $tauriVersion
+          "TRUNK_ARCHIVE_SHA256=$trunkActual" >> $env:GITHUB_ENV
+          "TAURI_ARCHIVE_SHA256=$tauriActual" >> $env:GITHUB_ENV
       - name: Build production NSIS package with locked dependencies
         working-directory: rust-app
         shell: pwsh
