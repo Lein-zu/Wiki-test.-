@@ -168,3 +168,9 @@ Commit tested: `06c12336e12184c840e7c0e46efe98c82fcf7126`. Run 51864271984 passe
 | LF06-042 | Low | Resolved. Nine historical CSV records omitted a status field, shifting their evidence. Restored the explicit historical result from each row's actual text. The schema guard rejects the original malformed record. |
 
 Reserve **LF06-043** for the next independent finding. No risk is closed by an unrelated suite pass.
+
+## Phase 07 build observations
+
+| ID | Severity | State | Evidence / procedure |
+|---|---|---|---|
+| LF07-001 | High | Open, integrity assertion failed; cause unconfirmed | Windows packaging job 52172869167 completed NSIS, then the installed application hash differed from the compiled executable expectation. Smoke halted before launch, artifact withheld. First harness recorded no observed size or hash, so incomplete extraction is a hypothesis only. Retry 52173767831 independently extracts and hashes the NSIS payload against its generated recipe and waits for full installed bytes, logging observations. Require identical hashes before native smoke and artifact upload. See BUILD_REPORT. |
