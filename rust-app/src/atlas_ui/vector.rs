@@ -393,18 +393,29 @@ impl AtlasState {
             let map = d.view.map.clone();
             let expected = d.view.token.clone();
             let era = self.era.get_untracked();
-            let review = matches!(
-                &cmd,
-                Cmd::Promote { .. }
-                    | Cmd::Remove { .. }
-                    | Cmd::Transform { .. }
-                    | Cmd::Boolean { .. }
-                    | Cmd::Subdivide { .. }
-                    | Cmd::MoveVertex { .. }
-                    | Cmd::EraseVertex { .. }
-                    | Cmd::SplitEdge { .. }
-                    | Cmd::Style { shared: true, .. }
-            );
+            // Decorative objects have independent geometry. A regular move,
+            // rotation or scale is one undoable edit, not a topology proposal.
+            let review = match &cmd {
+                Cmd::Transform { items, .. } => !d.doc.sheet(&era).is_ok_and(|sheet| {
+                    !items.is_empty()
+                        && items.iter().all(|id| {
+                            sheet.items.get(id).is_some_and(|item| {
+                                matches!(&item.geometry, Geometry::Art(_)) && item.semantic.is_none()
+                            })
+                        })
+                }),
+                _ => matches!(
+                    &cmd,
+                    Cmd::Promote { .. }
+                        | Cmd::Remove { .. }
+                        | Cmd::Boolean { .. }
+                        | Cmd::Subdivide { .. }
+                        | Cmd::MoveVertex { .. }
+                        | Cmd::EraseVertex { .. }
+                        | Cmd::SplitEdge { .. }
+                        | Cmd::Style { shared: true, .. }
+                ),
+            };
             let command = Box::new(cmd);
             self.invoke_vector(if review {
                 Request::Plan {
@@ -422,6 +433,49 @@ impl AtlasState {
                 }
             })
         }
+    }
+    fn can_delete_vector(self) -> bool {
+        let v = self.vector;
+        !self.editor.locked()
+            && !self.historical()
+            && v.ready.get()
+            && v.preview.with(Option::is_none)
+            && v.offer.with(Option::is_none)
+            && v.drag.with(Option::is_none)
+            && v.knots.with(Vec::is_empty)
+            && v.saved.with(|doc| {
+                doc.as_ref()
+                    .is_some_and(|d| !d.view.dirty && !d.view.conflict)
+            })
+    }
+    fn delete_vector(self) {
+        if !self.can_delete_vector() {
+            return;
+        }
+        let Some(d) = self.vector.saved.get_untracked() else {
+            return;
+        };
+        if !confirm(&format!(
+            "Delete map “{}”? This removes its saved geometry and cannot be undone. Other maps and raster assets will be kept.",
+            d.doc.title
+        )) {
+            return;
+        }
+        self.editor.run(async move {
+            self.editor
+                .call::<()>(
+                    "atlas_delete",
+                    Expected {
+                        id: &d.view.map,
+                        expected: &d.view.token,
+                    },
+                )
+                .await?;
+            self.vector.clear();
+            self.selected.set(String::new());
+            self.list().await?;
+            Ok("Deleted vector map. Other maps and raster assets were kept.".into())
+        });
     }
     fn history_vector(self, action: &str) {
         let v = self.vector;
@@ -545,6 +599,7 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <button disabled=move||blocked()||!v.can_step(false) on:click=move|_|a.history_vector("undo")>"Undo"</button>
     <button disabled=move||blocked()||!v.can_step(true) on:click=move|_|a.history_vector("redo")>"Redo"</button>
     <button disabled=blocked on:click=move|_|a.history_vector("save")>"Save Atlas"</button>
+    <button disabled=move||!a.can_delete_vector() title="Save or discard drafts and finish or cancel sketches before deleting a map" on:click=move|_|a.delete_vector()>"Delete map…"</button>
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
     <section class="vector-studio stage vector-stage" class:vector-focus=move||v.focus.get()>
@@ -556,6 +611,7 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
         view!{<button disabled=blocked title=t aria-label=t aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)><crate::presentation::Icon name=icon/><span class="visually-hidden">{t}</span></button>}
     }).collect_view()}
     </div>
+    <div class="vector-editor-column">
     <div class="vector-row" hidden=move||v.pencil_drag()||v.knots.with(Vec::is_empty)||v.preview.with(Option::is_some)>
     <button disabled=blocked on:click=move|_|a.finish(false,false)>"Finish"</button>
     <button disabled=blocked on:click=move|_|a.finish(true,false)>"Close path"</button>
@@ -563,11 +619,13 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <button disabled=blocked on:click=move|_|{v.step_point(false);}>"Back one point"</button>
     <button disabled=blocked on:click=move|_|v.cancel()>"Cancel sketch"</button>
     </div>
-    <div class="vector-row" hidden=move||v.preview.with(Option::is_none)>
-    <strong>{move||v.preview.get().map(|d|d.view.notice.clone())}</strong>
-    <button disabled=move||a.editor.busy.get() on:click=move|_|if let Some(d)=v.preview.get_untracked(){a.invoke_vector(Request::Apply{receipt:d.view.token.clone()})}>"Apply preview"</button>
+    <div class="vector-review" hidden=move||v.preview.with(Option::is_none) aria-label="Pending edit preview">
+    <div class="vector-review-text" role="status"><b>"Review edit — apply or cancel to continue editing."</b>
+    <strong>{move||v.preview.get().map(|d|d.view.notice.clone())}</strong></div>
+    <div class="vector-row">
+    <button class="primary" disabled=move||a.editor.busy.get() on:click=move|_|if let Some(d)=v.preview.get_untracked(){a.invoke_vector(Request::Apply{receipt:d.view.token.clone()})}>"Apply preview"</button>
     <button disabled=move||a.editor.busy.get() on:click=move|_|v.preview.set(None)>"Cancel preview"</button>
-    </div>
+    </div></div>
     <div class="vector-main">
     <div class="vector-frame">
         <div class="ruler horizontal metal">{move||{let c=a.camera.get();(0..5).map(|i|view!{<span>{format!("{:.0}",c.world([c.w*f64::from(i)/4.,0.])[0])}</span>}).collect_view()}}</div>
@@ -577,7 +635,17 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
 
     </div>
     </div>
-    <div class="vector-bottom" role="status">{move||format!("{} · {} selected · {:.0}% · {}",if a.historical(){"Inspect date".into()}else{v.tool.get()},v.selection.with(Vec::len),a.camera.get().zoom*100.,v.message.get())}</div>
+    </div>
+    <div class="vector-bottom" role="status">{move||{
+        let tool = if a.historical(){"Inspect date".into()}else{v.tool.get()};
+        let msg = v.message.get();
+        let hint = if v.preview_pending() {"Apply or cancel the preview".into()}
+            else if !msg.is_empty() {msg}
+            else if tool=="Select" {"Click a shape to select; drag to move; Nodes edits points".into()}
+            else if tool=="Nodes" {"Select a shape first, then drag a node".into()}
+            else {String::new()};
+        format!("{} · {} selected · {:.0}% · {}",tool,v.selection.with(Vec::len),a.camera.get().zoom*100.,hint)
+    }}</div>
     </section>
     }
 }

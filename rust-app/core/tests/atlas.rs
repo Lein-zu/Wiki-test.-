@@ -478,7 +478,7 @@ fn rename(title: &str) -> Edit {
 
 #[test]
 fn deleting_saved_map_does_not_poison_listing() {
-    let (_dir, app, view) = tiny();
+    let (_dir, mut app, view) = tiny();
     let id = &view.map.id;
     let draft = app.atlas_edit(id, &view.token, rename("New")).unwrap();
     let saved = app
@@ -505,7 +505,7 @@ fn undo_to_saved_state_does_not_resurrect_a_deleted_map() {
 
 #[test]
 fn clean_checkpoint_does_not_authorize_deleting_reformatted_metadata() {
-    let (dir, app, view) = tiny();
+    let (dir, mut app, view) = tiny();
     let id = &view.map.id;
     let draft = app.atlas_edit(id, &view.token, rename("New")).unwrap();
     let saved = app
@@ -805,7 +805,7 @@ fn timeline_links_protect_saved_and_pending_map_targets() {
         AtlasTarget, ChronologyAction, ChronologyEdit, Collection, HistoricalState,
     };
 
-    let (_dir, app, view) = tiny();
+    let (_dir, mut app, view) = tiny();
     let id = &view.map.id;
     let timeline = app.chronology_open().unwrap();
     let state = HistoricalState {

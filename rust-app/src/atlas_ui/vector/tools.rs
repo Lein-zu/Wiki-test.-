@@ -407,6 +407,7 @@ pub(super) fn pointer(a: AtlasState, idx: &scene::Index, ev: web_sys::PointerEve
         let pan = ev.button() == 1
             || v.space.get_untracked()
             || mode == "Pan"
+            || v.preview.with_untracked(Option::is_some)
             || !edit && mode != "Select";
         if !pan
             && (!size.contains(raw)

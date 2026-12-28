@@ -8,11 +8,15 @@ from pathlib import Path
 import platform
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 
 import psutil
 from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "rust-app" / "tests"))
+from vector_acceptance import acceptance
 
 assert os.environ.get("GITHUB_ACTIONS") == "true"
 assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -143,6 +147,9 @@ def launch(cycle):
             assert article["body"] == saved_body, article
             for selector in ("assets/mark.svg", "assets/paper-grain.svg", "assets/basin-map.svg", "assets/phase05/materials.js", "assets/phase05/lens.js", "assets/phase05/lens-map.js"):
                 assert page.evaluate("async path => (await fetch(path)).ok", selector), selector
+            if cycle == 1:
+                acceptance(page, evidence=out)
+                record("07-VECTOR-ACCEPTANCE", defects=["LFMA-001", "LFMA-002", "LFMA-003"])
             page.screenshot(path=out / f"installed-{cycle}.png")
             assert not errors, errors
             assert not denied, denied

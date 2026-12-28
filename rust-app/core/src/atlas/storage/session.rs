@@ -362,6 +362,62 @@ impl Atlas<'_> {
             conflict: false,
         })
     }
+    // Called under the same workspace write guard as v1 deletion. Only the
+    // saved metadata is removed; raster assets and recovery records are retained.
+    pub(super) fn delete_vector(&self, id: &str, expected: &str) -> Result<(), String> {
+        let mut session = self.resume(id)?;
+        if session.token() != expected {
+            return Err("Map revision changed. Reopen the map.".into());
+        }
+        if session.conflict || session.state.current != session.state.saved {
+            return Err("Save or discard the vector recovery draft first.".into());
+        }
+        if self.journal(id)?.is_some_and(|j| !j.clean) {
+            return Err("Resolve the legacy atlas recovery draft first.".into());
+        }
+        self.chronology()
+            .check_map_change(&Catalog::from(&session.doc), None)?;
+        let recovery = self.vector_dir(id, false)?;
+        if let Some(dir) = &recovery {
+            session.verify(dir)?;
+            for entry in fs::read_dir(&dir.path).map_err(error)? {
+                let filename = entry.map_err(error)?.file_name();
+                let name = filename.to_string_lossy();
+                if name.starts_with("sketch-") && name.ends_with(".json") {
+                    return Err("Finish or discard saved sketches in all map eras first.".into());
+                }
+            }
+        }
+        let dir = self
+            .folder(MAPS, false)?
+            .ok_or("Atlas maps directory is missing.")?;
+        let path = dir.path.join(format!("{id}.json"));
+        let metadata = absent_or_metadata(&path)?.ok_or("Map no longer exists.")?;
+        if metadata.permissions().readonly() {
+            return Err("Map is read-only.".into());
+        }
+        self.store.verify_root()?;
+        dir.verify()?;
+        let live = read(&path, LIMIT)?.ok_or("Map no longer exists.")?;
+        if digest(&live) != session.state.base {
+            return Err("Conflict: map changed on disk.".into());
+        }
+        if let Some(recovery) = &recovery {
+            // A save interrupted after replacing the map but before publishing
+            // its clean head is already reconciled by resume(). Persist that
+            // reconciliation before unlinking, so recovery cannot resurrect it.
+            if head(recovery, id)?.is_some_and(|(_, h)| h.current != h.saved) {
+                session.publish(recovery)?;
+            }
+            session.verify(recovery)?;
+        }
+        self.store.verify_root()?;
+        dir.verify()?;
+        if read(&path, LIMIT)?.as_deref().map(digest).as_ref() != Some(&session.state.base) {
+            return Err("Conflict: map changed on disk.".into());
+        }
+        fs::remove_file(path).map_err(error)
+    }
     fn check_vector(&self, old: Option<&Catalog>, doc: &MapV2) -> Result<(), String> {
         let next = Catalog::from(doc);
         if let Some(saved) = old {

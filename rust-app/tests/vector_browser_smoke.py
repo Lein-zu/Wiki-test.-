@@ -8,6 +8,7 @@ import subprocess
 import threading
 
 from playwright.sync_api import expect, sync_playwright
+from vector_acceptance import acceptance, preview_layout
 
 root = Path(__file__).resolve().parents[1]
 bridge = r"""
@@ -175,6 +176,7 @@ def exercise(page):
     expect(button("Wiki")).to_be_disabled()
     expect(page.locator("#app")).to_have_attribute("data-close-pending", "true")
     expect(page.get_by_label("Map", exact=True)).to_be_disabled()
+    preview_layout(page)
     button("Cancel preview").click()
     expect(button("Wiki")).to_be_enabled()
     expect(page.locator("#app")).to_have_attribute("data-close-pending", "false")
@@ -348,6 +350,13 @@ if __name__ == "__main__":
             tab.set_default_timeout(15000)
             tab.expose_function("native", request)
             try:
+                focused = browser.new_page(viewport={"width": 1120, "height": 760})
+                focused.set_default_timeout(15000)
+                focused.expose_function("native", request)
+                focused.add_init_script(bridge)
+                focused.goto(f"http://127.0.0.1:{server.server_port}/")
+                acceptance(focused, resize=True)
+                focused.close()
                 exercise(tab)
             except Exception:
                 print(tab.locator("body").inner_text()[-1400:])

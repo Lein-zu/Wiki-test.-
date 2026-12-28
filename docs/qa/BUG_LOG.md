@@ -174,3 +174,13 @@ Reserve **LF06-043** for the next independent finding. No risk is closed by an u
 | ID | Severity | State | Evidence / procedure |
 |---|---|---|---|
 | LF07-001 | High | Resolved (verification-harness defect), 52174783155 passed | Windows packaging job 52172869167 completed NSIS, then the installed application hash differed from the compiled executable expectation. Smoke halted before launch, artifact withheld. Retry 52173767831 reproduced the mismatch before installation. Upstream Tauri patches exactly the first bundle-type marker during NSIS bundling and restores the compiled image afterward. The corrected contract models only that documented patch, rejects every other difference, and requires exact installed/extracted equality. Local positive and four negative controls passed. Run 52174783155 passed exact patch-only verification, extracted and installed hashes, two installs, two launches, two clean closes and two uninstall/preservation cycles. See final build report. See BUILD_REPORT. |
+
+## Windows 11 manual acceptance · 27 December 2026
+
+| ID | Severity | User report / confirmed cause | Status |
+|---|---|---|---|
+| LFMA-001 | Medium | User screenshot: fixed-position vector instrument rail overlaps review banner and buttons at installed app viewport; real rail width can exceed reserved padding. | Correction implemented; rendered regression and native smoke pending. |
+| LFMA-002 | Medium | Map deletion absent in vector mode, and v1-only backend delete incompatible with v2. | Correction implemented; native data-safety and confirmation regression pending. |
+| LFMA-003 | High | User cannot edit existing drawings. Screenshot reveals outstanding proposal; source confirms all transforms entered the locked preview workflow regardless of semantic/topology impact. Other possible real-device selection failures remain unqualified. | Correction implemented; actual reopen/selection/move/node/undo/redo regression pending. |
+
+See [manual acceptance fixes](MANUAL_ACCEPTANCE_FIXES.md) for root causes, safety rules and executable targeted tests. Retain underlying LF06-002/015–018/033–034 and other manual verification requirements.

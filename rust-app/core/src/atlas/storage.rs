@@ -678,6 +678,11 @@ impl Atlas<'_> {
     }
     pub(crate) fn delete(&self, id: &str, expected: &str) -> Result<(), String> {
         let _guard = self.store.begin_write()?;
+        if let Some(bytes) = self.raw_map(id)? {
+            if super::document::version(&bytes)? == 2 {
+                return self.delete_vector(id, expected);
+            }
+        }
         let snapshot = self.snapshot(id)?;
         check_token(&snapshot, expected)?;
         if snapshot.journal.as_ref().is_some_and(|draft| !draft.clean) {

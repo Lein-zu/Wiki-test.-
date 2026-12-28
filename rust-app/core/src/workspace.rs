@@ -432,8 +432,11 @@ impl Workspaces {
         self.atlas().action(id, expected, action)
     }
 
-    pub fn atlas_delete(&self, id: &str, expected: &str) -> Result<(), String> {
-        self.atlas().delete(id, expected)
+    pub fn atlas_delete(&mut self, id: &str, expected: &str) -> Result<(), String> {
+        self.atlas().delete(id, expected)?;
+        self.vertex = None;
+        self.plan = None;
+        Ok(())
     }
 
     pub fn atlas_tile(&self, asset: &str, z: u32, x: u32, y: u32) -> Result<Vec<u8>, String> {

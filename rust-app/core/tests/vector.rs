@@ -1264,3 +1264,175 @@ fn path_edits_enforce_extent_without_breaking_legacy_files() {
     contours[0] = invalid;
     assert_eq!(MapV2::parse(&legacy.bytes().unwrap()).unwrap(), legacy);
 }
+
+#[test]
+fn delete_vector_preserves_drafts_sketches_and_other_maps() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let keep = w.plan_vector(Request::Practice).unwrap();
+    let blank = w
+        .plan_vector(Request::New {
+            title: "Disposable".into(),
+            extent: Raster {
+                width: 100,
+                height: 100,
+            },
+        })
+        .unwrap();
+    let drawn = w.plan_vector(draw(&blank)).unwrap();
+    assert!(w.atlas_delete(&blank.map, &blank.token).is_err());
+    assert!(w.atlas_delete(&blank.map, &drawn.token).is_err());
+    let saved = w.plan_vector(history(&drawn, "save")).unwrap();
+    let sketch = w
+        .vector_sketch(
+            &saved.map,
+            "other-era",
+            SketchAction::Replace {
+                previous: None,
+                data: SketchData {
+                    origin: saved.token.clone(),
+                    tool: "Pen".into(),
+                    layer: "places".into(),
+                    name: "Unfinished".into(),
+                    knots: vec![Knot::corner([1., 2.])],
+                },
+            },
+        )
+        .unwrap();
+    assert!(w.atlas_delete(&saved.map, &saved.token).is_err());
+    w.vector_sketch(
+        &saved.map,
+        "other-era",
+        SketchAction::Clear {
+            previous: sketch.digest.unwrap(),
+        },
+    )
+    .unwrap();
+    // A previously staged proposal must not be able to resurrect a removed map.
+    let plan = w
+        .plan_vector(Request::Plan {
+            map: saved.map.clone(),
+            era: "present".into(),
+            expected: saved.token.clone(),
+            command: Box::new(Command::Remove {
+                items: drawn.created,
+            }),
+        })
+        .unwrap();
+    w.atlas_delete(&saved.map, &saved.token).unwrap();
+    assert!(w
+        .plan_vector(Request::Apply {
+            receipt: plan.token,
+        })
+        .is_err());
+    assert!(w
+        .plan_vector(Request::Open {
+            map: saved.map.clone(),
+        })
+        .is_err());
+    drop(w);
+    let (w, _) = Workspaces::open(home.path()).unwrap();
+    assert_eq!(
+        w.atlas_maps()
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect::<Vec<_>>(),
+        vec![keep.map.clone()]
+    );
+    assert_eq!(
+        w.vector(Request::Open { map: keep.map })
+            .unwrap()
+            .change
+            .text,
+        keep.change.text
+    );
+}
+
+#[test]
+fn vector_delete_respects_pending_and_saved_chronology() {
+    use loreforge_core::chronology::{
+        AtlasTarget, ChronologyAction, ChronologyEdit, Collection, HistoricalState,
+    };
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let map = w.plan_vector(Request::Practice).unwrap();
+    let timeline = w.chronology_open().unwrap();
+    let state = HistoricalState {
+        id: "ownership".into(),
+        target: AtlasTarget::Layer {
+            map: map.map.clone(),
+            era: "present".into(),
+            layer: "base".into(),
+        },
+        axis: "world".into(),
+        from: None,
+        until: None,
+        name: "Harbors".into(),
+        owner: "Council".into(),
+        condition: String::new(),
+        events: Vec::new(),
+    };
+    let pending = w
+        .chronology_edit(
+            &timeline.token,
+            ChronologyEdit::Geography {
+                state: Box::new(state),
+            },
+        )
+        .unwrap();
+    assert!(w.atlas_delete(&map.map, &map.token).is_err());
+    let saved = w
+        .chronology_action(&pending.token, ChronologyAction::Save)
+        .unwrap();
+    assert!(w.atlas_delete(&map.map, &map.token).is_err());
+    let pending = w
+        .chronology_edit(
+            &saved.token,
+            ChronologyEdit::Remove {
+                collection: Collection::Geography,
+                id: "ownership".into(),
+            },
+        )
+        .unwrap();
+    assert!(w.atlas_delete(&map.map, &map.token).is_err());
+    w.chronology_action(&pending.token, ChronologyAction::Save)
+        .unwrap();
+    w.atlas_delete(&map.map, &map.token).unwrap();
+    assert!(w.atlas_maps().unwrap().is_empty());
+}
+
+#[test]
+fn vector_delete_after_interrupted_save_does_not_resurrect_map() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut w, _) = Workspaces::open(home.path()).unwrap();
+    let blank = w
+        .plan_vector(Request::New {
+            title: "Disposable".into(),
+            extent: Raster {
+                width: 100,
+                height: 100,
+            },
+        })
+        .unwrap();
+    let drawn = w.plan_vector(draw(&blank)).unwrap();
+    let mut raw = blank.change.text;
+    drawn.change.apply(&mut raw).unwrap();
+    std::fs::write(
+        home.path()
+            .join(format!("world/atlas/maps/{}.json", blank.map)),
+        &raw,
+    )
+    .unwrap();
+    let reconciled = w
+        .plan_vector(Request::Open {
+            map: blank.map.clone(),
+        })
+        .unwrap();
+    assert!(!reconciled.dirty);
+    w.atlas_delete(&blank.map, &reconciled.token).unwrap();
+    drop(w);
+    let (w, _) = Workspaces::open(home.path()).unwrap();
+    assert!(w.atlas_maps().unwrap().is_empty());
+    assert!(w.vector(Request::Open { map: blank.map }).is_err());
+}
