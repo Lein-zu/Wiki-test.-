@@ -400,7 +400,8 @@ impl AtlasState {
                     !items.is_empty()
                         && items.iter().all(|id| {
                             sheet.items.get(id).is_some_and(|item| {
-                                matches!(&item.geometry, Geometry::Art(_)) && item.semantic.is_none()
+                                matches!(&item.geometry, Geometry::Art(_))
+                                    && item.semantic.is_none()
                             })
                         })
                 }),
@@ -587,7 +588,8 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     });
     view! {
     <div class="module-toolbar vector-toolbar">
-    <span class="crumb">"Vector / "<b>{move||v.saved.with(|d|d.as_ref().map(|d|d.doc.title.clone()))}</b></span><div class="spacer"></div>
+    <span class="crumb">"Vector / "<b>{move||v.saved.with(|d|d.as_ref().map(|d|d.doc.title.clone()))}</b></span>
+    <button class="vector-delete-map" disabled=move||!a.can_delete_vector() title="Save or discard drafts and finish or cancel sketches before deleting a map" on:click=move|_|a.delete_vector()>"Delete map…"</button><div class="spacer"></div>
     <button on:click=move|_|{v.focus.update(|x|*x = !*x);}>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
     <button aria-pressed=move||v.dock.get().to_string() on:click=move|_|v.dock.update(|x|*x = !*x)>"Inspector"</button>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
@@ -599,7 +601,6 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <button disabled=move||blocked()||!v.can_step(false) on:click=move|_|a.history_vector("undo")>"Undo"</button>
     <button disabled=move||blocked()||!v.can_step(true) on:click=move|_|a.history_vector("redo")>"Redo"</button>
     <button disabled=blocked on:click=move|_|a.history_vector("save")>"Save Atlas"</button>
-    <button disabled=move||!a.can_delete_vector() title="Save or discard drafts and finish or cancel sketches before deleting a map" on:click=move|_|a.delete_vector()>"Delete map…"</button>
     <strong>{move||v.saved.with(|d|d.as_ref().map(|d|if d.view.conflict{"Conflict · save a copy"}else if d.view.dirty{"Local draft"}else{"Saved"}))}</strong>
     </div>
     <section class="vector-studio stage vector-stage" class:vector-focus=move||v.focus.get()>
@@ -608,7 +609,8 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     <div class="vector-row vector-instrument recessed" hidden=move||a.historical()>
     {tools::TOOLS.into_iter().map(|t| {
         let icon=match t {"Select"=>"cursor","Pan"=>"hand","Nodes"=>"nodes","Insert"=>"plus","Erase node"=>"minus","Measure"=>"ruler","Text"=>"file","Symbol"=>"star","Cut"=>"trash","Polygon"|"Rectangle"|"Ellipse"=>"vector",_=>"edit"};
-        view!{<button disabled=blocked title=t aria-label=t aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)><crate::presentation::Icon name=icon/><span class="visually-hidden">{t}</span></button>}
+        let hint=match t {"Select"=>"Select — click a shape; drag to move it","Nodes"=>"Nodes — select a shape; drag a point",_=>t};
+        view!{<button disabled=blocked title=hint aria-label=t aria-pressed=move||(v.tool.get()==t).to_string() on:click=move|_|v.mode(t)><crate::presentation::Icon name=icon/><span class="visually-hidden">{t}</span></button>}
     }).collect_view()}
     </div>
     <div class="vector-editor-column">

@@ -355,8 +355,16 @@ if __name__ == "__main__":
                 focused.expose_function("native", request)
                 focused.add_init_script(bridge)
                 focused.goto(f"http://127.0.0.1:{server.server_port}/")
-                acceptance(focused, resize=True)
-                focused.close()
+                try:
+                    evidence = root.parent / "evidence"
+                    evidence.mkdir(exist_ok=True)
+                    acceptance(focused, evidence=evidence, resize=True)
+                except Exception:
+                    print(focused.locator("body").inner_text()[-2000:])
+                    focused.screenshot(path=root.parent / "evidence" / "vector-acceptance-failure.png")
+                    raise
+                finally:
+                    focused.close()
                 exercise(tab)
             except Exception:
                 print(tab.locator("body").inner_text()[-1400:])

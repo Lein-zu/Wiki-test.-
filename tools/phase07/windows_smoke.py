@@ -148,7 +148,11 @@ def launch(cycle):
             for selector in ("assets/mark.svg", "assets/paper-grain.svg", "assets/basin-map.svg", "assets/phase05/materials.js", "assets/phase05/lens.js", "assets/phase05/lens-map.js"):
                 assert page.evaluate("async path => (await fetch(path)).ok", selector), selector
             if cycle == 1:
-                acceptance(page, evidence=out)
+                try:
+                    acceptance(page, evidence=out)
+                except Exception:
+                    page.screenshot(path=out / "vector-acceptance-failure.png")
+                    raise
                 record("07-VECTOR-ACCEPTANCE", defects=["LFMA-001", "LFMA-002", "LFMA-003"])
             page.screenshot(path=out / f"installed-{cycle}.png")
             assert not errors, errors

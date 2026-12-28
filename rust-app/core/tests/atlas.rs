@@ -859,3 +859,19 @@ fn timeline_links_protect_saved_and_pending_map_targets() {
     assert!(!published.dirty);
     app.atlas_delete(id, &published.token).unwrap();
 }
+
+#[test]
+fn deleting_upgraded_map_preserves_raster_tiles() {
+    use loreforge_core::atlas::vector::Request;
+    let (_dir, mut app, view) = tiny();
+    let tile = app.atlas_tile(&view.map.asset, 0, 0, 0).unwrap();
+    let vector = app
+        .plan_vector(Request::Upgrade {
+            map: view.map.id.clone(),
+            expected: view.token,
+        })
+        .unwrap();
+    app.atlas_delete(&vector.map, &vector.token).unwrap();
+    assert!(app.atlas_maps().unwrap().is_empty());
+    assert_eq!(app.atlas_tile(&view.map.asset, 0, 0, 0).unwrap(), tile);
+}

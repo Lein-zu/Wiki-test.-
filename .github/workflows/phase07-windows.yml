@@ -28,7 +28,7 @@ jobs:
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
           python tools/check_release_tree.py
           python tools/phase07/payload_contract.py
-          rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --target wasm32-unknown-unknown
           if ($LASTEXITCODE -ne 0) { throw 'Toolchain failed' }
           rustc -vV
           if (-not ((rustc -vV) -match 'host: x86_64-pc-windows-msvc')) { throw 'Wrong compiler host' }
@@ -70,6 +70,18 @@ jobs:
           Write-Host $trunkVersion $tauriVersion
           "TRUNK_ARCHIVE_SHA256=$trunkActual" >> $env:GITHUB_ENV
           "TAURI_ARCHIVE_SHA256=$tauriActual" >> $env:GITHUB_ENV
+      - name: Gate map deletion and formatting regressions before packaging
+        working-directory: rust-app
+        shell: pwsh
+        run: |
+          cargo fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'Formatting failed' }
+          cargo test --locked -p loreforge-core --test vector delete_vector
+          if ($LASTEXITCODE -ne 0) { throw 'Vector recovery/deletion regression failed' }
+          cargo test --locked -p loreforge-core --test vector vector_delete
+          if ($LASTEXITCODE -ne 0) { throw 'Vector chronology/checkpoint deletion regression failed' }
+          cargo test --locked -p loreforge-core --test atlas deleting_upgraded_map_preserves_raster_tiles
+          if ($LASTEXITCODE -ne 0) { throw 'Upgraded raster preservation regression failed' }
       - name: Build production NSIS package with locked dependencies
         working-directory: rust-app
         shell: pwsh

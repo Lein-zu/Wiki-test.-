@@ -97,6 +97,8 @@
 .atlas-selection { margin:9px 0; }
 .atlas .chronology-date { max-height:100px; overflow:auto; }
 /* Real vector Canvas remains unpadded. Its overlay uses the same CSS box. */
+.vector-toolbar .crumb { max-width:220px; min-width:45px; overflow:hidden; text-overflow:ellipsis; }
+.vector-toolbar > .vector-delete-map { flex:none; }
 .vector-studio { display:flex; flex-direction:column; gap:9px; min-width:0; }
 .vector-row { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
 /* Allocate real space for the rail, including a classic Windows scrollbar.

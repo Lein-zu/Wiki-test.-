@@ -44,6 +44,16 @@ def acceptance(page, evidence=None, resize=False):
     def geometry(map_id):
         return next(iter(board_doc(map_id)["eras"][0]["items"].values()))["geometry"]
 
+    def settled():
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+    def screen(point):
+        box = board.bounding_box()
+        xs = page.locator(".vector-frame .ruler.horizontal span").all_inner_texts()
+        ys = page.locator(".vector-frame .ruler.vertical span").all_inner_texts()
+        return ((point[0] - float(xs[0])) * box["width"] / (float(xs[-1]) - float(xs[0])),
+                (point[1] - float(ys[0])) * box["height"] / (float(ys[-1]) - float(ys[0])))
+
     def drag(x, y, dx, dy):
         board.scroll_into_view_if_needed()
         b = board.bounding_box()
@@ -68,6 +78,7 @@ def acceptance(page, evidence=None, resize=False):
     map_id = picker.input_value()
     assert map_id
     button("Focus canvas").click()
+    settled()
     button("Rectangle").click()
     expect(button("Rectangle")).to_have_attribute("aria-pressed", "true")
     board.scroll_into_view_if_needed()
@@ -92,9 +103,16 @@ def acceptance(page, evidence=None, resize=False):
     expect(board).to_be_visible()
     expect(button("Select")).to_be_enabled()
     button("Focus canvas").click()
+    settled()
     selected(0)
-    bounds = board.bounding_box()
-    cx, cy = bounds["width"] / 2, bounds["height"] / 2
+    # Target the actual stored interior after the focus transition, rather
+    # than assume the drawing stayed at the centre of a resized viewport.
+    corners = [k["p"] for k in original["contours"][0]["knots"]]
+    center = [(min(p[i] for p in corners) + max(p[i] for p in corners)) / 2 for i in (0, 1)]
+    board.scroll_into_view_if_needed()
+    settled()
+    cx, cy = screen(center)
+    print("Reopened rectangle world centre", center, "screen target", (cx, cy), flush=True)
     board.click(position={"x": cx, "y": cy})
     selected(1)
     drag(cx, cy, 20, 10)
@@ -114,14 +132,9 @@ def acceptance(page, evidence=None, resize=False):
     # The first rectangle corner was radius px above/left of the centre.
     # Reopened/fitted viewport may have a slightly different scale; project
     # the stored vertex using the ruler's world extent and actual canvas size.
-    def screen(point):
-        box = board.bounding_box()
-        xs = page.locator(".vector-frame .ruler.horizontal span").all_inner_texts()
-        ys = page.locator(".vector-frame .ruler.vertical span").all_inner_texts()
-        return ((point[0] - float(xs[0])) * box["width"] / (float(xs[-1]) - float(xs[0])),
-                (point[1] - float(ys[0])) * box["height"] / (float(ys[-1]) - float(ys[0])))
 
     button("Nodes").click()
+    settled()
     x, y = screen(moved["contours"][0]["knots"][0]["p"])
     drag(x, y, -14, 12)
     status("Local draft")
