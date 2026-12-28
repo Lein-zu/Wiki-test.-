@@ -29,7 +29,7 @@ window.__TAURI__ = {core:{invoke:async (cmd,args)=>{
     case "chronology_open":return {document:{version:1},token:"empty",dirty:false,conflict:false,can_undo:false,can_redo:false};
     default:
         const r=await window.native(cmd,args);
-        if(r.failure)throw r.failure;
+        if(r?.failure)throw r.failure;
         if(cmd==="atlas_vector" && args.request.action==="practice")window.practice=r;
         return r;
     }
