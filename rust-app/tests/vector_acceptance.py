@@ -5,19 +5,34 @@ from playwright.sync_api import expect
 
 
 def preview_layout(page):
-    """The review panel and canvas must be outside the scrollable tool rail."""
-    rail = page.locator(".vector-instrument")
+    """Check simultaneous rectangles, including during animated panel resizing."""
     review = page.locator(".vector-review")
     expect(review).to_be_visible()
-    r, v = rail.bounding_box(), review.bounding_box()
-    assert r and v and r["x"] + r["width"] <= v["x"] + 1, (r, v)
+    def measure():
+        frames = page.evaluate("""async () => {
+            const frames=[];
+            const rect=el=> {
+                const r=el.getBoundingClientRect();
+                return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+            };
+            for(let i=0;i<5;i++){
+                await new Promise(requestAnimationFrame);
+                const rail=document.querySelector(".vector-instrument");
+                const review=document.querySelector(".vector-review");
+                frames.push([rect(rail),rect(review),
+                    ...Array.from(review.querySelectorAll("button"),rect)]);
+            }
+            return frames;
+        }""")
+        for rail, panel, *buttons in frames:
+            assert rail["right"] <= panel["left"] + 1, (rail, panel)
+            for button in buttons:
+                assert rail["right"] <= button["left"] + 1, (rail, button)
+    measure()
     # Test actual pointer hit targets, not only non-overlapping DOM rectangles.
     for label in ("Apply preview", "Cancel preview"):
-        button = review.get_by_role("button", name=label, exact=True)
-        button.click(trial=True)
-        b = button.bounding_box()
-        r = rail.bounding_box()
-        assert r and b and r["x"] + r["width"] <= b["x"] + 1, (r, b)
+        review.get_by_role("button", name=label, exact=True).click(trial=True)
+    measure()
 
 
 def acceptance(page, evidence=None, resize=False):
@@ -146,13 +161,15 @@ def acceptance(page, evidence=None, resize=False):
     if evidence:
         page.screenshot(path=Path(evidence) / "vector-edited-shape.png")
 
-    # Deletion must require an explicit confirmation; dismiss preserves map.
+    # Confirm via the application, not a WebView2 script dialog.
     expect(button("Delete map…")).to_be_enabled()
-    page.once("dialog", lambda dialog: dialog.dismiss())
     button("Delete map…").click()
+    expect(button("Confirm map deletion")).to_be_visible()
+    button("Cancel deletion").click()
+    expect(button("Confirm map deletion")).to_be_hidden()
     expect(board).to_be_visible()
-    page.once("dialog", lambda dialog: dialog.accept())
     button("Delete map…").click()
+    button("Confirm map deletion").click()
     expect(board).to_have_count(0)
     expect(picker.locator("option", has_text="Manual acceptance disposable")).to_have_count(0)
 
@@ -177,7 +194,7 @@ def acceptance(page, evidence=None, resize=False):
     expect(button("Select")).to_be_enabled()
     expect(button("Apply preview")).to_be_hidden()
     button("Exit focus").click()
-    page.once("dialog", lambda dialog: dialog.accept())
     button("Delete map…").click()
+    button("Confirm map deletion").click()
     expect(board).to_have_count(0)
     print("LFMA-001/002/003: rail, safe deletion, reopened shape and node editing passed", flush=True)

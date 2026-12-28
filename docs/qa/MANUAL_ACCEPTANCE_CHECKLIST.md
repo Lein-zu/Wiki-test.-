@@ -40,3 +40,13 @@
 | 07-M14 | Extended use: after bounded checks pass, use a disposable workspace for a 30-minute mixed workflow; reserve longer test for known resource/recovery signals. | Actual elapsed time, operations and resource series recorded; no freeze, lost save, unresponsive controls or persistent memory slope. | Not executed |
 
 For performance collect process-tree rather than just the parent. Never run a 30k-entity stress case with unsaved real documents open. Stop if data integrity, close/recovery, or startup fails; retain hashes/screenshots and reopen the backlog ID. Approval must explicitly identify the candidate commit, SHA-256 and acceptance results. Record an explicit decision even if a lower-priority limitation is accepted. No main merge, package promotion or public release until approval.
+
+## Retest after LFMA-001–003
+
+Use the replacement experimental installer, not run 52174783155. Start with a disposable map.
+
+1. Create and save a closed decorative path or rectangle. Close/reopen the map. Choose **Select**, click inside its visible shape, drag to move; check no review is shown for ordinary Art. Undo then redo; save.
+2. Choose **Nodes**, drag an individual point or handle, save and reopen. Confirm the actual vertices changed and other objects are unaffected.
+3. Open Practice · Canal districts, select West and nudge a shared boundary. The review should be explicit; Apply/Cancel controls must be readable and clickable, not covered by the instrument. Cancel and repeat at 100%, 125%, 150% display scaling and with panels collapsed/expanded. Shared-topology safeguards must remain intact.
+4. In a disposable dirty map, verify **Delete map…** is disabled until save/discard and sketch protection are resolved. After saving, dismiss the confirmation (map remains). Confirm deletion (only that map disappears). Restart Loreforge; the deleted map must not reappear, and other maps and raster assets must remain. For a chronology-linked map or saved sketch in another era, deletion must be refused rather than silently removing data.
+5. Report any further visual overlap, pointer misses, selection problems, dialogue behavior and display scaling with matching screenshots. The hosted results do not replace this laptop acceptance.

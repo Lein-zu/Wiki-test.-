@@ -184,3 +184,11 @@ Reserve **LF06-043** for the next independent finding. No risk is closed by an u
 | LFMA-003 | High | User cannot edit existing drawings. Screenshot reveals outstanding proposal; source confirms all transforms entered the locked preview workflow regardless of semantic/topology impact. Other possible real-device selection failures remain unqualified. | Correction implemented; actual reopen/selection/move/node/undo/redo regression pending. |
 
 See [manual acceptance fixes](MANUAL_ACCEPTANCE_FIXES.md) for root causes, safety rules and executable targeted tests. Retain underlying LF06-002/015–018/033–034 and other manual verification requirements.
+
+### LFMA verification update
+
+- LFMA-001: ordinary measured narrow/wide render evidence shows the rail contained; focused preview test reached review but sampled moving rectangles on separate animation frames. Corrected to atomic frame-by-frame overlap measurement and actionable hit targets; retest pending. Do not claim every animated state verified.
+- LFMA-002: four targeted native core data-safety regressions and the complete Linux/Windows desktop suites passed. Browser confirmed cancellation and deletion after correcting the mock's null response handling. Installed WebView2 smoke did not complete the script-dialog confirmation; package withheld. Replaced it with revision-scoped in-app Confirm/Cancel. Installed regression pending.
+- LFMA-003: directly verified actual saved shape selection on reopen, direct drag, undo/redo and vertex editing in release Chromium and installed Windows WebView2. Shared semantic transform still shows a review; preview hit-target retest and actual Windows 11 laptop acceptance remain pending.
+
+See [manual acceptance fixes](MANUAL_ACCEPTANCE_FIXES.md) for exact CI evidence and the limitations.

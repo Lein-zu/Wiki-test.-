@@ -130,3 +130,5 @@ LF07-001 root cause identified. Tauri's normal marker patch and restoration inva
 ## Windows 11 acceptance feedback · targeted vector update
 
 The user reported overlapping controls, missing map deletion and inability to edit prior vector drawings. Added LFMA-001–003 and targeted corrective implementation and tests. Read [MANUAL_ACCEPTANCE_FIXES](MANUAL_ACCEPTANCE_FIXES.md). Native installer smoke must pass the additional actual WebView2 interaction case before any replacement package is distributed. The old build is not the corrected candidate. No promotion to main or general release; physical laptop retest remains required.
+
+The 52197019126 release candidate built, passed four native core deletion cases and verified installed shape selection/move/undo/redo/node changes, but installer publication was withheld when the script-dialog confirm did not complete deletion during hosted WebView2 smoke. An in-app confirmation and frame-atomic review layout test replace the prior fragile confirmation/test mechanism. A new CI candidate is required; do not give the previous failed package to the user. See LFMA-001–003 in the updated bug log. No production promotion.

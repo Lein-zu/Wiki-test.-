@@ -2,7 +2,7 @@ name: Loreforge Phase 07 experimental Windows x64
 on:
   push:
     branches: ['design/prototype-sage']
-    paths: ['.github/workflows/phase07-windows.yml', 'tools/phase07/**']
+    paths: ['.github/workflows/phase07-windows.yml', 'tools/phase07/**', 'rust-app/tests/vector_acceptance.py']
   workflow_dispatch:
 permissions:
   contents: read

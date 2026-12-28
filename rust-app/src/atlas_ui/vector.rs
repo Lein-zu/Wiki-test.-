@@ -456,12 +456,6 @@ impl AtlasState {
         let Some(d) = self.vector.saved.get_untracked() else {
             return;
         };
-        if !confirm(&format!(
-            "Delete map “{}”? This removes its saved geometry and cannot be undone. Other maps and raster assets will be kept.",
-            d.doc.title
-        )) {
-            return;
-        }
         self.editor.run(async move {
             self.editor
                 .call::<()>(
@@ -570,6 +564,14 @@ pub(super) fn Inspector(state: AtlasState) -> impl IntoView {
 pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     let a = state;
     let v = a.vector;
+    let delete_pending = RwSignal::new(false);
+    // Any new document revision or pending edit invalidates the confirmation.
+    Effect::new(move |_| {
+        v.saved.track();
+        v.preview.track();
+        v.knots.track();
+        delete_pending.set(false);
+    });
     let layout = expect_context::<crate::presentation::Layout>();
     Effect::new(move |_| layout.canvas_focus.set(v.focus.get()));
     on_cleanup(move || layout.canvas_focus.set(false));
@@ -589,7 +591,7 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     view! {
     <div class="module-toolbar vector-toolbar">
     <span class="crumb">"Vector / "<b>{move||v.saved.with(|d|d.as_ref().map(|d|d.doc.title.clone()))}</b></span>
-    <button class="vector-delete-map" disabled=move||!a.can_delete_vector() title="Save or discard drafts and finish or cancel sketches before deleting a map" on:click=move|_|a.delete_vector()>"Delete map…"</button><div class="spacer"></div>
+    <button class="vector-delete-map" disabled=move||!a.can_delete_vector() title="Save or discard drafts and finish or cancel sketches before deleting a map" aria-expanded=move||delete_pending.get().to_string() aria-controls="vector-delete-confirmation" on:click=move|_|delete_pending.update(|open|*open = !*open)>"Delete map…"</button><div class="spacer"></div>
     <button on:click=move|_|{v.focus.update(|x|*x = !*x);}>{move||if v.focus.get(){"Exit focus"}else{"Focus canvas"}}</button>
     <button aria-pressed=move||v.dock.get().to_string() on:click=move|_|v.dock.update(|x|*x = !*x)>"Inspector"</button>
     <button aria-label="Zoom out" on:click=move|_|a.zoom_vector(0.8,None)>"−"</button>
@@ -614,6 +616,13 @@ pub(super) fn Studio(state: AtlasState) -> impl IntoView {
     }).collect_view()}
     </div>
     <div class="vector-editor-column">
+    <div id="vector-delete-confirmation" class="vector-delete-review" role="group" aria-label="Confirm deletion of saved map" hidden=move||!delete_pending.get()>
+    <div class="vector-review-text"><strong>{move||v.saved.with(|d|d.as_ref().map(|d|format!("Delete “{}”?",d.doc.title)))}</strong>
+    <span>"This permanently removes the saved map. Other maps and raster assets are kept."</span></div>
+    <div class="vector-row">
+    <button disabled=move||!delete_pending.get()||!a.can_delete_vector() on:click=move|_|{delete_pending.set(false);a.delete_vector()}>"Confirm map deletion"</button>
+    <button on:click=move|_|delete_pending.set(false)>"Cancel deletion"</button>
+    </div></div>
     <div class="vector-row" hidden=move||v.pencil_drag()||v.knots.with(Vec::is_empty)||v.preview.with(Option::is_some)>
     <button disabled=blocked on:click=move|_|a.finish(false,false)>"Finish"</button>
     <button disabled=blocked on:click=move|_|a.finish(true,false)>"Close path"</button>
