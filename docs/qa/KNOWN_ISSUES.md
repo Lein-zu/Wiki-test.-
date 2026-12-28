@@ -24,3 +24,5 @@ LF07-001 is resolved in the packaging verification harness. The upstream NSIS ma
 ### Manual acceptance feedback LFMA-001–003
 
 The corrected release browser passed the rail/preview resize, safe in-app map deletion, and existing shape selection/edit/node/undo/redo regressions at commit `dfaf1e6e`. Hosted final installed smoke and laptop acceptance remain explicit gates; old failed packaging attempts must not be treated as downloadable fixes. All other limitations above remain applicable. See [manual acceptance fixes](MANUAL_ACCEPTANCE_FIXES.md).
+
+**Superseding LFMA gate:** final hosted installed-WebView2 smoke passed all three corrections in run 52198509348. No further known confirmed defect in the targeted three synthetic interactions, but acceptance on the physical Windows 11 laptop (scaling, pointer/pen, Mica, real-world maps and previously unverified functionality) is still required. Other listed limitations remain unchanged.

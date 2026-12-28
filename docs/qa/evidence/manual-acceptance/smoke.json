@@ -1,0 +1,89 @@
+{
+  "source_commit": "dfaf1e6e2d6c1eced231fb7da4fd97fce24f2601",
+  "os": "Windows-2022Server-10.0.20348-SP0",
+  "fixture": "disposable default and external workspace sentinels",
+  "steps": [
+    {
+      "case": "07-INSTALL-1",
+      "status": "pass",
+      "installed_executable_sha256": "887a33d3e86f573df57edaf538816b832b6b01a784f08ed3204ccfd1ea9ae0e2",
+      "preserved_files": 2
+    },
+    {
+      "case": "07-VECTOR-ACCEPTANCE",
+      "status": "pass",
+      "defects": [
+        "LFMA-001",
+        "LFMA-002",
+        "LFMA-003"
+      ]
+    },
+    {
+      "case": "07-START-IPC-1",
+      "status": "pass",
+      "mode": "opaque",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+      "processes": [
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe"
+      ],
+      "startup_and_reload_ms": 13719,
+      "external_web_requests": [],
+      "page_errors": [],
+      "workspace_files": 3
+    },
+    {
+      "case": "07-SHUTDOWN-1",
+      "status": "pass",
+      "exit_code": 0,
+      "preserved_files": 3
+    },
+    {
+      "case": "07-UNINSTALL-1",
+      "status": "pass",
+      "removed_binary": true,
+      "preserved_files": 3
+    },
+    {
+      "case": "07-INSTALL-2",
+      "status": "pass",
+      "installed_executable_sha256": "887a33d3e86f573df57edaf538816b832b6b01a784f08ed3204ccfd1ea9ae0e2",
+      "preserved_files": 3
+    },
+    {
+      "case": "07-START-IPC-2",
+      "status": "pass",
+      "mode": "opaque",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+      "processes": [
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe",
+        "msedgewebview2.exe"
+      ],
+      "startup_and_reload_ms": 2000,
+      "external_web_requests": [],
+      "page_errors": [],
+      "workspace_files": 3
+    },
+    {
+      "case": "07-SHUTDOWN-2",
+      "status": "pass",
+      "exit_code": 0,
+      "preserved_files": 3
+    },
+    {
+      "case": "07-UNINSTALL-2",
+      "status": "pass",
+      "removed_binary": true,
+      "preserved_files": 3
+    }
+  ],
+  "status": "pass"
+}

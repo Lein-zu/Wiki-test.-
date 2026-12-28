@@ -42,3 +42,15 @@ Browser run 52197662853 passed the deletion cancel/confirm sequence after the mo
 ### Release browser retest — passed
 
 Application/QA commit `dfaf1e6e2d6c1eced231fb7da4fd97fce24f2601` / [run 52198509352](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52198509352), job 161414596490, artifact [18011816115](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52198509352/artifacts/18011816115). The complete release WASM build, paired screenshot comparison, chronology/raster/vector smoke and focused acceptance all passed. Exact record: `LFMA-001/002/003: rail, safe deletion, reopened shape and node editing passed`. Frame-atomic review layout and clickable Apply/Cancel checks passed at 1120 × 760 and 900 × 640 while resizing. Actual cancellation and confirmed in-app deletion passed. The existing dense browser workload also passed (105 gesture previews, zero map redraw stroke calls during drag). [Direct captured review](screenshots/manual-acceptance/browser-review.png) shows the rail separated from the two buttons and the canvas rulers. Do not extrapolate that browser result to the physical Windows 11 compositor. The new Windows installer pipeline is [run 52198509348](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52198509348).
+
+### Final installed Windows verification — PASS (hosted)
+
+[Build run 52198509348](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52198509348), package job 161414596581, source `dfaf1e6e2d6c1eced231fb7da4fd97fce24f2601`. The four deletion-safety tests passed. Real NSIS package, installed WebView2, and the focused native LFMA-001/002/003 case all passed. In particular, cancel preserved the disposable map; explicit in-app confirmation removed it; shared preview actions were clickable outside the actual Windows scrollbar; reopened saved geometry selected and edited through pointer gestures, Undo/Redo and node drag. Both installer cycles successfully started, read/saved the synthetic workspace, closed normally and uninstalled with all three authored sentinel files intact. No page errors or external page requests in either cycle. The Windows Server 2022 runner used opaque fallback, not physical Windows 11 Mica.
+
+- [Native review screenshot](screenshots/manual-acceptance/hosted-windows-review.png)
+- [Native node editing screenshot](screenshots/manual-acceptance/hosted-windows-edited-shape.png)
+- [Raw build manifest and smoke evidence](evidence/manual-acceptance/)
+- [Package artifact](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52198509348/artifacts/18011027870)
+- [Smoke artifact](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52198509348/artifacts/18011107717)
+
+Independently downloaded package, extracted exact installer and verified manifest, size and SHA-256: `Loreforge_0.2.0_x64-setup.exe`, 5,697,157 bytes, `dc10f49860cdbc4e974c57fcec6e111553e8c1c2cce19fd8d5bbd6870b30534d`. Nine smoke records pass (including targeted Vector acceptance). Mark LFMA-001–003 corrected and verified in supported automated scopes, **physical laptop acceptance pending**. General release remains HOLD.

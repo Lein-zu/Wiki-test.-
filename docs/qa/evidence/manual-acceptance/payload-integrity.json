@@ -1,0 +1,15 @@
+{
+  "compiled_path": "D:\\a\\Wiki-test.-\\Wiki-test.-\\target\\release\\loreforge.exe",
+  "compiled_bytes": 18979840,
+  "compiled_sha256": "a04d2d1df11d253fc46867dc7f0489708ac1a6a0bfaec889c5eef4ae998edd2e",
+  "nsis_source": "D:\\a\\Wiki-test.-\\Wiki-test.-\\target\\release\\loreforge.exe",
+  "nsis_source_bytes": 18979840,
+  "nsis_source_sha256": "a04d2d1df11d253fc46867dc7f0489708ac1a6a0bfaec889c5eef4ae998edd2e",
+  "embedded_bytes": 18979840,
+  "embedded_sha256": "887a33d3e86f573df57edaf538816b832b6b01a784f08ed3204ccfd1ea9ae0e2",
+  "marker_offset": 15270194,
+  "old_marker": "__TAURI_BUNDLE_TYPE_VAR_UNK",
+  "new_marker": "__TAURI_BUNDLE_TYPE_VAR_NSS",
+  "expected_payload_sha256": "887a33d3e86f573df57edaf538816b832b6b01a784f08ed3204ccfd1ea9ae0e2",
+  "all_other_bytes_identical": true
+}
