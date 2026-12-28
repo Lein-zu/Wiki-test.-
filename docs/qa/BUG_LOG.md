@@ -192,3 +192,5 @@ See [manual acceptance fixes](MANUAL_ACCEPTANCE_FIXES.md) for root causes, safet
 - LFMA-003: directly verified actual saved shape selection on reopen, direct drag, undo/redo and vertex editing in release Chromium and installed Windows WebView2. Shared semantic transform still shows a review; preview hit-target retest and actual Windows 11 laptop acceptance remain pending.
 
 See [manual acceptance fixes](MANUAL_ACCEPTANCE_FIXES.md) for exact CI evidence and the limitations.
+
+**Final release browser checkpoint — `dfaf1e6e`.** [Run 52198509352](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52198509352) passed LFMA-001, LFMA-002 and LFMA-003, plus the pre-existing vector/chronology/raster smoke and dense vector browser workload. The clean in-app confirm/cancel, same-frame non-overlap of the preview controls with the instrument, and stored geometry after reopen/drag/undo/redo/node edits are verified on this release WASM. Hosted native retest is still gated on [Windows run 52198509348](https://github.com/Lein-zu/Wiki-test.-/actions/runs/52198509348); the user's laptop acceptance remains open.
